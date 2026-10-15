@@ -125,3 +125,13 @@ Los 8 del banco ⇒ `1-2` (la 2 es la de condiciones). `doc01930920261015121724.
 `ALBARAN DISCOIN.pdf` ⇒ `1-2`. `doc00357620261013150959.pdf` (6 páginas) y los de 3 páginas: lo que
 diga la bandeja (un grupo por número de albarán distinto). Un rango que junte dos números distintos
 es un fallo del prompt: se corrige el prompt, no se añade un `if`.
+
+## PARADA 1 · APROBADA (humano, 2026-10-15)
+
+- P1: sv1 con IA, antes de leer (recomendado).
+- P2: redes que solo separan, con los umbrales propuestos (80 / 10 / 30).
+- P4: sin backfill; tras desplegar, reenviar el correo y papelera a mano.
+- P6: fotos sueltas de un mismo albarán, feature aparte después.
+- P3 y P5 sin respuesta explícita: se aplica la recomendación (prompt de IA1 sin tocar en F-074; segmentación
+  apagada por defecto y encendida con `set_segmentacion_sv1.ps1` tras desplegar, modelo `gemini-3.7-flash`).
+- Implementación cuando F-072 deje de estar `in_progress` (una sola en curso).
