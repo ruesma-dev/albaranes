@@ -1,6 +1,15 @@
 <!-- progress/current.md -->
 # Trabajo en curso
 
+**F-074 · `spec_ready` (2026-10-15), prioridad 1 (pedida «alta» por el humano), rigor `critico`** — un albarán de
+varias páginas es UN albarán (DISCOIN 2613570, obra 0686: un PDF de 2 páginas salió como dos albaranes). Spec en
+`specs/F-074-albaran-varias-paginas/`, informe en `progress/spec_F-074.md`; rama `feature/F-074-albaran-varias-paginas`,
+worktree `../albaranes-F-074`. Propuesta: sv1 pide a la IA (Gemini, una llamada por PDF de 2+ páginas) dónde empieza cada
+albarán y entrega un documento por grupo; el código solo separa; apagada por defecto; solo se despliega sv1.
+**Para validar por el humano (PARADA 1)**: P1 dónde (recomendado sv1 con IA; descartado juntar en sv3), P2 redes que
+solo separan (80 / 10 / 30), P3 no tocar el prompt de IA1 en F-074, P4 sin backfill (reenviar el correo y papelera a
+mano), P5 encendido con `set_segmentacion_sv1.ps1`, P6 fotos sueltas fuera. T0 opcional (SQL de solo lectura, Anexo A).
+
 **F-070 · `blocked` (2026-10-15): review APPROVED (pasada 2), equivalente #17 aceptado por el humano, fusionada en `dev`.** Espera la MANUAL T13 del humano (desplegar sv4 y luego sv3; comando en el bloque «F-070 · MANUAL T13»). Al verificarla en pantalla, pasa a `done`.
 
 **F-070 · `in_progress` (2026-10-14), urgente, prioridad 1, rigor `critico`** — la obra siempre con el 0 inicial

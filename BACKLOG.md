@@ -3,11 +3,9 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **69 features**, 48 abiertas, 21 terminadas.
+Resumen: **70 features**, 49 abiertas, 21 terminadas.
 
-En curso: **F-070**.
-
-Bloqueadas: **F-053**.
+Bloqueadas: **F-053, F-070**.
 
 ## Trabajo abierto
 
@@ -19,7 +17,8 @@ Bloqueadas: **F-053**.
 | F-059 | Etiquetas legibles para los motivos de revisión en sv4 | 1 | pendiente | estandar |  |
 | F-066 | Edición de líneas tipo hoja de cálculo en la ficha de detalle (sv4) | 1 | pendiente | critico |  |
 | F-067 | Limpieza de la ficha de detalle (sv4) | 1 | pendiente | estandar |  |
-| F-070 | La obra siempre con el 0 inicial (salvo VAR y POSTV2): sv3 la sella canónica, sv4 consulta y guarda canónica, sv9 da de alta canónica | 1 | en curso | critico | `feature/F-070-obra-con-cero-inicial` |
+| F-070 | La obra siempre con el 0 inicial (salvo VAR y POSTV2): sv3 la sella canónica, sv4 consulta y guarda canónica, sv9 da de alta canónica | 1 | bloqueada | critico | `feature/F-070-obra-con-cero-inicial` |
+| F-074 | Un albarán de varias páginas es UN albarán: sv1 pide a la IA dónde empieza cada albarán de un PDF multipágina y entrega un documento por grupo de páginas | 1 | spec lista | critico | `feature/F-074-albaran-varias-paginas` |
 | F-049 | La partida NO se lee a ciegas: se elige de la lista de partidas de la obra (sv2, con la consulta movida a comun) | 2 | pendiente | critico |  |
 | F-050 | Estudiar Jev (TypeSafe AI) para mejorar la clasificacion de albaranes | 2 | pendiente | estandar |  |
 | F-056 | sv4: la re-búsqueda de contrato se lanza dos veces (combo, «Guardar» durante «Buscando…») y «Solo volver a buscar» vacío publica sin sello | 2 | pendiente | estandar |  |
@@ -164,9 +163,15 @@ NOTAS QUE QUEDAN AQUÍ: X4 (al abrir la ficha se guardan solas una obra o un pro
 
 ### F-070 · La obra siempre con el 0 inicial (salvo VAR y POSTV2): sv3 la sella canónica, sv4 consulta y guarda canónica, sv9 da de alta canónica
 
-estado **en curso** · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-070-obra-con-cero-inicial`
+estado **bloqueada** · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-070-obra-con-cero-inicial`
 
 ORIGEN (diagnóstico del líder, 2026-10-14, en producción y solo lectura): en los albaranes de HERMANOS SAN JUAN (obra 0686, contrato CTSU24/0524) el combo de partida de sv4 solo ofrece «Almacén». El merge tiene obra_codigo = "686" y sv4 llama a sigrid-api con "686": /api/sigrid/partidas?obra=686 devuelve ok y 0 partidas (con 0686, 2412); contratos 0 frente a 117; proveedores 0 frente a 115. En la bandeja hay 5 pendientes con obra de 3 cifras (686, 711, 723). sv9 (F-053, validador_alta.py) mandaría cod_obra = "686" sin completar y el alta fallaría. CAUSA SEGÚN EL HUMANO (literal): «el error es que al leer la obra del correo ha leído 686 y no ha normalizado. Es crucial que añada el 0 inicial si no es VAR ni POSTV2». REGLA: todo código de obra lleva el 0 inicial, salvo VAR y POSTV2, códigos válidos que se dejan tal cual (comprobado en Sigrid: existen como con.cod de obra). ALCANCE (spec 2026-10-14, progress/spec_F-070.md): normalización en un único punto de comun (ruesma_comun.obras: CODIGOS_OBRA_SIN_CERO, normalizar_codigo_obra con VAR/POSTV2 y canonizar_codigo_obra); sv3 canoniza la obra al sellar el merge (correo y papel) y al deducirla por texto, y deja de descartar VAR/POSTV2; sv4 canoniza en las tres consultas a Sigrid por obra (si no encaja, tal cual) y al guardar la cabecera; sv9 canoniza cod_obra antes del alta. Sin migración ni escrituras en producción: los merges ya guardados con 3 cifras los cubren sv4 y sv9. sv2 no cambia. Orden de despliegue: sv4 -> sv3; sv9 con F-053 desde un dev que ya tenga F-070. Coordinación con la rama de F-053 (v8) en design §7.
+
+### F-074 · Un albarán de varias páginas es UN albarán: sv1 pide a la IA dónde empieza cada albarán de un PDF multipágina y entrega un documento por grupo de páginas
+
+estado **spec lista** · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-074-albaran-varias-paginas`
+
+ORIGEN (incidencia real, 2026-10-15, correo de Lourdes, obra 0686): doc01930920261015121724.pdf (2 páginas, un único albarán DISCOIN DISTRIBUCIONES Y SUMINISTROS n.º 2613570) se trocea por páginas en sv1 (directos=1 paginas_aceptadas=2) y la bandeja enseña dos albaranes con el mismo número, proveedor y fecha (merges dfdc8aab-08e1-49f0-978d-bb906515e748 y 5dea6509-4a81-4192-b8b0-3a21041931ca). El 2026-10-14 pasó lo mismo con «ALBARAN DISCOIN» (2 páginas, enviado tres veces). El troceo por páginas existe a propósito (el escáner junta albaranes distintos en un PDF): falta reconocer las páginas de CONTINUACIÓN. EVIDENCIA (spec 2026-10-15, progress/spec_F-074.md): logs de sv1 de 30 días, 12 de 33 correos traen PDF multipágina (2, 3, 6 y 23 páginas); el banco de evals tiene 8 PDF de 2 páginas (HOR-005..011, MOR-003, todos B04685541) cuya página 2 son las condiciones generales de venta, que en producción salen como documento aparte. ALCANCE: antes de extraer, en sv1 (ingesta), UNA llamada de IA (Gemini, puerto LlmVisionClient de comun) por PDF de 2+ páginas devuelve por página si inicia albarán; la IA decide qué se junta y el código solo separa (confianza < 80, número distinto, grupo > 10 páginas) o vuelve al troceo por páginas si la IA falla o responde mal. Un documento por grupo (`__pages_desde-hasta_of_N`, page_number = desde), bytes deterministas para que la dedup de sv1 y sv3 siga funcionando. Apagada por defecto (SEGMENTACION_ENABLED); infra añade a ca-sv1-intake el secreto gemini-key y un script para encenderla. NO cambian sv2, sv3, sv4, sv5, sv6, sv9 ni comun. Sin backfill: los documentos ya creados no se tocan. Descartado juntar después en sv3 (detalle en el informe §3).
 
 ### F-049 · La partida NO se lee a ciegas: se elige de la lista de partidas de la obra (sv2, con la consulta movida a comun)
 
