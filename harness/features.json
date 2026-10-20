@@ -840,7 +840,7 @@
       "status": "spec_ready",
       "sdd": true,
       "rigor": "critico",
-      "priority": 1,
+      "priority": 12,
       "servicios": [
         "sv1-email",
         "infra"
