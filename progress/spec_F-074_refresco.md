@@ -3,6 +3,7 @@
 
 Spec v2 en `specs/F-074-albaran-varias-paginas/` (requirements 143/150, design 240/250, tasks T0–T15; la
 puerta de tamaño, en verde). Informe de v1 y PARADA 1 aprobada el 2026-10-15: `progress/spec_F-074.md`.
+**Superada por la v3 del mismo día** (D7–D9 decididas, regla del humano, bloque B): `progress/spec_F-074_v3.md`.
 
 ## 0. Merge de `dev`
 
