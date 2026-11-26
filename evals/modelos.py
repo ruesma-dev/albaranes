@@ -167,6 +167,12 @@ class ResultadoFase:
     casos: list[ResultadoCaso] = field(default_factory=list)
     proveedores: list[str] = field(default_factory=list)
     motivo: str = ""
+    #: (F-084 R21) Los modelos que respondieron en esta fase. Sin ellos, una
+    #: línea base no dice qué midió (F-075 midió con un defecto sin saberlo).
+    modelos: list[str] = field(default_factory=list)
+    #: (F-084 R17) Casos valorados con el documento del contrato en MD, en PDF
+    #: o sin ninguno: lo que la IA tuvo delante.
+    documentos: dict[str, int] = field(default_factory=dict)
 
     @property
     def evaluados(self) -> list[ResultadoCaso]:
@@ -202,6 +208,8 @@ class ResultadoPasada:
     feature: str = ""
     commit: str = ""
     fecha: str = ""
+    #: (F-075 R27) Campos que el proceso sí devuelve pero el libro aún no mide.
+    no_medidos: list[str] = field(default_factory=list)
 
     def veredicto(self) -> str:
         """ROJO manda sobre NO_EVALUABLE: un fallo detectado no se disfraza.

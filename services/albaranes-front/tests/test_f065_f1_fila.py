@@ -92,7 +92,9 @@ def test_f065_r22_dominio_es_fila_manual(campos, esperado):
         ({"descuento": ""}, {"descuento": None}),
         ({"codigo_partida": ""}, {"codigo_partida": None}),
         ({"codigo_partida": " 01.02 "}, {"codigo_partida": "01.02"}),
-        ({"descripcion": "X", "importe": 3}, {"descripcion": "X"}),
+        # (F-106 R4, enmienda del humano del 2026-10-29) ``importe`` ya es un campo
+        # del cuerpo: la clave desconocida de ejemplo pasa a ``importe_calculado``.
+        ({"descripcion": "X", "importe_calculado": 3}, {"descripcion": "X"}),
     ],
 )
 def test_f065_r8_dominio_campos_presentes(cuerpo, campos):
@@ -315,7 +317,8 @@ def test_f065_r9_plantilla_precio_aplicado_y_el_del_contrato_en_el_title(
     ))
 
     entrada = re.search(r'<input[^>]*data-field="precio_unitario"[^>]*>', html).group(0)
-    assert 'value="120.0000"' in entrada
+    # F-106 R15 (declarado en R31): hasta 6 decimales, sin ceros finales y al menos 2.
+    assert 'value="120.00"' in entrada
     assert "115" in entrada and "title=" in entrada
 
 
@@ -420,11 +423,13 @@ def test_f065_r8_dominio_un_texto_a_null_se_vacia():
 
 
 def test_f065_r8_un_campo_desconocido_no_cuenta_como_cambio():
-    """El ``importe`` (u otra clave) no es un campo de la fila: no hay cambio."""
+    """Una clave que no es campo de la fila no cuenta como cambio. (F-106 R4,
+    enmienda del humano del 2026-10-29: ``importe`` ya es un campo; el ejemplo
+    pasa a ``importe_calculado``.)"""
     motor = construir()
     antes = fila(motor, 11)
 
-    assert _editar(motor, 11, importe=1.0) is True
+    assert _editar(motor, 11, importe_calculado=1.0) is True
 
     assert fila(motor, 11) == antes
 
@@ -453,14 +458,17 @@ def test_f065_r8_mismo_numero(a, b, igual):
 
 
 def test_f065_r8_la_misma_descripcion_no_es_un_cambio():
-    """La de la línea de contrato que pinta la ficha, reenviada tal cual."""
+    """La que pinta la ficha, reenviada tal cual. (F-078 R6, R9) La ficha pinta la
+    de la FILA y el estado actual sale solo de ella (antes: la de su línea)."""
     motor = construir()
+    ejecutar(motor, "UPDATE albaran_line_valuations SET descripcion_linea = "
+             "'PUERTA CORTAFUEGOS EI2-60' WHERE id = 11")
 
     _editar(motor, 11, descripcion=" PUERTA CORTAFUEGOS EI2-60 ")
 
     f = fila(motor, 11)
     assert f["review_required"] in (1, True)
-    assert f["descripcion_linea"] is None
+    assert f["descripcion_linea"] == "PUERTA CORTAFUEGOS EI2-60"
 
 
 def test_f065_r8_el_mismo_codigo_externo_no_es_un_cambio():
@@ -499,7 +507,9 @@ def test_f065_r8_cambiar_el_precio_o_la_unidad_de_una_fila_contrato_la_hace_nuev
 
 
 def test_f065_r8_la_descripcion_de_una_fila_contrato_se_guarda_aparte():
-    """Distinta de la de su línea de contrato: override; igual: sin override."""
+    """(F-078 R10, que sustituye al «override solo si difiere») La descripción de
+    una fila Contrato se guarda en la fila, sea o no la de su línea de contrato,
+    y no cambia el origen."""
     motor = construir()
 
     _editar(motor, 11, descripcion="PUERTA EI2-60 IZQUIERDA")
@@ -507,7 +517,7 @@ def test_f065_r8_la_descripcion_de_una_fila_contrato_se_guarda_aparte():
 
     _editar(motor, 11, descripcion="PUERTA CORTAFUEGOS EI2-60")
     f = fila(motor, 11)
-    assert f["descripcion_linea"] is None
+    assert f["descripcion_linea"] == "PUERTA CORTAFUEGOS EI2-60"
     assert f["matched_contrato_line_id"] == 501
 
 

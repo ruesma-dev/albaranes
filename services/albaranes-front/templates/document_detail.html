@@ -90,6 +90,39 @@
 {% endif %}
 
 {# =========================================================== #}
+{#  (F-075 R23) Importe del albarán: manda el albarán            #}
+{# =========================================================== #}
+{% if document.view_mode == 'merge' %}
+    {% set leido = document.importe_leido %}
+    <div class="alert importe-albaran" id="importe-albaran">
+        <strong>Importe del albarán (sin IVA):</strong>
+        {% if leido.trae_importes %}
+            <strong>{{ leido.total | importe_eur }}</strong>
+            {% if document.importe_parcial_texto %}<span class="importe-parcial">({{ document.importe_parcial_texto }})</span>{% endif %}
+        {% else %}
+            — <span class="muted">(el albarán no trae importes)</span>
+        {% endif %}
+        {# F-075 R23: el pie impreso y su comparación (la decide sv3). #}
+        {% set pie_txt = {'cuadra': 'cuadra', 'no_cuadra': 'no cuadra', 'no_comparable': 'no comparable'} %}
+        {% if document.pie_comparacion == 'no_leido' %}
+            · <span class="muted">Pie: no leído</span>
+        {% else %}
+            · Pie: Base {{ document.pie_base | importe_eur if document.pie_base is not none else '—' }}
+            · IVA {{ ('%g' | format(document.pie_tipo_iva)) ~ ' %' if document.pie_tipo_iva is not none else '—' }}
+            · Cuota {{ document.pie_cuota | importe_eur if document.pie_cuota is not none else '—' }}
+            · Total {{ document.pie_total | importe_eur if document.pie_total is not none else '—' }}
+            (<span class="pie-{{ document.pie_comparacion }}">{{ pie_txt[document.pie_comparacion] }}</span>)
+        {% endif %}
+        {% if document.importe_valorado is not none %}
+            · Valorado: <strong>{{ document.importe_valorado | importe_eur }}</strong>
+            {% if document.importe_diferencia is not none %}
+                · <span class="importe-distinto" title="El valorado se aparta del importe del albarán">≠</span> Diferencia: <strong>{{ document.importe_diferencia | importe_eur }}</strong>
+            {% endif %}
+        {% endif %}
+    </div>
+{% endif %}
+
+{# =========================================================== #}
 {#  Banner de VALORACIÓN                                        #}
 {# =========================================================== #}
 {% if valuation %}
@@ -246,6 +279,8 @@
                     <h2>Campos extraídos · {{ view_label(document.view_mode) }}</h2>
                     <div class="header-actions">
                         {% if editable %}
+                        {# F-116 R10, R11: lo que dice el autoguardado de cada campo (sin alert). #}
+                        <span id="autoguardado-estado" class="autoguardado-estado muted small" aria-live="polite"></span>
                         <button type="button" class="btn secondary" id="save-btn">Guardar</button>
                         {# F-053 R37: sin valorar no se aprueba (el servidor lo rechaza igual).
                            F-065 R21: si la suma de las filas no cuadra con lo leído, el JS
@@ -266,10 +301,18 @@
 
                 <div class="form-grid two-columns">
                     {% if editable %}
-                    <label class="full-width">
-                        <span>Elegir proveedor (con contrato en la obra · Sigrid) — escribe para buscar</span>
+                    {# F-114: div (no label): dentro de un label el check sería su
+                       primer control y un clic en el rótulo lo conmutaría. El
+                       check sale marcado en cada carga (R9, no se recuerda). #}
+                    <div class="full-width campo-combo">
+                        <div class="campo-combo-cabecera">
+                            <span id="proveedor_combo_rotulo">Elegir proveedor (con contrato en la obra · Sigrid) — escribe para buscar</span>
+                            <label class="check-inline"><input type="checkbox" id="proveedor_solo_obra" checked> Solo de la obra</label>
+                        </div>
                         <div class="combo" data-kind="proveedor"
                              data-endpoint="/api/sigrid/proveedores"
+                             data-endpoint-todos="/api/sigrid/proveedores/todos"
+                             data-solo-obra-check="proveedor_solo_obra"
                              data-obra-input="obra_codigo"
                              data-val-input="proveedor_cif"
                              data-nombre-input="proveedor_nombre"
@@ -279,7 +322,7 @@
                                    value="{{ document.proveedor_nombre or '' }}{% if document.proveedor_cif %} — {{ document.proveedor_cif }}{% endif %}">
                             <div class="combo-panel" hidden></div>
                         </div>
-                    </label>
+                    </div>
                     {% endif %}
                     <label>
                         <span>Proveedor</span>
@@ -290,17 +333,33 @@
                         <input type="text" id="proveedor_cif" value="{{ document.proveedor_cif or '' }}" readonly class="locked-field" title="Se cambia con el desplegable «Elegir proveedor» de arriba">
                     </label>
                     <div class="full-width form-subrow cols-3">
+                        {#
+                            F-108 R12–R14, R22: la fecha se ve en dd/mm/aaaa y se guarda
+                            AAAA-MM-DD (el PUT la normaliza). Editable: texto a mano y, al
+                            lado, el botón que abre el selector nativo (oculto sin
+                            display:none para que showPicker funcione). Aprobado: solo
+                            lectura, sin calendario.
+                        #}
                         <label>
                             <span>Fecha</span>
-                            <input type="text" id="fecha" value="{{ document.fecha or '' }}"{% if not editable %} readonly{% endif %}>
+                            {% if editable %}
+                            <span class="campo-fecha">
+                                <input type="text" id="fecha" value="{{ document.fecha | fecha_albaran_ver }}" placeholder="dd/mm/aaaa" autocomplete="off" aria-describedby="fecha-error" data-guardado="{{ document.fecha or '' }}">
+                                <button type="button" class="btn secondary small js-fecha-calendario" title="Elegir la fecha en el calendario" aria-label="Elegir la fecha en el calendario">Calendario</button>
+                                <input type="date" id="fecha_calendario" class="fecha-calendario" tabindex="-1" aria-hidden="true">
+                            </span>
+                            <small id="fecha-error" class="error js-fecha-error" hidden></small>
+                            {% else %}
+                            <input type="text" id="fecha" value="{{ document.fecha | fecha_albaran_ver }}" readonly>
+                            {% endif %}
                         </label>
                         <label>
                             <span>Número albarán</span>
-                            <input type="text" id="numero_albaran" value="{{ document.numero_albaran or '' }}"{% if not editable %} readonly{% endif %}>
+                            <input type="text" id="numero_albaran" value="{{ document.numero_albaran or '' }}" maxlength="128" autocomplete="off"{% if editable %} data-guardado="{{ document.numero_albaran or '' }}"{% else %} readonly{% endif %}>
                         </label>
                         <label>
                             <span>Forma de pago</span>
-                            <input type="text" id="forma_pago" value="{{ document.forma_pago or '' }}"{% if not editable %} readonly{% endif %}>
+                            <input type="text" id="forma_pago" value="{{ document.forma_pago or '' }}"{% if editable %} data-guardado="{{ document.forma_pago or '' }}"{% else %} readonly{% endif %}>
                         </label>
                     </div>
                     {% if editable %}
@@ -334,7 +393,7 @@
                     </div>
                     <label class="full-width">
                         <span>Notas de revisión</span>
-                        <textarea id="review_notes" rows="3"{% if not editable %} readonly{% endif %}>{{ document.review_notes or '' }}</textarea>
+                        <textarea id="review_notes" rows="3"{% if editable %} data-guardado="{{ document.review_notes or '' }}"{% else %} readonly{% endif %}>{{ document.review_notes or '' }}</textarea>
                     </label>
                 </div>
 
@@ -537,11 +596,12 @@
                                     id="valuate-btn"
                                     data-current-val-id="{{ valuation.valuation_id if valuation else '' }}"
                                     data-current-val-ts="{{ valuation.created_at_utc if valuation else '' }}"
+                                    data-trae-importes="{{ '1' if document.importe_leido.trae_importes else '0' }}"
                                     title="Guarda el contrato seleccionado y lanza la valoración (líneas sintéticas, conciliación…)">
                                 Valorar ahora
                             </button>
                             <span class="valuate-hint muted small">
-                                Genera la valoración contra el contrato seleccionado arriba.
+                                Genera la valoración contra el contrato seleccionado arriba{% if document.importe_leido.trae_importes %}; sin contrato, con los importes del albarán{% endif %}.
                             </span>
                             <span id="valuate-status" class="valuate-status" hidden></span>
                         </div>
@@ -657,6 +717,15 @@
                                 <tr><td colspan="9" class="empty-cell">Sin líneas leídas.</td></tr>
                             {% endfor %}
                             </tbody>
+                            {% if document.lines %}
+                            <tfoot>
+                            <tr class="al-total">
+                                <td colspan="5"><strong>Total leído (sin IVA)</strong>{% if document.importe_parcial_texto %} <span class="muted small">· {{ document.importe_parcial_texto }}</span>{% endif %}</td>
+                                <td><strong>{% if document.importe_leido.trae_importes %}{{ document.importe_leido.total | importe_eur }}{% else %}—{% endif %}</strong></td>
+                                <td colspan="3"></td>
+                            </tr>
+                            </tfoot>
+                            {% endif %}
                         </table>
                     </div>
                 </details>
@@ -717,8 +786,9 @@
                                 {% set bloqueada = v.bloqueada if v else false %}
                                 {% set cedit = editable and dline.valuation_line_id is not none and not bloqueada %}
                                 {% set razones = v.review_reasons if v else [] %}
-                                <tr class="conciliacion-row salmon-row concilia-{{ c.kind }}{% if cedit %} concilia-editable{% endif %}"
-                                    data-line-kind="{{ dline.line_kind }}"{% if bloqueada %} data-bloqueada="1"{% endif %}
+                                {# F-106 R14: la fila que no cuadra, en rojo (``cuadra`` None = no comparable). #}
+                                <tr class="conciliacion-row salmon-row concilia-{{ c.kind }}{% if cedit %} concilia-editable{% endif %}{% if c.cuadra == false %} fila-no-cuadra{% endif %}"
+                                    data-line-kind="{{ dline.line_kind }}"{% if bloqueada %} data-bloqueada="1"{% endif %}{% if c.cuadra is not none %} data-cuadra="{{ '1' if c.cuadra else '0' }}"{% endif %}
                                     data-for-line-id="{{ dline.merge_line_id if dline.merge_line_id is not none else '' }}"
                                     data-for-valuation-line-id="{{ dline.valuation_line_id if dline.valuation_line_id is not none else '' }}">
                                     {# Origen — SOLO badge Contrato/Nueva (F-065 R24; antes «Sigrid»). El ✎ abre/cierra el selector de línea de contrato (oculto por defecto). #}
@@ -737,19 +807,27 @@
                                        F-051 (R11, R13): partida final vacía = ALMACÉN; se pinta «Almacén», nunca la
                                        partida de la línea casada. El combo ofrece «Almacén (sin partida)» primero. #}
                                     {% set _almacen = c.estado_partida == 'almacen' %}
-                                    <td class="concilia-td" data-col="partida" data-sort-value="{{ 'Almacén' if _almacen else (c.codigo_partida or '') }}">
+                                    {# F-098 R23: se pinta el código completo (CD.99.01.64) y se guarda el cod (data-partida-cod, 99.01.64). Sin lista, el cod. #}
+                                    {% set _partida_pintada = document.partida_mostrada(c.codigo_partida) or '' %}
+                                    {# F-076 R24: leída y casada iguales por la clave de comun pero no literalmente ⇒ nota en el title. #}
+                                    {% set _nota_normalizada = ('Normalizada: ' ~ c.partida_normalizada_desde ~ ' → ' ~ _partida_pintada) if c.partida_normalizada_desde else '' %}
+                                    {# F-077 R22 (al fusionar F-076): «descripción · [nota F-076] · [aviso F-077]»; la nota y el aviso se excluyen (✓ frente a ⚠). #}
+                                    {% set _title_partida = [c.descripcion_partida, _nota_normalizada, c.aviso_partida] | select | join(' · ') %}
+                                    <td class="concilia-td" data-col="partida" data-sort-value="{{ 'Almacén' if _almacen else _partida_pintada }}">
                                         {% if cedit %}
-                                            <input type="text" class="cell-input js-cedit js-partida-combo{% if _almacen %} partida-almacen{% elif c.agree_partida == true %} cedit-ok{% elif c.agree_partida == false %} cedit-warn{% endif %}"
+                                            <input type="text" class="cell-input js-cedit js-partida-combo{% if _almacen %} partida-almacen{% elif c.agree_partida == true %} cedit-ok{% elif c.aviso_partida %} cedit-warn{% endif %}"
                                                    data-field="codigo_partida" data-identity="1"
                                                    data-valuation-line-id="{{ dline.valuation_line_id }}"
-                                                   value="{{ c.codigo_partida or '' }}" placeholder="{{ 'Almacén' if _almacen else '—' }}" autocomplete="off"
-                                                   title="{{ 'Va a almacén: no se imputa a ninguna partida' if _almacen else (c.descripcion_partida or '') }}">
+                                                   data-partida-cod="{{ c.codigo_partida or '' }}"
+                                                   value="{{ _partida_pintada }}" placeholder="{{ 'Almacén' if _almacen else '—' }}" autocomplete="off"
+                                                   title="{{ 'Va a almacén: no se imputa a ninguna partida' if _almacen else _title_partida }}">
                                         {% elif _almacen %}
                                             <span class="concilia-val partida-almacen" title="Va a almacén: no se imputa a ninguna partida">Almacén</span>
-                                        {% elif c.agree_partida == false %}
-                                            <span class="concilia-price-warn" title="{{ c.descripcion_partida or '' }}"><span class="concilia-icon" aria-hidden="true">⚠</span> {{ c.codigo_partida or '—' }}</span>
+                                        {% elif c.aviso_partida %}
+                                            {# F-077 R21: el ⚠ solo en filas Contrato con lectura del albarán distinta. #}
+                                            <span class="concilia-price-warn" title="{{ _title_partida }}"><span class="concilia-icon" aria-hidden="true">⚠</span> {{ _partida_pintada or '—' }}</span>
                                         {% else %}
-                                            <span class="concilia-val" title="{{ c.descripcion_partida or '' }}">{{ c.codigo_partida or '—' }}</span>
+                                            <span class="concilia-val" title="{{ _title_partida }}">{{ _partida_pintada or '—' }}</span>
                                         {% endif %}
                                     </td>
                                     {# Concepto — UNA sola línea: el input de descripción. Medición → tooltip. Selector de línea de contrato oculto (lo abre el ✎). #}
@@ -762,7 +840,7 @@
                                                 <option value="" disabled selected>— elegir línea de contrato —</option>
                                                 <option value="nueva">➕ Nueva — con los valores actuales de la fila</option>
                                                 {% for cl in document.contrato_lines %}
-                                                <option value="{{ cl.id }}">{{ cl.codigo_partida or '—' }} · {{ cl.descripcion or '' }} · {{ '%.2f'|format(cl.precio_unitario) if cl.precio_unitario is not none else '—' }} €</option>
+                                                <option value="{{ cl.id }}">{{ document.partida_mostrada(cl.codigo_partida) or '—' }} · {{ cl.descripcion or '' }} · {{ '%.2f'|format(cl.precio_unitario) if cl.precio_unitario is not none else '—' }} €</option>
                                                 {% endfor %}
                                             </select>
                                         {% else %}
@@ -809,14 +887,23 @@
                                         {% if cedit %}
                                             <input type="text" inputmode="decimal" class="cell-input cell-num js-cedit{% if c.agree_unitario == true %} cedit-ok{% elif c.agree_unitario == false %} cedit-warn{% endif %}"
                                                    data-field="precio_unitario" data-identity="1" data-numeric="1"
-                                                   {#- F-065 R9: el precio APLICADO; el del contrato, en el title. #}
-                                                   {%- if c.kind == 'assigned' and c.unitario_contrato is not none %} title="Precio del contrato: {{ '%.4f'|format(c.unitario_contrato) }} €"{% endif %}
-                                                   value="{{ '%.4f'|format(c.unitario) if c.unitario is not none else '' }}" placeholder="—">
+                                                   {#- F-065 R9: el precio APLICADO; el del contrato, en el title.
+                                                       F-106 R15: hasta 6 decimales y «A Sigrid» también en el title. #}
+                                                   {%- set _titulo_precio = [] %}
+                                                   {%- if c.kind == 'assigned' and c.unitario_contrato is not none %}{% set _ = _titulo_precio.append('Precio del contrato: ' ~ ('%.4f'|format(c.unitario_contrato)) ~ ' €') %}{% endif %}
+                                                   {%- if c.a_sigrid %}{% set _ = _titulo_precio.append(c.a_sigrid) %}{% endif %}
+                                                   {%- if _titulo_precio %} title="{{ _titulo_precio | join('\n') }}"{% endif %}
+                                                   {%- if c.factor_alta is not none %} data-factor-alta="{{ c.factor_alta }}"{% endif %}
+                                                   {#- F-110 R16: la guarda del dto, para que el JS repinte «A Sigrid» igual que comun. #}
+                                                   {%- if document.alta_enviar_dto %} data-alta-dto="1"{% endif %}
+                                                   value="{{ c.unitario_input }}" placeholder="—">
                                         {% elif c.agree_unitario == false %}
-                                            <span class="concilia-price-warn"><span class="concilia-icon" aria-hidden="true">⚠</span> {{ c.unitario | importe_eur }}</span>
+                                            <span class="concilia-price-warn"{% if c.a_sigrid %} title="{{ c.a_sigrid }}"{% endif %}><span class="concilia-icon" aria-hidden="true">⚠</span> {{ c.unitario_es }}</span>
                                         {% else %}
-                                            <span class="concilia-val">{{ c.unitario | importe_eur if c.unitario is not none else '—' }}</span>
+                                            <span class="concilia-val"{% if c.a_sigrid %} title="{{ c.a_sigrid }}"{% endif %}>{{ c.unitario_es }}</span>
                                         {% endif %}
+                                        {# F-106 R15: visible solo si el precio a Sigrid no es P (el JS lo repinta). #}
+                                        {% if c.a_sigrid %}<span class="a-sigrid js-a-sigrid"{% if not c.a_sigrid_difiere %} hidden{% endif %}>{{ c.a_sigrid }}</span>{% endif %}
                                     </td>
                                     {# Importe — editable: importe = cantidad × precio × (1 − dto%).
 
@@ -826,25 +913,32 @@
                                        producto de aquí pintaba 6 × 120 = 720 €, un número que no
                                        está en la BBDD y que no cuadra con el total del documento.
                                        En ese caso se muestra el `importe_calculado` persistido,
-                                       que ya lleva su descuento aplicado. Si no lo hubiera, se
-                                       cae al producto: mejor eso que un hueco. #}
+                                       que ya lleva su descuento aplicado (sin él, vacío: F-078 R7). #}
                                     {# F-065 R12: SIEMPRE el importe guardado (también si la conversión es
-                                       reproducible); al teclear lo repinta el JS con la fórmula del backend. #}
-                                    {% set _imp_persistido = v.importe_calculado if (v and v.importe_calculado is not none) else none %}
-                                    {% set _imp_jinja = (dline.cantidad * c.unitario * (1 - (c.descuento or 0) / 100)) if (dline.cantidad is not none and c.unitario is not none) else none %}
-                                    <td class="concilia-td td-num" data-col="importe" data-sort-value="{{ (_imp_persistido if _imp_persistido is not none else _imp_jinja) if (_imp_persistido is not none or _imp_jinja is not none) else '' }}">
-                                        {% if _imp_persistido is not none or _imp_jinja is not none %}
-                                            {% set _imp = _imp_persistido if _imp_persistido is not none else _imp_jinja %}
+                                       reproducible); al teclear lo repinta el JS con la fórmula del backend.
+                                       F-078 R7: importe nulo = vacío; la plantilla ya no lo calcula. #}
+                                    {% set _imp = v.importe_calculado if (v and v.importe_calculado is not none) else none %}
+                                    <td class="concilia-td td-num" data-col="importe" data-sort-value="{{ _imp if _imp is not none else '' }}">
+                                        {% if _imp is not none %}
                                             {% if cedit %}
-                                                <input type="text" inputmode="decimal" class="cell-input cell-num js-cedit" data-field="importe" data-numeric="1" value="{{ '%.2f'|format(_imp) }}" placeholder="—">
+                                                <input type="text" inputmode="decimal" class="cell-input cell-num js-cedit" data-field="importe" data-numeric="1"{% if c.importe_albaran is not none %} data-importe-albaran="{{ c.importe_albaran }}"{% endif %} value="{{ '%.2f'|format(_imp) }}" placeholder="—">
                                             {% elif c.agree_importe == false %}
                                                 <span class="concilia-price-warn"><span class="concilia-icon" aria-hidden="true">⚠</span> {{ _imp | importe_eur }}</span>
                                             {% else %}
                                                 <span class="concilia-val">{{ _imp | importe_eur }}</span>
                                             {% endif %}
                                         {% elif cedit %}
-                                            <input type="text" inputmode="decimal" class="cell-input cell-num js-cedit" data-field="importe" data-numeric="1" value="" placeholder="—">
+                                            <input type="text" inputmode="decimal" class="cell-input cell-num js-cedit" data-field="importe" data-numeric="1"{% if c.importe_albaran is not none %} data-importe-albaran="{{ c.importe_albaran }}"{% endif %} value="" placeholder="—">
                                         {% else %}<span class="concilia-val">—</span>{% endif %}
+                                        {# F-106 R13: «≠ albarán», informativo; el hueco oculto existe para que el JS lo repinte. #}
+                                        {% if c.importe_albaran is not none %}<span class="aviso-importe js-aviso-importe" title="El importe ya no es el del albarán ({{ '%.2f'|format(c.importe_albaran) | replace('.', ',') }} €)"{% if not c.aviso_importe %} hidden{% endif %}>{{ c.aviso_importe or '' }}</span>{% endif %}
+                                        {# F-106 R14: la cuenta en el title y los dos botones (desactivados si bloqueada o aprobado). #}
+                                        {% if c.cuadra == false %}
+                                        <div class="fila-cuadre" title="{{ c.cuadre_texto }}">
+                                            <button type="button" class="btn btn-xs js-cuadrar" data-cuadrar="importe"{% if not cedit %} disabled{% endif %}>Recalcular importe</button>
+                                            <button type="button" class="btn btn-xs js-cuadrar" data-cuadrar="precio"{% if not cedit %} disabled{% endif %}>Recalcular precio</button>
+                                        </div>
+                                        {% endif %}
                                     </td>
                                     {# Descuento — campo propio de sv4 (no existe en Sigrid). #}
                                     <td class="concilia-td td-num" data-col="descuento" data-sort-value="{{ c.descuento if c.descuento is not none else '' }}">
@@ -884,10 +978,21 @@
                                             <button type="button" class="btn small success js-cedit-save" title="Guardar los cambios de esta línea y bloquearla. Si cambias la partida, la unidad o el precio, pasará de Contrato a Nueva conservando el resto.">Guardar</button>
                                             {# F-065 R29: dividir (F7). No en las sintéticas de sv6 ni con «revisa la cantidad» (antes, resolverla). #}
                                             {% if dline.line_kind != 'synthetic_modifier' and 'front_unidad_cambiada_revisa_cantidad' not in razones and dline.cantidad %}
-                                            <button type="button" class="btn small secondary js-dividir" data-valuation-line-id="{{ dline.valuation_line_id }}" data-q="{{ dline.cantidad }}" data-partida="{{ '' if _almacen else (c.codigo_partida or '') }}" title="Dividir esta línea en varias, cada una con su cantidad y su partida (F7)">Dividir</button>
+                                            <button type="button" class="btn small secondary js-dividir" data-valuation-line-id="{{ dline.valuation_line_id }}" data-q="{{ dline.cantidad }}" data-partida="{{ '' if _almacen else _partida_pintada }}" title="Dividir esta línea en varias, cada una con su cantidad y su partida (F7)">Dividir</button>
                                             {% endif %}
                                         {% elif editable and bloqueada %}
                                             <button type="button" class="btn small secondary js-desbloquear" data-valuation-line-id="{{ dline.valuation_line_id }}" title="Línea guardada: desbloquéala para editarla">Desbloquear</button>
+                                        {% endif %}
+                                        {# F-106 R29, R30: «✋» = editada a mano (revalorar la conserva); una creada por sv4 no tiene nada calculado a lo que volver (✕). #}
+                                        {% if c and c.edicion_texto %}
+                                            {% if c.fila_entera %}
+                                            <span class="edicion-manual js-edicion-manual" title="Línea añadida a mano: revalorar la conserva">{{ c.edicion_texto }}</span>
+                                            {% else %}
+                                            <span class="edicion-manual js-edicion-manual" title="{{ c.edicion_texto }}">✋</span>
+                                            {% if editable %}
+                                            <button type="button" class="btn small secondary js-volver-calculado" data-valuation-line-id="{{ dline.valuation_line_id }}" title="Deshacer lo editado a mano y volver a lo que calculó la valoración">Volver a lo calculado</button>
+                                            {% endif %}
+                                            {% endif %}
                                         {% endif %}
                                     </td>
                                 </tr>
@@ -920,7 +1025,7 @@
                     </dialog>
                     {% endif %}
                     {# Líneas de contrato disponibles para el desplegable del «+». #}
-                    <script type="application/json" id="contrato-lines-json">[{% for cl in document.contrato_lines %}{"id": {{ cl.id }}, "label": {{ ((cl.codigo_partida or '—') ~ ' · ' ~ (cl.descripcion or '') ~ ' · ' ~ (('%.2f'|format(cl.precio_unitario) ~ ' €') if cl.precio_unitario is not none else '—')) | tojson }}, "desc": {{ (cl.descripcion or '') | tojson }}, "part": {{ (cl.codigo_partida or '') | tojson }}, "unidad": {{ (cl.unidad_medida or '') | tojson }}, "precio": {{ cl.precio_unitario if cl.precio_unitario is not none else 'null' }}}{% if not loop.last %},{% endif %}{% endfor %}]</script>
+                    <script type="application/json" id="contrato-lines-json">[{% for cl in document.contrato_lines %}{"id": {{ cl.id }}, "label": {{ ((document.partida_mostrada(cl.codigo_partida) or '—') ~ ' · ' ~ (cl.descripcion or '') ~ ' · ' ~ (('%.2f'|format(cl.precio_unitario) ~ ' €') if cl.precio_unitario is not none else '—')) | tojson }}, "desc": {{ (cl.descripcion or '') | tojson }}, "part": {{ (cl.codigo_partida or '') | tojson }}, "partMostrada": {{ (document.partida_mostrada(cl.codigo_partida) or '') | tojson }}, "unidad": {{ (cl.unidad_medida or '') | tojson }}, "precio": {{ cl.precio_unitario if cl.precio_unitario is not none else 'null' }}}{% if not loop.last %},{% endif %}{% endfor %}]</script>
                 </div>
             </form>
         {% else %}
@@ -984,7 +1089,7 @@
                         {% set v = val_lines.get(line.id) if line.id is not none else none %}
                         {# F-051 (R11): con valoración, la partida es la FINAL; vacía = almacén (nunca la leída por IA1). #}
                         {% if v %}
-                            {% set eff_codimp = ((v.codigo_partida_final or '') | trim) or 'Almacén' %}
+                            {% set eff_codimp = (document.partida_mostrada((v.codigo_partida_final or '') | trim) or '') or 'Almacén' %}
                         {% else %}
                             {% set eff_codimp = line.codigo_imputacion %}
                         {% endif %}

@@ -11,7 +11,8 @@ El documento ``DOC`` (contrato ``CTSU25/0359``):
   (1150 €) y 703 portes ×1 (50 €);
 - filas (lo que se aprueba): 11 Contrato (casa con la 501) 8 ud a 115 €,
   12 Contrato (502) 10 ud a 115 €, 13 Nueva (derivada 601) 1 portes a 50 €
-  sin ``cantidad_convertida``; total 2120 €;
+  sin ``cantidad_convertida`` y con su descripción «PORTES» (F-078 R17: una
+  sin vincular sin descripción no se aprueba); total 2120 €;
 - líneas de contrato 501, 502 y 503 (puerta EI2-120, la que se «trae»).
 """
 from __future__ import annotations
@@ -27,6 +28,13 @@ DOC_AJENO = "f065-doc-0000-0000-000000000999"
 VAL = "f065-val-1"
 VAL_AJENO = "f065-val-2"
 CONTRATO = "CTSU25/0359"
+
+#: (F-115 R9, R13) La cabecera que manda la ficha al guardar (CIF, obra y
+#: contrato elegido); ver ``f053_sv4_bbdd.CABECERA``.
+#: (F-108 R11) Con su fecha y su número, como la de ``f053_sv4_bbdd``.
+CABECERA = {"proveedor_cif": "B12345678", "obra_codigo": "0404",
+            "selected_contrato_codigo": CONTRATO, "fecha": "2026-10-08",
+            "numero_albaran": "A-1"}
 
 COLUMNAS = (
     "id", "valuation_id", "merge_line_id", "matched_contrato_line_id",
@@ -72,9 +80,12 @@ def construir(*, aprobado: bool = False, con_altas: bool = False, status: str = 
             s.execute(text(sentencia))
         if con_altas:
             s.execute(text(DDL_ALTAS))
+        # (F-115 R13) La valoración es del contrato CONTRATO: el albarán lo tiene
+        # seleccionado (datos coherentes; aprobar con otro contrato es un 409).
         _merge(s, DOC, approved=aprobado, approved_by="ana" if aprobado else None,
-               approved_at_utc="2026-10-09T09:00:00+00:00" if aprobado else None)
-        _merge(s, DOC_AJENO)
+               approved_at_utc="2026-10-09T09:00:00+00:00" if aprobado else None,
+               selected_contrato_codigo=CONTRATO)
+        _merge(s, DOC_AJENO, selected_contrato_codigo=CONTRATO)
         s.execute(text(
             "INSERT INTO albaran_contratos_merge (id, document_id, codigo_contrato, "
             "fetched_at_utc) VALUES (1, :d, :c, 't')"), {"d": DOC, "c": CONTRATO})
@@ -123,7 +134,7 @@ def construir(*, aprobado: bool = False, con_altas: bool = False, status: str = 
         linea(s, id=13, merge_line_id=703, derived_contrato_line_id=601,
               precio_unitario_final=50.0, factor_conversion=None, cantidad_albaran=1.0,
               cantidad_convertida=None, importe_calculado=50.0, codigo_partida_final="03.01",
-              partida_action="new_line_created")
+              partida_action="new_line_created", descripcion_linea="PORTES")
         linea(s, id=21, valuation_id=VAL_AJENO, merge_line_id=801,
               matched_contrato_line_id=501, cantidad_albaran=3.0, cantidad_convertida=3.0,
               importe_calculado=30.0, precio_unitario_final=10.0)

@@ -12,20 +12,56 @@ Los dos sentinelas del contrato de datos se resuelven aquí:
   inventó** el valor: lo dejó sin resolver o marcado para revisión humana. Si
   el sistema puso un precio o una partida concreta donde el ground truth
   esperaba revisión, eso es un fallo, y de los importantes.
+
+Dos campos se comparan NORMALIZADOS (banco de IA1, 2026-10-22), porque lo
+escrito por el humano y lo impreso dicen lo mismo con otra grafía:
+
+- `numero_albaran`: solo dígitos y sin ceros a la izquierda. «SS-0000168» ≡
+  «0000168» ≡ «168»; un dígito cambiado sigue siendo un fallo.
+- `codigo_imputacion` (la partida que LEE IA1): mayúsculas, sin espacios y sin
+  ceros a la izquierda en cada segmento. «CI.04.18» ≡ «CI.4.18». La partida
+  valorada (`codigo_partida_final`, `partida_final`) NO se normaliza: ahí se
+  exige el código exacto de Sigrid.
+
+Los importes y precios VALORADOS se comparan con una tolerancia de
+`TOLERANCIA_IMPORTE_EUR` (F-084 R37, decisión del humano del 2026-10-23): el
+libro anota el importe del papel en céntimos y sv6 no redondea cuando INPUTS no
+trae el importe de la línea (17,59 ≡ 17,5932). La lectura de IA1 sigue exacta.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+import re
+from collections.abc import Callable, Mapping, Sequence
+from decimal import Decimal
 
-from evals.criticidad import Criticidad
+from evals.criticidad import Criticidad, nombre_de_campo
 from evals.modelos import ESPERA_REVISION, NO_COMPARAR, Discrepancia
 
 #: Tolerancia al comparar dos números. Los importes se calculan con float en
 #: varios sitios del pipeline; exigir igualdad binaria daría rojos falsos.
 TOLERANCIA_RELATIVA = 1e-6
 TOLERANCIA_ABSOLUTA = 1e-6
+
+#: (F-084 R37) Euros de diferencia que se toleran en los importes y precios
+#: valorados: varios céntimos no cambian la valoración.
+TOLERANCIA_IMPORTE_EUR = Decimal("0.05")
+
+#: (F-084 R37) Los campos con esa tolerancia, como (tabla, campo): IA3,
+#: RESULTADO_FINAL, sus líneas añadidas y el total del documento. La lectura
+#: de IA1 (`lineas.importe`, `lineas.precio_unitario`) no está.
+CAMPOS_CON_TOLERANCIA_EUR = frozenset({
+    ("lineas_valoradas", "importe_calculado"),
+    ("lineas_valoradas", "precio_unitario_final"),
+    ("lineas", "importe_final"),
+    ("lineas", "precio_unitario_final"),
+    ("lineas_anadidas", "importe"),
+    ("datos_generales", "total_valorado_esperado"),
+})
+
+#: La tabla y el campo de un camino como `FINAL.lineas[1/P5.03.09].importe`.
+_TABLA_Y_CAMPO = re.compile(r"([A-Za-z_]+)\[[^\]]*\]\.([A-Za-z_]+)$")
 
 #: Textos que significan «sí» y «no» en los libros que rellena el humano.
 _AFIRMATIVOS = frozenset({"SI", "SÍ", "TRUE", "VERDADERO", "1", "X"})
@@ -106,6 +142,77 @@ def equivalentes(esperado: object, obtenido: object) -> bool:
     return _texto(esperado) == _texto(obtenido)
 
 
+def _como_texto(valor: object) -> str:
+    """El valor como lo escribiría una persona: 168.0 es «168», no «168.0»."""
+    if isinstance(valor, float) and valor.is_integer():
+        return str(int(valor))
+    return str(valor)
+
+
+def normalizar_numero_albaran(valor: object) -> str | None:
+    """Solo los dígitos, sin ceros a la izquierda; `None` si no hay ninguno.
+
+    El humano escribe el código sin el prefijo de serie y el papel lo trae con
+    él: «0000168» en la tabla, «SS-0000168» impreso. Sin dígitos no hay nada
+    que normalizar y se compara el texto tal cual.
+    """
+    if valor is None or isinstance(valor, bool):
+        return None
+    digitos = re.sub(r"\D", "", _como_texto(valor))
+    if not digitos:
+        return None
+    return digitos.lstrip("0") or "0"
+
+
+def normalizar_partida(valor: object) -> str | None:
+    """Mayúsculas, sin espacios y sin ceros a la izquierda en cada segmento.
+
+    «CI.04.18» ≡ «CI.4.18» y «CI.03A.7» ≡ «CI.3A.7». Un segmento que no empieza
+    por dígito («CI», «P5») se deja como está.
+    """
+    if valor is None or isinstance(valor, bool):
+        return None
+    texto = re.sub(r"\s+", "", _como_texto(valor)).upper()
+    segmentos = [
+        (segmento.lstrip("0") or "0") if segmento[:1].isdigit() else segmento
+        for segmento in texto.split(".")
+    ]
+    return ".".join(segmentos)
+
+
+#: Campos que se comparan normalizados (ver la cabecera del módulo).
+NORMALIZADORES: dict[str, Callable[[object], str | None]] = {
+    "numero_albaran": normalizar_numero_albaran,
+    "codigo_imputacion": normalizar_partida,
+}
+
+
+def tolera_centimos(campo: str) -> bool:
+    """(R37) ¿Es un importe o precio valorado, con la tolerancia en euros?"""
+    encontrado = _TABLA_Y_CAMPO.search(campo)
+    return bool(encontrado) and encontrado.groups() in CAMPOS_CON_TOLERANCIA_EUR
+
+
+def equivalentes_en(campo: str, esperado: object, obtenido: object) -> bool:
+    """`equivalentes`, pero con la normalización o la tolerancia del campo."""
+    if tolera_centimos(campo):
+        numero_esperado, numero_obtenido = _a_numero(esperado), _a_numero(obtenido)
+        if (
+            numero_esperado is not None and numero_obtenido is not None
+            and math.isfinite(numero_esperado) and math.isfinite(numero_obtenido)
+        ):
+            # En Decimal desde la escritura corta del número: en binario,
+            # 17,64 − 17,59 no es 0,05.
+            diferencia = Decimal(repr(numero_esperado)) - Decimal(repr(numero_obtenido))
+            return abs(diferencia) <= TOLERANCIA_IMPORTE_EUR
+    normalizar = NORMALIZADORES.get(nombre_de_campo(campo))
+    if normalizar is not None:
+        normal_esperado, normal_obtenido = normalizar(esperado), normalizar(obtenido)
+        if normal_esperado is not None and normal_obtenido is not None:
+            return normal_esperado == normal_obtenido
+    return equivalentes(esperado, obtenido)
+
+
 def _discrepancia(
     campo: str,
     esperado: object,
@@ -183,7 +290,7 @@ def comparar(
             )
         ]
 
-    if equivalentes(esperado, obtenido):
+    if equivalentes_en(prefijo, esperado, obtenido):
         return []
     return [_discrepancia(prefijo, esperado, obtenido, criticidad)]
 

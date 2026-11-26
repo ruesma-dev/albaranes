@@ -26,26 +26,33 @@ from config.settings import Settings
 from domain.models.alta_sigrid_models import (
     AlbaranBloqueadoError,
     AlbaranSinValorarError,
+    ValoracionDeOtroContratoError,
 )
 from domain.models.contrato_refetch_models import ContratoRefetchOutcome
 from domain.models.review_models import (
     AlbaranAprobadoError,
+    CabeceraEditBody,
+    CabeceraIncompletaError,
     ConciliacionEditBody,
     ConciliacionOverridePayload,
     DivisionBody,
     DocumentDetailPayload,
     DocumentListFilters,
+    FechaAlbaranNoValidaError,
     HealthResponse,
     LineaBloqueadaError,
     LineasIncompletasError,
     MergeDocumentUpdatePayload,
+    NumeroAlbaranNoValidoError,
     RepartoInvalido,
     SaveResponse,
     TraerLineasBody,
+    ValoracionCambiadaError,
     VIEW_MODE_MERGE,
     normalize_view_mode,
 )
 from domain.ports.contrato_refetch_port import ContratoRefetchClient
+from domain.services.fecha_albaran import fecha_para_ver
 from domain.ports.orchestrator_port import OrchestratorClient
 from infrastructure.database.review_repository import AlbaranReviewRepository
 from infrastructure.database.session_factory import SessionFactory
@@ -53,7 +60,11 @@ from infrastructure.database.workflow_runs_purger import WorkflowRunsPurger
 from infrastructure.graph.token_provider import GraphTokenProvider
 from infrastructure.colas.colas_orchestrator_client import ColasOrchestratorClient
 from infrastructure.colas.colas_refetch_client import ColasRefetchClient
-from infrastructure.sigrid.sigrid_lookup_client import SigridLookupClient
+from infrastructure.sigrid.sigrid_lookup_client import (
+    MINIMO_BUSQUEDA_PROVEEDOR,
+    SigridLookupClient,
+    opciones_partida,
+)
 from infrastructure.sigrid.sigrid_api_contrato_client import (
     SigridApiContratoClient,
 )
@@ -63,6 +74,8 @@ from infrastructure.sigrid.local_refetch_client import (
 from ruesma_comun.colas import construir_publicador
 from ruesma_comun.colas.arranque import ConfiguracionColasAusenteError
 from ruesma_comun.colas.publicador import PublicadorBestEffort
+from ruesma_comun.edicion_manual import NoDespejable, PrecioEImporte
+from ruesma_comun.sigrid import CachePartidasObra
 
 logger = logging.getLogger(__name__)
 
@@ -268,7 +281,8 @@ def build_app(settings: Settings) -> FastAPI:
         target_database_name=settings.pg_db,
         auto_create_database=settings.auto_create_database,
     )
-    repository = AlbaranReviewRepository(session_factory)
+    # F-110 R14, R15: la guarda del dto para el «A Sigrid» de la ficha.
+    repository = AlbaranReviewRepository(session_factory, settings.enviar_dto)
 
     app = FastAPI(
         title=settings.app_title,
@@ -373,23 +387,6 @@ def build_app(settings: Settings) -> FastAPI:
         "CABLEADOS (emitido_por=ca-sv4-front)"
     )
 
-    # F-053: el servicio de revisión publica el alta en Sigrid al pasar a
-    # aprobado (R1-R4) con la configuración del alta (DESDE, Espera, mapeo;
-    # DESDE vacía = feature apagada, R3). Posicionales a propósito.
-    config_alta = settings.config_alta_sigrid
-    review_service = ReviewService(
-        repository, settings.default_reviewer, orchestrator_client, config_alta,
-    )
-    app.state.review_service = review_service
-    app.state.config_alta = config_alta
-    app.state.tables_ready = review_service.initialize()
-    logger.info(
-        "[alta-sigrid][wiring] %s (desde=%s espera_min=%s productos=%s)",
-        "ACTIVA" if config_alta.activa else "APAGADA (DESDE vacía)",
-        config_alta.desde, settings.alta_sigrid_espera_incierto_min,
-        sorted(config_alta.admitidos),
-    )
-
     # ------------------------------------------------------------------ #
     # Cliente de SOLO LECTURA a Sigrid para los desplegables de cabecera
     # (elegir proveedor con contrato en la obra / elegir obra). Se
@@ -421,6 +418,40 @@ def build_app(settings: Settings) -> FastAPI:
         )
     app.state.sigrid_lookup_client = sigrid_lookup_client
 
+    # F-098 R27: la lista de partidas por obra, en una caché por réplica (la
+    # de comun) sobre el lector del cliente. La leen el selector
+    # (``/api/sigrid/partidas``) y la ficha (código completo, ✓/⚠, traducir
+    # lo que se guarda). Sin cliente, sin caché: todo como antes de F-098.
+    partidas_obra: CachePartidasObra | None = None
+    if sigrid_lookup_client is not None:
+        partidas_obra = CachePartidasObra(
+            sigrid_lookup_client.lector_partidas,
+            ttl_s=settings.partidas_obra_ttl_s,
+            max_obras=settings.partidas_obra_max_obras,
+            ttl_fallo_s=settings.partidas_obra_fallo_ttl_s,
+        )
+    app.state.partidas_obra = partidas_obra
+
+    # F-053: el servicio de revisión publica el alta en Sigrid al pasar a
+    # aprobado (R1-R4) con la configuración del alta (DESDE, Espera, mapeo;
+    # DESDE vacía = feature apagada, R3). Posicionales a propósito; F-098
+    # añade la caché de partidas (``None`` sin Sigrid), por eso el cliente de
+    # Sigrid se construye antes.
+    config_alta = settings.config_alta_sigrid
+    review_service = ReviewService(
+        repository, settings.default_reviewer, orchestrator_client, config_alta,
+        partidas_obra,
+    )
+    app.state.review_service = review_service
+    app.state.config_alta = config_alta
+    app.state.tables_ready = review_service.initialize()
+    logger.info(
+        "[alta-sigrid][wiring] %s (desde=%s espera_min=%s productos=%s)",
+        "ACTIVA" if config_alta.activa else "APAGADA (DESDE vacía)",
+        config_alta.desde, settings.alta_sigrid_espera_incierto_min,
+        sorted(config_alta.admitidos),
+    )
+
     templates = Jinja2Templates(
         directory=str(Path(__file__).resolve().parents[2] / "templates")
     )
@@ -434,6 +465,8 @@ def build_app(settings: Settings) -> FastAPI:
     templates.env.filters["fecha_hora_local"] = _format_fecha_hora_local
     templates.env.filters["fecha_local"] = _format_fecha_local
     templates.env.filters["hora_local"] = _format_hora_local
+    # F-108 R4: la fecha del albarán guardada (AAAA-MM-DD), en dd/mm/aaaa.
+    templates.env.filters["fecha_albaran_ver"] = fecha_para_ver
     templates.env.globals["view_label"] = _view_label
     # Cache-buster para CSS/JS: un valor único por arranque del
     # servicio. Cuando reiniciamos sv4, los navegadores ven una URL
@@ -525,6 +558,38 @@ def build_app(settings: Settings) -> FastAPI:
         items = [{"cif": p.cif, "nombre": p.nombre} for p in proveedores]
         return JSONResponse({"ok": True, "items": items})
 
+    # (F-114) Búsqueda global: proveedores VIVOS de Sigrid (con.tip 5, emp 1,
+    # fecbaj 0) por nombre o CIF, para el combo con «Solo de la obra»
+    # desmarcado. Mismo patrón de errores que la lista de la obra (R14).
+    @app.get("/api/sigrid/proveedores/todos", include_in_schema=False)
+    def sigrid_proveedores_todos(q: str = Query(default="")) -> JSONResponse:
+        client = app.state.sigrid_lookup_client
+        if client is None:
+            return JSONResponse(
+                {"ok": False, "error": "Sigrid no configurado en el sv4 "
+                 "(faltan SIGRID_API_*).", "items": []}
+            )
+        texto = (q or "").strip()
+        if len(texto) < MINIMO_BUSQUEDA_PROVEEDOR:
+            return JSONResponse(
+                {"ok": False, "items": [], "error": (
+                    f"Escribe al menos {MINIMO_BUSQUEDA_PROVEEDOR} letras "
+                    "del nombre o del CIF."
+                )}
+            )
+        try:
+            busqueda = client.buscar_proveedores(texto=texto)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[sigrid-lookup] proveedores_todos q=%r fallo: %r", texto, exc)
+            return JSONResponse(
+                {"ok": False, "error": f"Error consultando Sigrid: {exc}", "items": []}
+            )
+        items = [
+            {"cif": p.cif, "nombre": p.nombre, "fichas": p.fichas}
+            for p in busqueda.items
+        ]
+        return JSONResponse({"ok": True, "items": items, "mas": busqueda.mas})
+
     @app.get("/api/sigrid/obras", include_in_schema=False)
     def sigrid_obras() -> JSONResponse:
         client = app.state.sigrid_lookup_client
@@ -547,33 +612,44 @@ def build_app(settings: Settings) -> FastAPI:
     def sigrid_partidas(obra: str = Query(default="")) -> JSONResponse:
         # Partidas HOJA del presupuesto de la obra en Sigrid (obrparpar),
         # para el desplegable de partida de la fila salmón. SOLO lectura.
-        client = app.state.sigrid_lookup_client
-        if client is None:
+        # (F-098 R14) Por la caché de sv4 (R27), con el código completo, el
+        # capítulo de cada hoja y los capítulos de la obra para los chips.
+        cache = app.state.partidas_obra
+        if app.state.sigrid_lookup_client is None or cache is None:
             return JSONResponse(
                 {"ok": False, "error": "Sigrid no configurado en el sv4 "
-                 "(faltan SIGRID_API_*).", "items": []}
+                 "(faltan SIGRID_API_*).", "items": [], "capitulos": []}
             )
         codigo = (obra or "").strip()
         if not codigo:
             return JSONResponse(
-                {"ok": False, "error": "Falta el codigo de obra.", "items": []}
+                {"ok": False, "error": "Falta el codigo de obra.", "items": [], "capitulos": []}
             )
-        try:
-            partidas = client.fetch_partidas_por_obra(codigo_obra=codigo)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("[sigrid-lookup] partidas obra=%s fallo: %r", codigo, exc)
+        lista, ok = cache.consultar(codigo)
+        if not ok or lista is None:
+            # La causa ya la registró la caché (WARNING con la obra): aquí no
+            # se repite ni se manda al navegador.
             return JSONResponse(
-                {"ok": False, "error": f"Error consultando Sigrid: {exc}", "items": []}
+                {"ok": False, "error": "No se pudo leer la lista de partidas de Sigrid.",
+                 "items": [], "capitulos": []}
             )
         items = [
             {
+                "ide": p.ide,
                 "codigo": p.codigo,
+                "codigo_completo": p.codigo_completo,
+                "capitulo": p.capitulo,
                 "descripcion": p.descripcion,
                 "descripcion_agregada": p.descripcion_agregada,
+                "cod_repetido": p.cod_repetido,
             }
-            for p in partidas
+            for p in opciones_partida(lista)
         ]
-        return JSONResponse({"ok": True, "items": items})
+        capitulos = [
+            {"codigo": c.codigo, "descripcion": c.descripcion, "n": c.n_hojas}
+            for c in lista.capitulos
+        ]
+        return JSONResponse({"ok": True, "items": items, "capitulos": capitulos})
 
     @app.get("/api/sigrid/contratos", include_in_schema=False)
     def sigrid_contratos(
@@ -758,9 +834,14 @@ def build_app(settings: Settings) -> FastAPI:
                 # R49: cabecera de Easy Auth > formulario > DEFAULT_REVIEWER.
                 approved_by=_reviewer_from_request(request, approved_by),
             )
-        except (AlbaranSinValorarError, LineasIncompletasError) as exc:
-            # F-053 R37 y F-065 R20: no se aprueba lo no valorado ni con
-            # filas sin cantidad o importe; nada cambia.
+        except (
+            AlbaranSinValorarError, LineasIncompletasError, ValoracionDeOtroContratoError,
+            CabeceraIncompletaError,
+        ) as exc:
+            # F-053 R37, F-065 R20, F-115 R13 y F-108 R11: no se aprueba lo no
+            # valorado, ni con filas sin cantidad o importe, ni con la
+            # valoración de otro contrato, ni sin fecha válida o sin número;
+            # nada cambia.
             return _redirigir_a_lista(redirect_query, exc.aviso)
         aviso = getattr(resultado, "aviso", None)
         texto = f"Documento aprobado, pero {aviso}" if aviso else "Documento aprobado"
@@ -1221,8 +1302,11 @@ def build_app(settings: Settings) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         detail, busqueda = resultado.detail, resultado.busqueda
 
+        # F-115 R11: si el guardado quitó el contrato (proveedor u obra
+        # cambiados), el aviso lo dice.
         message, buscando = aviso_de_guardado(
             aprobado=detail.approved, busqueda=busqueda,
+            contrato_retirado=resultado.contrato_retirado, cambio=resultado.cambio,
         )
         if resultado.aprobacion.aviso:
             # F-053 R4: aprobado, pero el alta no se pidió.
@@ -1337,7 +1421,14 @@ def build_app(settings: Settings) -> FastAPI:
         codigo_contrato: str | None = getattr(
             preview, "selected_contrato_codigo", None,
         )
-        if not codigo_contrato:
+        # (F-075 R10) Sin contrato, si el albarán trae importes se revalora
+        # igual: sv3 reenriquece y, sin contrato, publica q-valoracion con
+        # contrato nulo (valoración directa en sv6).
+        sin_contrato_con_importes = not codigo_contrato and bool(
+            getattr(preview, "importe_leido", None)
+            and preview.importe_leido.trae_importes
+        )
+        if not codigo_contrato and not sin_contrato_con_importes:
             raise HTTPException(
                 status_code=409,
                 detail=(
@@ -1415,6 +1506,11 @@ def build_app(settings: Settings) -> FastAPI:
                 "No se encontró nada que valorar: "
                 f"{detail or 'sin detalle'}."
             )
+        elif sin_contrato_con_importes:
+            message = (
+                "Valoración encolada sin contrato: se valora con los importes "
+                "del albarán. Refresca la página en unos segundos."
+            )
         else:
             message = (
                 "Valoración encolada. Refresca la página en unos "
@@ -1438,6 +1534,21 @@ def build_app(settings: Settings) -> FastAPI:
             "selected_at_utc": now_utc,
             "message": message,
         }
+
+    # F-116 R1–R6 (D1 = a): autoguardado de la cabecera al salir de un campo.
+    # Solo los campos que vienen; el PUT entero pisaría lo que sv3 escribió
+    # después de abrir la ficha (contrato auto-seleccionado, dirección).
+    # Fecha/número no admitidos ⇒ 422 texto; aprobado o alta ⇒ 409; no existe
+    # ⇒ 404: los manejan los ``exception_handler`` de abajo.
+    @app.patch("/api/documents/{document_id}/cabecera")
+    def editar_cabecera_api(
+        document_id: str,
+        payload: CabeceraEditBody = Body(...),
+    ) -> dict:
+        guardado = review_service.editar_cabecera(
+            document_id=document_id, campos=payload.campos(),
+        )
+        return {"ok": True, "document_id": document_id, "cabecera": guardado}
 
     @app.patch(
         "/api/documents/{document_id}/lines/{valuation_line_id}/conciliacion"
@@ -1486,16 +1597,40 @@ def build_app(settings: Settings) -> FastAPI:
     ) -> dict:
         # F-065 R8: solo los campos que vinieron (ausente = no cambia; null =
         # vaciar). R13: «Guardar» de la fila manda ``?bloquear=1``.
-        ok = review_service.update_line_conciliacion(
-            document_id=document_id,
-            valuation_line_id=valuation_line_id,
-            campos=payload.campos(),
-            bloquear=bloquear,
-        )
+        # F-106 R4, R7, R9: ``importe`` y ``cuadrar`` (solo si vino: sin él, la
+        # llamada es la de siempre); sin precio que dé el importe (Q 0 o dto
+        # 100 %), 422 con el texto para el revisor.
+        extra = {} if payload.cuadrar is None else {"cuadrar": payload.cuadrar}
+        try:
+            ok = review_service.update_line_conciliacion(
+                document_id=document_id,
+                valuation_line_id=valuation_line_id,
+                campos=payload.campos(),
+                bloquear=bloquear,
+                **extra,
+            )
+        except (NoDespejable, PrecioEImporte) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         if not ok:
             raise HTTPException(
                 status_code=404,
                 detail="Línea de valoración no encontrada",
+            )
+        return {
+            "ok": True,
+            "document_id": document_id,
+            "valuation_line_id": valuation_line_id,
+        }
+
+    # F-106 R30: «Volver a lo calculado» de una fila editada a mano.
+    @app.post("/api/documents/{document_id}/lines/{valuation_line_id}/volver-a-calculado")
+    def volver_a_calculado_api(document_id: str, valuation_line_id: int) -> dict:
+        if not review_service.volver_a_calculado(
+            document_id=document_id, valuation_line_id=valuation_line_id,
+        ):
+            raise HTTPException(
+                status_code=404,
+                detail="Línea sin edición que deshacer",
             )
         return {
             "ok": True,
@@ -1758,6 +1893,15 @@ def build_app(settings: Settings) -> FastAPI:
     # ------------------------------------------------------------------ #
     # F-053 · Alta en Sigrid desde la ficha y producto de las líneas.
     # ------------------------------------------------------------------ #
+    @app.get("/api/documents/{document_id}/alta-sigrid/fase", include_in_schema=False)
+    def fase_alta_sigrid_api(document_id: str) -> dict:
+        """F-077 R18: fase del panel del alta, para el sondeo de la ficha
+        (R19). Solo lectura: ni escribe el alta ni publica (R20)."""
+        fase = review_service.fase_alta(document_id)
+        if fase is None:
+            raise HTTPException(status_code=404, detail="Documento no encontrado")
+        return {"fase": fase}
+
     @app.post("/documents/{document_id}/alta-sigrid/solicitar", include_in_schema=False)
     def solicitar_alta_sigrid(document_id: str, request: Request) -> RedirectResponse:
         """R30: «Solicitar alta en Sigrid» (``accion="alta"``)."""
@@ -1817,19 +1961,33 @@ def build_app(settings: Settings) -> FastAPI:
     @app.exception_handler(AlbaranAprobadoError)
     @app.exception_handler(LineaBloqueadaError)
     @app.exception_handler(LineasIncompletasError)
+    @app.exception_handler(ValoracionCambiadaError)
+    @app.exception_handler(ValoracionDeOtroContratoError)
+    @app.exception_handler(CabeceraIncompletaError)
     async def alta_sigrid_error_handler(
         request: Request,
         exc: (
             AlbaranBloqueadoError | AlbaranSinValorarError | AlbaranAprobadoError
-            | LineaBloqueadaError | LineasIncompletasError
+            | LineaBloqueadaError | LineasIncompletasError | ValoracionCambiadaError
+            | ValoracionDeOtroContratoError | CabeceraIncompletaError
         ),
     ) -> Response:
-        """F-053 R25/R37 y F-065 R4/R14/R20: nada cambió (el repositorio no
+        """F-053 R25/R37, F-065 R4/R14/R20, F-106 R28, F-115 R13 y F-108 R11: nada cambió (el repositorio no
         confirmó). En la API, 409 con el aviso; en un formulario, de vuelta a
         la ficha con él."""
         if request.url.path.startswith("/api/"):
             return JSONResponse(status_code=409, content={"detail": exc.aviso})
         return _a_la_ficha(exc.document_id, exc.aviso)
+
+    @app.exception_handler(FechaAlbaranNoValidaError)
+    @app.exception_handler(NumeroAlbaranNoValidoError)
+    async def cabecera_no_valida_handler(
+        _: Request, exc: FechaAlbaranNoValidaError | NumeroAlbaranNoValidoError,
+    ) -> JSONResponse:
+        """F-108 R7, R9: fecha no admitida o número demasiado largo; nada
+        cambió. 422 con el aviso como TEXTO (las vías del PUT de la ficha
+        enseñan ``detail`` tal cual; una lista saldría «[object Object]»)."""
+        return JSONResponse(status_code=422, content={"detail": exc.aviso})
 
     @app.exception_handler(RequestValidationError)
     async def validacion_handler(_: Request, exc: RequestValidationError) -> JSONResponse:

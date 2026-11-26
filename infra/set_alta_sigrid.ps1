@@ -2,8 +2,8 @@
 # F-053: pone EN CALIENTE los ajustes del alta en Sigrid en sv4 Y sv9 con
 # LOS MISMOS valores (design §7), leidos de un solo sitio: el bloque F-053 de
 # 00_capps_vars.ps1 (ALTA_SIGRID_DESDE_UTC, _ESPERA_INCIERTO_MIN y
-# _PRODUCTO_POR_DEFECTO; en sv9 tambien _USUARIO_RESPALDO y _EMPIDE). NO lo ejecuta
-# ningun agente.
+# _PRODUCTO_POR_DEFECTO y, desde F-110, _ENVIAR_DTO; en sv9 tambien _USUARIO_RESPALDO y, desde F-069,
+# _EQUIVALENCIAS_USUARIO; _EMPIDE ya no se pasa). NO lo ejecuta ningun agente.
 #
 #   . .\00_vars.ps1
 #   . .\00_capps_vars.ps1          # edita antes el bloque F-053
@@ -28,7 +28,7 @@ $Sv4 = [string]$Global:APPS["sv4"]
 
 $comun = @(AltaSigridEnvComun)
 $soloSv9 = @("ALTA_SIGRID_USUARIO_RESPALDO=$($Global:ALTA_SIGRID_USUARIO_RESPALDO)",
-             "ALTA_SIGRID_EMPIDE=$($Global:ALTA_SIGRID_EMPIDE)")
+             "ALTA_SIGRID_EQUIVALENCIAS_USUARIO=$(EscaparJsonNativo $Global:ALTA_SIGRID_EQUIVALENCIAS_USUARIO)")
 if (($comun + $soloSv9) -match "^ALTA_SIGRID_COMMIT") { throw "set_alta_sigrid.ps1 no toca ALTA_SIGRID_COMMIT." }
 
 $fallos = @()
@@ -45,7 +45,7 @@ function Leer($app, $nombre) {
         --query "properties.template.containers[0].env[?name=='$nombre'].value | [0]" -o tsv 2>$null
 }
 Write-Host "`nComprobacion (lo que quedo en cada app):" -ForegroundColor Yellow
-foreach ($nombre in @("ALTA_SIGRID_DESDE_UTC", "ALTA_SIGRID_ESPERA_INCIERTO_MIN", "ALTA_SIGRID_PRODUCTO_POR_DEFECTO")) {
+foreach ($nombre in @("ALTA_SIGRID_DESDE_UTC", "ALTA_SIGRID_ESPERA_INCIERTO_MIN", "ALTA_SIGRID_PRODUCTO_POR_DEFECTO", "ALTA_SIGRID_ENVIAR_DTO")) {
     $v9 = Leer $Sv9 $nombre; $v4 = Leer $Sv4 $nombre
     $marca = if ($v9 -eq $v4) { "OK " } else { "DISTINTOS" }
     Write-Host ("  {0,-34} sv9='{1}'  sv4='{2}'  {3}" -f $nombre, $v9, $v4, $marca)
@@ -54,6 +54,10 @@ foreach ($nombre in @("ALTA_SIGRID_DESDE_UTC", "ALTA_SIGRID_ESPERA_INCIERTO_MIN"
 $respaldo = Leer $Sv9 "ALTA_SIGRID_USUARIO_RESPALDO"
 Write-Host "  ALTA_SIGRID_USUARIO_RESPALDO (sv9): '$respaldo'"
 if (-not $respaldo) { $fallos += "ALTA_SIGRID_USUARIO_RESPALDO vacio en sv9" }
+$lista = Leer $Sv9 "ALTA_SIGRID_EQUIVALENCIAS_USUARIO"
+$marca = if ([string]$lista -eq [string]$Global:ALTA_SIGRID_EQUIVALENCIAS_USUARIO) { "OK " } else { "DISTINTA" }
+Write-Host "  ALTA_SIGRID_EQUIVALENCIAS_USUARIO (sv9): '$lista'  $marca"
+if ($marca -ne "OK ") { $fallos += "ALTA_SIGRID_EQUIVALENCIAS_USUARIO en sv9 no es la de 00_capps_vars.ps1" }
 $commit = Leer $Sv9 "ALTA_SIGRID_COMMIT"
 $color = if ($commit -eq "true") { "Red" } else { "Green" }
 Write-Host "  ALTA_SIGRID_COMMIT (sv9, no se toca): '$commit'" -ForegroundColor $color

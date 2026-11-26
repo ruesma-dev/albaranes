@@ -13,8 +13,10 @@ from ruesma_comun.alta_sigrid import (
     nombre_producto,
     producto_efectivo,
 )
+from ruesma_comun.sigrid import ListaPartidasObra
 
 from application.services.busqueda_contratos import (
+    cambio_de_cabecera,
     debe_relanzar_busqueda,
     hay_datos_para_buscar,
 )
@@ -29,6 +31,7 @@ from domain.models.contrato_refetch_models import ContratoRefetchOutcome
 from domain.models.review_models import (
     VIEW_MODE_MERGE,
     AlbaranAprobadoError,
+    posiciones_filas_ficha,
     DivisionHecha,
     DocumentDetailPayload,
     DocumentListFilters,
@@ -40,7 +43,15 @@ from domain.models.review_models import (
 )
 from domain.ports.contrato_refetch_port import ContratoRefetchClient
 from domain.ports.orchestrator_port import OrchestratorClient
-from domain.services.alta_sigrid import puede_reintentar_adjunto, puede_solicitar_alta
+from domain.ports.partidas_obra_port import PartidasObraPort
+from domain.services.partidas_ficha import presentar_partidas, traducir_partida
+from domain.services.alta_sigrid import (
+    FASE_RESULTADO,
+    fase_alta,
+    motivos_linea_vista,
+    puede_reintentar_adjunto,
+    puede_solicitar_alta,
+)
 from infrastructure.database.review_repository import AlbaranReviewRepository
 
 logger = logging.getLogger(__name__)
@@ -66,6 +77,10 @@ class ResultadoGuardado:
     detail: DocumentDetailPayload
     busqueda: ContratoRefetchOutcome | None
     aprobacion: ResultadoAprobacion
+    # (F-115 R11) El contrato que el guardado quitó por no ser del proveedor
+    # y la obra guardados, y qué cambió (``proveedor`` u ``obra``).
+    contrato_retirado: str | None = None
+    cambio: str | None = None
 
 
 @dataclass(frozen=True)
@@ -93,14 +108,17 @@ class ReviewService:
         default_reviewer: str | None,
         orchestrator: OrchestratorClient | None = None,
         config_alta: ConfigAltaSigrid | None = None,
+        partidas: PartidasObraPort | None = None,
     ) -> None:
         """``orchestrator`` y ``config_alta`` (F-053) son posicionales y
         opcionales: sin ellos, la feature está apagada (R3) y el servicio
-        se comporta como antes."""
+        se comporta como antes. ``partidas`` (F-098) es la lista de partidas
+        por obra; sin ella, la ficha pinta y guarda la partida como antes."""
         self._repository = repository
         self._default_reviewer = (default_reviewer or "").strip() or None
         self._orchestrator = orchestrator
         self._config_alta = config_alta or ConfigAltaSigrid()
+        self._partidas = partidas
 
     @property
     def config_alta(self) -> ConfigAltaSigrid:
@@ -147,6 +165,11 @@ class ReviewService:
             document_id,
             view_mode=view_mode,
         )
+        # F-098 R23, R24, R28: con la lista de la obra, la partida se pinta en
+        # código completo y el ✓/⚠ compara por la hoja (en todas las vistas:
+        # presentar no escribe). Sin lista, el mismo detalle de siempre.
+        if detalle is not None and self._partidas is not None and detalle.obra_codigo:
+            detalle = presentar_partidas(detalle, self._partidas.lista(detalle.obra_codigo))
         # F-053: con DESDE puesta, la ficha (vista merge) lleva el alta y el
         # producto de cada línea (R29, R30, R40). Con DESDE vacía, nada (R3).
         if (
@@ -155,11 +178,16 @@ class ReviewService:
             or detalle.view_mode != VIEW_MODE_MERGE
         ):
             return detalle
+        alta = self._repository.leer_alta_sigrid(document_id)
         return detalle.model_copy(update={
             "alta_sigrid_activa": True,
-            "alta_sigrid": self._repository.leer_alta_sigrid(document_id),
+            "alta_sigrid": alta,
             "alta_puede_solicitar": self.puede_solicitar_alta(document_id),
             "alta_puede_reintentar_adjunto": self.puede_reintentar_adjunto(document_id),
+            "alta_fase": self.fase_alta(document_id) or FASE_RESULTADO,
+            "alta_motivos_linea": motivos_linea_vista(
+                alta, posiciones_filas_ficha(detalle.display_lines),
+            ),
             "productos_sigrid": self.productos_sigrid(
                 document_id,
                 clasificacion_documento(detalle.tipologia, detalle.tipologia_mixta),
@@ -241,7 +269,50 @@ class ReviewService:
             document_id=document_id, payload=payload, detail=detail,
             refetch_client=refetch_client,
         )
-        return ResultadoGuardado(detail=detail, busqueda=busqueda, aprobacion=aprobacion)
+        retirado = getattr(detail, "contrato_retirado", None)
+        return ResultadoGuardado(
+            detail=detail, busqueda=busqueda, aprobacion=aprobacion,
+            contrato_retirado=retirado,
+            cambio=(
+                cambio_de_cabecera(detail.proveedor_cif, detail.busqueda_contratos)
+                if retirado else None
+            ),
+        )
+
+    #: (F-116 R6) Etiquetas del deshacer, en el orden de la ficha.
+    ETIQUETAS_CABECERA = {
+        "fecha": "Fecha", "numero_albaran": "Número",
+        "forma_pago": "Forma de pago", "review_notes": "Notas",
+    }
+
+    def editar_cabecera(
+        self, *, document_id: str, campos: dict[str, str | None],
+    ) -> dict[str, str | None]:
+        """(F-116 R1, R6) Autoguardado de la cabecera: guarda solo ``campos``
+        (ver ``update_cabecera_campos``) y deja una entrada de deshacer
+        «Editar cabecera · {campos}» que devuelve la cabecera a como estaba.
+        Sin campos no escribe ni registra nada."""
+        if not campos:
+            return {}
+        snap = self._repository.snapshot_row(
+            table="albaran_documents_merge", row_id=document_id,
+        )
+        guardado = self._repository.update_cabecera_campos(
+            document_id=document_id, campos=campos,
+        )
+        nombres = ", ".join(
+            etiqueta for campo, etiqueta in self.ETIQUETAS_CABECERA.items() if campo in campos
+        )
+        self._repository.record_undo(
+            document_id=document_id,
+            action="cabecera",
+            description=(
+                f"Editar cabecera · {nombres} "
+                f"({self._repository.doc_label(document_id=document_id)})"
+            ),
+            restore=[snap],
+        )
+        return guardado
 
     def save_document_y_buscar_si_cambia(
         self,
@@ -425,10 +496,21 @@ class ReviewService:
         valuation_line_id: int,
         campos: dict | None = None,
         bloquear: bool = False,
+        cuadrar: str | None = None,
     ) -> bool:
         """Edición de una fila con SOLO los campos cambiados (F-065 R8) y,
         con ``bloquear``, «Guardar» = aplicar y bloquear (R13). Una entrada
-        de deshacer que devuelve la fila (y el total) a como estaba."""
+        de deshacer que devuelve la fila (y el total) a como estaba.
+
+        (F-098 R25, R26) Una partida no vacía se guarda como el cod de la
+        lista de la obra si casa (``CD.99.01.64`` ⇒ ``99.01.64``); así el
+        repositorio decide Contrato/Nueva con el cod.
+
+        (F-106 R4, R9) ``cuadrar`` (``importe`` o ``precio``): los botones de
+        una fila que no cuadra. ``NoDespejable`` sube tal cual (422)."""
+        partida = (campos or {}).get("codigo_partida")
+        if isinstance(partida, str) and partida.strip():
+            campos = {**campos, "codigo_partida": self._traducir(document_id, partida)}
         etiqueta = self._undo_line_desc(valuation_line_id)
         snap_line = self._undo_snap_line(valuation_line_id)
         snap_val = self._undo_snap_valuation(document_id)
@@ -437,6 +519,7 @@ class ReviewService:
             valuation_line_id=valuation_line_id,
             campos=campos,
             bloquear=bloquear,
+            cuadrar=cuadrar,
         )
         if ok:
             self._repository.record_undo(
@@ -444,6 +527,28 @@ class ReviewService:
                 action="linea_edit",
                 description=(
                     f"{'Guardar' if bloquear else 'Editar'} línea · {etiqueta} "
+                    f"({self._repository.doc_label(document_id=document_id)})"
+                ),
+                restore=[snap_line, snap_val],
+            )
+        return ok
+
+    def volver_a_calculado(self, *, document_id: str, valuation_line_id: int) -> bool:
+        """(F-106 R30) «Volver a lo calculado»: la fila vuelve a lo que calculó
+        sv6, sin edición y desbloqueada. Una entrada de deshacer que devuelve la
+        fila (con su edición) y el total a como estaban."""
+        etiqueta = self._undo_line_desc(valuation_line_id)
+        snap_line = self._undo_snap_line(valuation_line_id)
+        snap_val = self._undo_snap_valuation(document_id)
+        ok = self._repository.volver_a_calculado(
+            document_id=document_id, valuation_line_id=valuation_line_id,
+        )
+        if ok:
+            self._repository.record_undo(
+                document_id=document_id,
+                action="volver_a_calculado",
+                description=(
+                    f"Volver a lo calculado · {etiqueta} "
                     f"({self._repository.doc_label(document_id=document_id)})"
                 ),
                 restore=[snap_line, snap_val],
@@ -773,7 +878,17 @@ class ReviewService:
         """(F-065 R29–R34) Divide una fila en ``partes`` con UNA entrada de
         deshacer: borra las partes y las derivadas creadas y devuelve la
         original (con su derivada, si era Nueva) y el total a como estaban.
-        ``None`` si la fila no es del documento."""
+        ``None`` si la fila no es del documento.
+
+        (F-098 R25) La partida de cada parte se guarda como el cod de la lista
+        de la obra si casa; la lista se pide solo si alguna parte trae una."""
+        if any(p.codigo_partida for p in partes):
+            lista = self._lista_del_documento(document_id)
+            partes = [
+                p.model_copy(update={"codigo_partida": traducir_partida(lista, p.codigo_partida)})
+                if p.codigo_partida else p
+                for p in partes
+            ]
         etiqueta = self._undo_line_desc(valuation_line_id)
         snap_line = self._undo_snap_line(valuation_line_id)
         derivada = (snap_line or {}).get("values", {}).get("derived_contrato_line_id")
@@ -921,6 +1036,26 @@ class ReviewService:
             ahora=ahora or datetime.now(UTC),
         )
 
+    def fase_alta(
+        self, document_id: str, *, ahora: datetime | None = None,
+    ) -> str | None:
+        """F-077 R14, R18: fase del panel del alta. Solo lectura (estado de
+        aprobación del merge y alta, sin cerrojo; R20). Feature apagada =>
+        ``resultado`` sin leer nada; documento inexistente => ``None``."""
+        if not self._config_alta.activa:
+            return FASE_RESULTADO
+        estado = self._repository.estado_aprobacion(document_id)
+        if estado is None:
+            return None
+        return fase_alta(
+            aprobado=estado["approved"],
+            activo=estado["is_active"],
+            approved_at_utc=estado["approved_at_utc"],
+            alta=self._repository.leer_alta_sigrid(document_id),
+            config=self._config_alta,
+            ahora=ahora or datetime.now(UTC),
+        )
+
     def solicitar_alta_sigrid(
         self,
         *,
@@ -1028,6 +1163,17 @@ class ReviewService:
         return self._repository.snapshot_row(
             table="albaran_valuations", row_id=vid,
         )
+
+    def _lista_del_documento(self, document_id: str) -> ListaPartidasObra | None:
+        """(F-098) La lista de partidas de la obra del merge, o ``None`` (sin
+        puerto, sin obra o sin lista)."""
+        if self._partidas is None:
+            return None
+        _cif, obra = self._repository.get_merge_cif_and_obra(document_id=document_id)
+        return self._partidas.lista(obra) if obra else None
+
+    def _traducir(self, document_id: str, partida: str) -> str | None:
+        return traducir_partida(self._lista_del_documento(document_id), partida)
 
     def _undo_line_desc(self, valuation_line_id: int) -> str:
         b = self._repository.line_brief(valuation_line_id=valuation_line_id)

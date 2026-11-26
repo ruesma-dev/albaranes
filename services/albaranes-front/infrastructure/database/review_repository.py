@@ -16,14 +16,41 @@ from sqlalchemy import (
     delete,
     func,
     inspect,
+    literal_column,
     nullslast,
     or_,
     select,
     text,
 )
+from sqlalchemy.orm import object_session
 
-from ruesma_comun.alta_sigrid import ESTADOS_ALTA_BLOQUEANTES, es_linea_vinculada
-from ruesma_comun.importes import clasificar_descuento, importe_de_linea
+from ruesma_comun.alta_sigrid import (
+    ESTADOS_ALTA_BLOQUEANTES,
+    es_linea_a_registrar,
+    es_linea_vinculada,
+)
+from ruesma_comun.edicion_manual import (
+    CAMPO_IMPORTE,
+    COLUMNAS_CALCULADO,
+    COLUMNAS_DE_CAMPO,
+    leer_edicion,
+    recalcular_fila,
+    registrar_edicion,
+)
+from ruesma_comun.importes import (
+    clasificar_descuento,
+    cuadra_linea,
+    importe_albaran,
+    importe_de_linea,
+)
+from ruesma_comun.linea_valorada import (
+    CamposFila,
+    LineaDeLaFila,
+    cambios_a_guardar,
+    fila_a_guardar,
+    sin_conversion,
+)
+from ruesma_comun.contratos import contrato_es_del_albaran
 from ruesma_comun.obras import canonizar_codigo_obra
 from ruesma_comun.valoracion import esta_valorado
 
@@ -33,11 +60,18 @@ from ruesma_comun.valoracion import esta_valorado
 # la llama el resto de este módulo.
 from domain.models.review_models import (
     AlbaranAprobadoError,
+    ValoracionCambiadaError,
+    texto_edicion,
+    a_sigrid_de_fila,
+    aviso_importe_albaran,
+    cuadre_de_fila,
     aviso_reparto,
     cambia_origen,
+    recalculo_de_fila,
     cantidades_tras_editar,
     cantidades_tras_reapuntar,
-    descripcion_para_valoracion,
+    aviso_partida_texto,
+    coincide_partida,
     MOTIVO_UNIDAD_CAMBIADA,
     motivos_con,
     ConciliacionDisplay,
@@ -52,6 +86,10 @@ from domain.models.review_models import (
     DocumentListItem,
     KNOWN_PROVIDER_VIEWS,
     LineaBloqueadaError,
+    CabeceraIncompletaError,
+    FALTA_FECHA,
+    FALTA_NUMERO,
+    FECHA_NO_VALIDA,
     LineasIncompletasError,
     LineValuationPayload,
     MergeDocumentUpdatePayload,
@@ -93,8 +131,14 @@ from domain.models.alta_sigrid_models import (
     AlbaranBloqueadoError,
     AlbaranSinValorarError,
     AltaSigridVista,
+    ValoracionDeOtroContratoError,
 )
 from domain.services.confianza import compute_confianza_pct
+from domain.services.fecha_albaran import (
+    es_fecha_guardada_valida,
+    normalizar_fecha_albaran,
+    normalizar_numero_albaran,
+)
 from infrastructure.database.session_factory import SessionFactory
 
 logger = logging.getLogger(__name__)
@@ -182,6 +226,59 @@ _SQL_ALTA_DEL_DOCUMENTO = text(
     "SELECT estado, sigrid_cod FROM albaran_altas_sigrid WHERE document_id = :id"
 )
 
+# ---------------------------------------------------------------------- #
+# (F-075 R19–R22) El importe de la bandeja: «manda el albarán».
+#
+# Una sola expresión SQL, portable (PostgreSQL y SQLite), para el orden, el
+# filtro mín/máx, la tarjeta «Importe pendiente» y las vistas Obras y
+# Proveedores: la suma de los ``precio_neto`` leídos del documento (sin IVA)
+# si alguno trae importe; si no, el valorado de su última valoración CON
+# filas (una cabecera sin filas, como la ``no_contract`` vacía, no es un
+# valorado). Sustituye a ``LATERAL`` y ``DISTINCT ON`` (solo PostgreSQL);
+# ``document_id`` es único en ``albaran_valuations``, así que «la última» es
+# la única, y el ``ORDER BY id DESC`` lo deja dicho por si dejara de serlo.
+# La misma regla, en Python, es ``ruesma_comun.importes.importe_albaran``.
+# ---------------------------------------------------------------------- #
+def sql_importe_albaran_documento(alias: str) -> str:
+    """(F-075) Suma de los importes leídos del documento ``alias`` (o NULL)."""
+    return (
+        "(SELECT SUM(lm.precio_neto) FROM albaran_lines_merge lm "
+        f"WHERE lm.document_id = {alias}.id)"
+    )
+
+
+def sql_valorado_documento(alias: str) -> str:
+    """(F-075) ``total_valorado`` de la última valoración con filas (o NULL)."""
+    return (
+        "(SELECT av.total_valorado FROM albaran_valuations av "
+        f"WHERE av.document_id = {alias}.id AND EXISTS ("
+        "SELECT 1 FROM albaran_line_valuations alv WHERE alv.valuation_id = av.id) "
+        "ORDER BY av.id DESC LIMIT 1)"
+    )
+
+
+def sql_importe_mostrado(alias: str) -> str:
+    """(F-075 R19) La cifra de la columna «Importe» del documento ``alias``."""
+    return (
+        f"COALESCE({sql_importe_albaran_documento(alias)}, "
+        f"{sql_valorado_documento(alias)})"
+    )
+
+
+#: (F-075 R23) El pie del merge (columnas de sv3), leído a la defensiva.
+_SQL_PIE_MERGE = text(
+    "SELECT base_imponible, tipo_iva_pct, cuota_iva, total_albaran "
+    "FROM albaran_documents_merge WHERE id = :id"
+)
+
+
+#: (F-075 R19) Los importes leídos de los documentos de una página.
+_SQL_IMPORTES_LEIDOS_DOCS = (
+    "SELECT document_id, precio_neto FROM albaran_lines_merge "
+    "WHERE document_id IN :ids"
+)
+
+
 #: (F-053 R29) El alta entera, para pintarla (sin cerrojo: solo lectura).
 _SQL_ALTA_COMPLETA = text(
     "SELECT estado, modo, sigrid_con_ide, sigrid_cod, adjunto_estado, "
@@ -234,15 +331,68 @@ _SQL_BLANCAS_EN_ORDEN = text(
     "ORDER BY line_index, id"
 )
 
-#: (F-065 R20) Lo que decide si una fila se puede aprobar y su posición.
+#: (F-065 R20) Lo que decide si una fila se puede aprobar y su posición; (F-078
+#: R17) con su descripción y lo que dice si va vinculada (lo mismo que sv9).
 _SQL_FILAS_PARA_APROBAR = text(
     "SELECT lv.id, lv.merge_line_id, lv.parent_merge_line_id, lv.line_kind, "
     "       lv.matched_contrato_line_id, lv.derived_contrato_line_id, "
     "       lv.cantidad_albaran, lv.cantidad_convertida, lv.importe_calculado, "
-    "       lv.review_reasons_json "
+    "       lv.precio_unitario_final, lv.descuento_albaran_aplicado, "
+    "       lv.review_reasons_json, lv.descripcion_linea, "
+    "       cl.sigrid_ide, cl.codigo_contrato AS contrato_linea, "
+    "       v.contrato_codigo AS contrato_valoracion "
     "FROM albaran_line_valuations lv "
     "JOIN albaran_valuations v ON v.id = lv.valuation_id "
+    "LEFT JOIN albaran_contrato_lines_merge cl ON cl.id = lv.matched_contrato_line_id "
     "WHERE v.document_id = :doc"
+)
+
+#: (F-078 R16) La fila, su línea (de contrato o derivada) y el concepto de su
+#: blanca: lo que decide ``fila_a_guardar``.
+_SQL_FILA_A_MATERIALIZAR = text(
+    "SELECT lv.descripcion_linea, lv.unidad_contrato, lv.unidad_albaran, "
+    "       lv.precio_unitario_final, lv.cantidad_albaran, lv.cantidad_convertida, "
+    "       lv.factor_conversion, "
+    "       cl.id AS cl_id, cl.descripcion_linea AS cl_descripcion, "
+    "       cl.unidad_medida AS cl_unidad, cl.precio_unitario AS cl_precio, "
+    "       d.id AS d_id, d.descripcion_linea AS d_descripcion, "
+    "       d.unidad_medida AS d_unidad, d.precio_unitario AS d_precio, "
+    "       l.concepto AS concepto_blanca "
+    "FROM albaran_line_valuations lv "
+    "LEFT JOIN albaran_contrato_lines_merge cl ON cl.id = lv.matched_contrato_line_id "
+    "LEFT JOIN contrato_lines_derived d ON d.id = lv.derived_contrato_line_id "
+    "LEFT JOIN albaran_lines_merge l ON l.id = lv.merge_line_id "
+    "WHERE lv.id = :vid"
+)
+
+#: Las columnas de la fila que decide ``fila_a_guardar`` (las de ``CamposFila``).
+_COLUMNAS_FILA_A_GUARDAR = (
+    "descripcion_linea", "unidad_contrato", "unidad_albaran", "precio_unitario_final",
+    "cantidad_albaran", "cantidad_convertida", "factor_conversion",
+)
+
+
+def _linea_de_la_fila(fila: Any) -> LineaDeLaFila | None:
+    """(F-078) Su línea: la de contrato si la tiene; si no, su derivada (el
+    mismo orden con el que la ficha decide Contrato / Nueva)."""
+    if fila["cl_id"] is not None:
+        return LineaDeLaFila(
+            es_contrato=True, descripcion=fila["cl_descripcion"],
+            unidad=fila["cl_unidad"], precio_unitario=fila["cl_precio"],
+        )
+    if fila["d_id"] is not None:
+        return LineaDeLaFila(
+            es_contrato=False, descripcion=fila["d_descripcion"],
+            unidad=fila["d_unidad"], precio_unitario=fila["d_precio"],
+        )
+    return None
+
+
+#: (F-106 R30) Columnas del origen de una fila: no se restauran si la línea
+#: calculada ya no existe.
+_COLUMNAS_DEL_ORIGEN = (
+    "matched_contrato_line_id", "derived_contrato_line_id",
+    "precio_unitario_source", "precio_unitario_agreement",
 )
 
 #: (F-065 R14) ¿Está guardada (bloqueada) esta fila del documento?
@@ -278,9 +428,13 @@ def _partida_del_contrato(conc: ConciliacionDisplay) -> str | None:
 
 
 class AlbaranReviewRepository:
-    def __init__(self, session_factory: SessionFactory) -> None:
+    def __init__(self, session_factory: SessionFactory, enviar_dto: bool = False) -> None:
         self._session_factory = session_factory
         self._initialized = False
+        # F-110 R15: la guarda ``ALTA_SIGRID_ENVIAR_DTO`` (la misma de sv9) para
+        # el «A Sigrid» de la ficha. Posicional: los tests sustituyen la clase
+        # por una ``lambda *_``.
+        self._enviar_dto = bool(enviar_dto)
 
     def initialize(self) -> bool:
         """Inicialización idempotente y robusta.
@@ -380,6 +534,8 @@ class AlbaranReviewRepository:
                 "ALTER TABLE albaran_line_valuations ADD COLUMN IF NOT EXISTS bloqueada "
                 "BOOLEAN NOT NULL DEFAULT FALSE"
             ),
+            # (F-106 R19) Lo editado a mano. La declara sv6; aquí, defensiva.
+            "ALTER TABLE albaran_line_valuations ADD COLUMN IF NOT EXISTS edicion_manual_json TEXT",
             (
                 "ALTER TABLE albaran_contratos_merge "
                 "ADD COLUMN IF NOT EXISTS pdf_sharepoint_relative_path VARCHAR(1024)"
@@ -506,25 +662,23 @@ class AlbaranReviewRepository:
                     AlbaranDocumentMergeOrm.is_active.is_(False)
                 )
             ) or 0
-            # Importe total pendiente de aprobar: suma del total valorado de
-            # los albaranes activos NO aprobados. DISTINCT ON por documento
-            # para no duplicar si hubiera varias valoraciones por documento.
+            # Importe total pendiente de aprobar (F-075 R22): suma del
+            # importe de la bandeja (albarán o, si no, valorado) de los
+            # albaranes activos NO aprobados.
             try:
                 importe_pendiente_aprobar = session.scalar(
                     text(
-                        "SELECT COALESCE(SUM(t.total_valorado), 0) FROM ("
-                        "  SELECT DISTINCT ON (av.document_id) "
-                        "         av.document_id, av.total_valorado "
-                        "  FROM albaran_valuations av "
-                        "  JOIN albaran_documents_merge d "
-                        "    ON d.id = av.document_id "
-                        "  WHERE d.is_active = TRUE AND d.approved = FALSE "
-                        "  ORDER BY av.document_id, av.id DESC"
-                        ") t"
+                        f"SELECT COALESCE(SUM({sql_importe_mostrado('d')}), 0) "
+                        "FROM albaran_documents_merge d "
+                        "WHERE d.is_active = TRUE AND d.approved = FALSE"
                     )
                 ) or 0.0
             except Exception:
                 session.rollback()
+                logger.warning(
+                    "[bandeja] no se pudo sumar el importe pendiente; se pinta 0.",
+                    exc_info=True,
+                )
                 importe_pendiente_aprobar = 0.0
 
             # Columnas nuevas de la lista: importe total valorado (de la
@@ -539,7 +693,29 @@ class AlbaranReviewRepository:
             alta_by_doc: dict[str, str] = {}
             names_by_code: dict[str, str | None] = {}
             lines_by_doc: dict[str, list[DocumentLineSummary]] = {}
+            # (F-075 R19) Importes leídos por documento (``precio_neto``).
+            leidos_by_doc: dict[str, list[float | None]] = {}
+            importe_error = False
             if doc_ids:
+                try:
+                    for ir in session.execute(
+                        text(_SQL_IMPORTES_LEIDOS_DOCS).bindparams(
+                            bindparam("ids", expanding=True)
+                        ),
+                        {"ids": doc_ids},
+                    ).mappings():
+                        leidos_by_doc.setdefault(ir["document_id"], []).append(
+                            ir["precio_neto"]
+                        )
+                except Exception:
+                    # (F-075 R25) La bandeja se pinta igual, con «—».
+                    session.rollback()
+                    importe_error = True
+                    logger.warning(
+                        "[bandeja] no se pudo leer el importe del albarán; "
+                        "la columna Importe se pinta con «—».",
+                        exc_info=True,
+                    )
                 try:
                     for vr in session.execute(
                         text(
@@ -649,10 +825,17 @@ class AlbaranReviewRepository:
                     ).mappings():
                         alta_by_doc[ar["document_id"]] = str(ar["estado"])
 
+        importes_doc = {
+            doc_id: importe_albaran(leidos) for doc_id, leidos in leidos_by_doc.items()
+        }
+        sin_lineas = importe_albaran([])
         items = [
             self._to_list_item(
                 row,
-                total_valorado=totals_by_doc.get(row.id),
+                # (F-075) Sin filas no hay valorado (cabecera no_contract vacía).
+                total_valorado=(
+                    totals_by_doc.get(row.id) if row.id in importes_by_doc else None
+                ),
                 contrato_codigo=getattr(row, "selected_contrato_codigo", None),
                 contrato_nombre=names_by_code.get(
                     getattr(row, "selected_contrato_codigo", None)
@@ -663,6 +846,10 @@ class AlbaranReviewRepository:
                     status_by_doc.get(row.id), importes_by_doc.get(row.id, []),
                 ),
                 "alta_estado": alta_by_doc.get(row.id),
+                "importe_albaran": importes_doc.get(row.id, sin_lineas).total,
+                "lineas_albaran": importes_doc.get(row.id, sin_lineas).lineas,
+                "lineas_con_importe": importes_doc.get(row.id, sin_lineas).lineas_con_importe,
+                "importe_error": importe_error,
             })
             for row in rows
         ]
@@ -707,16 +894,10 @@ class AlbaranReviewRepository:
             "           AS aprobados, "
             "       COUNT(*) FILTER (WHERE d.review_required = TRUE) "
             "           AS revision_requerida, "
-            "       COALESCE(SUM(v.total_valorado), 0) AS importe_valorado, "
+            # (F-075 R22) El importe de la bandeja, sumado por documento.
+            f"       COALESCE(SUM({sql_importe_mostrado('d')}), 0) AS importe, "
             "       MAX(d.fecha) AS ultima_fecha "
             "FROM albaran_documents_merge d "
-            "LEFT JOIN LATERAL ("
-            "    SELECT av.total_valorado "
-            "    FROM albaran_valuations av "
-            "    WHERE av.document_id = d.id "
-            "    ORDER BY av.id DESC "
-            "    LIMIT 1"
-            ") v ON TRUE "
             "WHERE d.is_active = TRUE "
         )
         params: dict[str, Any] = {}
@@ -745,7 +926,7 @@ class AlbaranReviewRepository:
                 pendientes=int(r["pendientes"] or 0),
                 aprobados=int(r["aprobados"] or 0),
                 revision_requerida=int(r["revision_requerida"] or 0),
-                importe_valorado=float(r["importe_valorado"] or 0.0),
+                importe=float(r["importe"] or 0.0),
                 ultima_fecha=(
                     str(r["ultima_fecha"]) if r["ultima_fecha"] else None
                 ),
@@ -778,16 +959,10 @@ class AlbaranReviewRepository:
             "           AS aprobados, "
             "       COUNT(*) FILTER (WHERE d.review_required = TRUE) "
             "           AS revision_requerida, "
-            "       COALESCE(SUM(v.total_valorado), 0) AS importe_valorado, "
+            # (F-075 R22) El importe de la bandeja, sumado por documento.
+            f"       COALESCE(SUM({sql_importe_mostrado('d')}), 0) AS importe, "
             "       MAX(d.fecha) AS ultima_fecha "
             "FROM albaran_documents_merge d "
-            "LEFT JOIN LATERAL ("
-            "    SELECT av.total_valorado "
-            "    FROM albaran_valuations av "
-            "    WHERE av.document_id = d.id "
-            "    ORDER BY av.id DESC "
-            "    LIMIT 1"
-            ") v ON TRUE "
             "WHERE d.is_active = TRUE "
         )
         params: dict[str, Any] = {}
@@ -822,7 +997,7 @@ class AlbaranReviewRepository:
                 pendientes=int(r["pendientes"] or 0),
                 aprobados=int(r["aprobados"] or 0),
                 revision_requerida=int(r["revision_requerida"] or 0),
-                importe_valorado=float(r["importe_valorado"] or 0.0),
+                importe=float(r["importe"] or 0.0),
                 ultima_fecha=(
                     str(r["ultima_fecha"]) if r["ultima_fecha"] else None
                 ),
@@ -916,6 +1091,22 @@ class AlbaranReviewRepository:
                 merge_doc, "selected_contrato_codigo", None
             )
 
+            # (F-115 R12) Solo los contratos del albarán (mismo proveedor y
+            # misma obra, R1): las filas del proveedor o la obra anteriores
+            # siguen en BBDD (D6) pero ni se listan ni se ofrecen.
+            def _del_albaran(filas_contrato):
+                return [
+                    c for c in filas_contrato
+                    if contrato_es_del_albaran(
+                        contrato_cif=c.cif_proveedor,
+                        contrato_obra=c.codigo_obra,
+                        albaran_cif=merge_doc.proveedor_cif,
+                        albaran_obra=merge_doc.obra_codigo,
+                    )
+                ]
+
+            contratos_orm = _del_albaran(contratos_orm)
+
             # Fix (jun 2026): la cabecera de contrato es ÚNICA por
             # ``sigrid_ide`` en ``albaran_contratos_merge`` y su
             # ``document_id`` se sobrescribe con el del ÚLTIMO albarán
@@ -931,14 +1122,25 @@ class AlbaranReviewRepository:
             # si no hay ninguna cabecera por document_id (no alteramos el
             # caso normal ni el de varios contratos).
             if not contratos_orm and selected_contrato_codigo:
-                contratos_orm = session.scalars(
+                contratos_orm = _del_albaran(session.scalars(
                     select(AlbaranContratoMergeOrm)
                     .where(
                         AlbaranContratoMergeOrm.codigo_contrato
                         == selected_contrato_codigo
                     )
                     .order_by(AlbaranContratoMergeOrm.codigo_contrato.asc())
-                ).all()
+                ).all())
+
+            # (F-115 R12) Las líneas, solo si la selección no es ajena.
+            seleccion_ajena = bool(selected_contrato_codigo) and (
+                self._es_del_albaran_in_session(
+                    session,
+                    document_id=merge_doc.id,
+                    codigo=selected_contrato_codigo,
+                    cif=merge_doc.proveedor_cif,
+                    obra=merge_doc.obra_codigo,
+                ) is False
+            )
 
             # Dedup por codigo_contrato (#1): Sigrid puede tener el mismo
             # contrato con varios ``sigrid_ide`` (se recrea al modificarlo),
@@ -970,8 +1172,12 @@ class AlbaranReviewRepository:
                     unidad_medida=r.get("unidad_medida"),
                     codigo_producto=r.get("codigo_producto"),
                 )
-                for r in self._fetch_contrato_lines_for_codigo_in_session(
-                    session, selected_contrato_codigo
+                for r in (
+                    []
+                    if seleccion_ajena
+                    else self._fetch_contrato_lines_for_codigo_in_session(
+                        session, selected_contrato_codigo
+                    )
                 )
             ]
             # Dedup de opciones identicas (misma partida+descripcion+precio+
@@ -1232,7 +1438,9 @@ class AlbaranReviewRepository:
                     # ----- edición salmon (jun 2026) -----
                     "       descuento_albaran_aplicado, codigo_externo, "
                     # ----- F-065 R17: fila guardada (bloqueada) -----
-                    "       bloqueada "
+                    "       bloqueada, "
+                    # ----- F-106 R29: lo editado a mano -----
+                    "       edicion_manual_json "
                     "FROM albaran_line_valuations "
                     "WHERE valuation_id = :vid "
                     # from_albaran primero (para poder iterar base, luego
@@ -1352,6 +1560,7 @@ class AlbaranReviewRepository:
                 codigo_externo=row.get("codigo_externo")
                 if hasattr(row, "get") else row["codigo_externo"],
                 bloqueada=bool(row["bloqueada"]),
+                edicion_manual_json=row["edicion_manual_json"],
             )
 
             if line_kind == "synthetic_modifier":
@@ -1468,6 +1677,12 @@ class AlbaranReviewRepository:
                 ).append(vid)
 
         out: dict[int, ConciliacionDisplay] = {}
+        # (F-106 R15) vid -> ¿vinculada? (la Q que mandará sv9).
+        vinculada_by_vid: dict[int, bool] = {}
+
+        vinculo = self._fetch_vinculo_contrato_in_session(
+            session, list(matched_to_vlines.keys())
+        )
 
         # Paso 2: líneas matched (de Sigrid cacheadas) en bloque.
         for row in self._fetch_contrato_lines_in_session(
@@ -1476,29 +1691,30 @@ class AlbaranReviewRepository:
             # Todas las líneas de valoración que casaron con ESTA línea de
             # contrato reciben su propio bloque de conciliación (uno-a-varios).
             for vid in matched_to_vlines.get(row["id"], []):
+                _sigrid_ide, _contrato_linea = vinculo.get(row["id"], (None, None))
+                vinculada_by_vid[vid] = es_linea_vinculada(
+                    matched_contrato_line_id=row["id"],
+                    derived_contrato_line_id=None,
+                    sigrid_ide=_sigrid_ide,
+                    contrato_linea=_contrato_linea,
+                    contrato_valoracion=valuation.contrato_codigo,
+                )
                 # (F-065 R9) La ficha pinta y edita el precio APLICADO (el de
-                # la valoración: sv6 deja la fila casada con el precio que
-                # declara el albarán aunque el contrato diga otro); el de la
-                # línea de contrato va aparte, para el title y los avisos.
+                # la valoración); el de la línea de contrato va aparte, para el
+                # title y los avisos.
+                # (F-078 R6–R8) Concepto, unidad y precio salen SOLO de la
+                # fila (vacío = vacío); su línea, para lo que no es de la fila.
                 unitario_contrato = row.get("precio_unitario")
                 precio_final = precio_final_by_vline.get(vid)
-                unitario = (
-                    precio_final if precio_final is not None else unitario_contrato
-                )
                 _vl = vline_by_vid.get(vid)
-                # Edición salmon (jun 2026): si el revisor editó la
-                # descripción de una fila Sigrid SIN convertirla a Nueva,
-                # quedó guardada en lv.descripcion_linea (sv6 la deja a
-                # NULL en líneas from_albaran, así que no hay colisión).
-                _desc_override = getattr(_vl, "descripcion_linea", None)
                 out[vid] = ConciliacionDisplay(
                     kind="assigned",
-                    descripcion=_desc_override or row.get("descripcion_linea"),
-                    unitario=unitario,
+                    descripcion=getattr(_vl, "descripcion_linea", None),
+                    unitario=precio_final,
                     unitario_contrato=unitario_contrato,
                     medicion_total=row.get("uds"),
                     medicion_pendiente=row.get("pendiente_servir"),
-                    unidad=row.get("unidad_medida"),
+                    unidad=getattr(_vl, "unidad_contrato", None),
                     codigo_partida=row.get("codigo_partida"),
                     descripcion_partida=row.get("descripcion_partida"),
                     price_agreement=self._price_agreement(
@@ -1524,16 +1740,18 @@ class AlbaranReviewRepository:
             session, list(derived_to_vlines.keys())
         ):
             for vid in derived_to_vlines.get(row["id"], []):
+                # (F-078 R6–R8) Lo de la fila; la derivada, solo referencia.
                 unitario = row.get("precio_unitario")
                 precio_final = precio_final_by_vline.get(vid)
+                _vl = vline_by_vid.get(vid)
                 out[vid] = ConciliacionDisplay(
                     kind="derived",
-                    descripcion=row.get("descripcion_linea"),
-                    unitario=unitario,
+                    descripcion=getattr(_vl, "descripcion_linea", None),
+                    unitario=precio_final,
                     unitario_contrato=unitario,
                     medicion_total=row.get("uds"),
                     medicion_pendiente=None,  # derived: no hay pendiente
-                    unidad=row.get("unidad_medida"),
+                    unidad=getattr(_vl, "unidad_contrato", None),
                     codigo_partida=row.get("codigo_partida"),
                     descripcion_partida=row.get("descripcion_partida"),
                     price_agreement=self._price_agreement(unitario, precio_final),
@@ -1580,8 +1798,52 @@ class AlbaranReviewRepository:
             elif str(final).strip() != (conc.codigo_partida or "").strip():
                 conc.codigo_partida = str(final).strip()
                 conc.descripcion_partida = None
+            # (F-106 R14, R15) Si cuadra (y su cuenta) y lo que mandará sv9.
+            AlbaranReviewRepository._marcar_cuadre(
+                conc, _vl, vinculada=vinculada_by_vid.get(vid, False),
+                con_descuento=self._enviar_dto,
+            )
 
         return out
+
+    @staticmethod
+    def _marcar_cuadre(
+        conc: ConciliacionDisplay,
+        vl: LineValuationPayload | None,
+        *,
+        vinculada: bool,
+        con_descuento: bool = False,
+    ) -> None:
+        """(F-106 R14, R15) Rellena ``cuadra``, ``cuadre_texto`` y el «A Sigrid»
+        de la fila con sus columnas (las mismas que miran aprobar y sv9); con
+        ``con_descuento`` (F-110), el «A Sigrid» lleva el bruto y el ``dto``."""
+        if vl is None:
+            return
+        # (F-106 R29) «✋» con lo editado campo a campo.
+        edicion = leer_edicion(vl.edicion_manual_json)
+        if edicion is not None:
+            conc.edicion_texto = texto_edicion(edicion)
+            conc.fila_entera = edicion.fila_entera
+        conc.cuadra, conc.cuadre_texto = cuadre_de_fila(
+            cantidad_albaran=vl.cantidad_albaran,
+            cantidad_convertida=vl.cantidad_convertida,
+            precio=vl.precio_unitario_final,
+            descuento=vl.descuento_albaran_aplicado,
+            importe=vl.importe_calculado,
+        )
+        a_sigrid = a_sigrid_de_fila(
+            vinculada=vinculada,
+            cantidad_albaran=vl.cantidad_albaran,
+            cantidad_convertida=vl.cantidad_convertida,
+            precio=vl.precio_unitario_final,
+            importe=vl.importe_calculado,
+            descuento=vl.descuento_albaran_aplicado,
+            con_descuento=con_descuento,
+        )
+        if a_sigrid is not None:
+            conc.a_sigrid = a_sigrid.texto
+            conc.a_sigrid_difiere = a_sigrid.difiere
+            conc.factor_alta = a_sigrid.factor
 
     @staticmethod
     def _fetch_contrato_lines_in_session(session: Any, ids: list[int]):
@@ -1606,6 +1868,30 @@ class AlbaranReviewRepository:
             return session.execute(
                 text(base_sql + f"WHERE id IN ({placeholders})"), params
             ).mappings().all()
+
+    @staticmethod
+    def _fetch_vinculo_contrato_in_session(
+        session: Any, ids: list[int],
+    ) -> dict[int, tuple[Any, Any]]:
+        """(F-106 R15) ``id -> (sigrid_ide, codigo_contrato)`` de las líneas de
+        contrato casadas, para saber si la fila es vinculada (la Q que manda
+        sv9). Tolera una BBDD sin esas columnas (anterior a F-053): sin ellas,
+        ninguna es vinculada, como en sv9."""
+        if not ids:
+            return {}
+        marcas = ", ".join(f":id_{i}" for i in range(len(ids)))
+        try:
+            filas = session.execute(
+                text(
+                    "SELECT id, sigrid_ide, codigo_contrato "
+                    f"FROM albaran_contrato_lines_merge WHERE id IN ({marcas})"
+                ),
+                {f"id_{i}": v for i, v in enumerate(ids)},
+            ).mappings().all()
+        except Exception:
+            session.rollback()
+            return {}
+        return {int(f["id"]): (f["sigrid_ide"], f["codigo_contrato"]) for f in filas}
 
     @staticmethod
     def _fetch_derived_lines_in_session(session: Any, ids: list[int]):
@@ -1698,12 +1984,15 @@ class AlbaranReviewRepository:
         mode='contract_line': la fila pasa a ser Contrato de
           ``matched_contrato_line_id`` y «cuadra» con ella: se trae su partida,
           su unidad y su precio (o ``precio_unitario`` si viene), la
-          descripción vuelve a ser la de la línea (sin override) y el importe
-          se recalcula con la cantidad de la fila. Se limpia la derivada.
+          descripción pasa a ser la de la línea (si está vacía, la que tenía;
+          F-078 R12) y el importe se recalcula con la cantidad de la fila. Se
+          limpia la derivada.
         mode='nueva': la fila pasa a Nueva con SUS valores actuales (partida
           final, descripción, unidad y precio que pinta la ficha; ``descripcion``
           y ``precio_unitario`` los sustituyen si vienen). Si el precio no
           cambia, el importe tampoco.
+        En los dos modos la fila acaba con ``fila_a_guardar`` aplicada
+        (F-078 R16), en la misma transacción.
 
         NO revalora ni llama a la IA. Se pierde con «Valorar ahora» (F-058).
         Devuelve True si actualizó algo.
@@ -1733,6 +2022,8 @@ class AlbaranReviewRepository:
             ).mappings().first()
             if row is None or row["document_id"] != document_id:
                 return False
+            # (F-106 R20) La fila antes de reapuntarla, para su edición.
+            antes_origen = self._fila_edicion_in_session(session, valuation_line_id)
 
             valuation_id = row["valuation_id"]
             cantidad = (
@@ -1763,7 +2054,8 @@ class AlbaranReviewRepository:
                     return False
                 cl = session.execute(
                     text(
-                        "SELECT precio_unitario, codigo_partida, unidad_medida "
+                        "SELECT precio_unitario, codigo_partida, unidad_medida, "
+                        "       descripcion_linea "
                         "FROM albaran_contrato_lines_merge WHERE id = :id"
                     ),
                     {"id": matched_contrato_line_id},
@@ -1786,6 +2078,9 @@ class AlbaranReviewRepository:
                     cantidad_convertida=row["cantidad_convertida"],
                     factor=row["factor_conversion"],
                 )
+                # (F-078 R12) La fila queda con la descripción de esa línea (si
+                # está vacía, la que tenía) y su unidad, también en
+                # ``unidad_albaran`` sin conversión.
                 session.execute(
                     text(
                         "UPDATE albaran_line_valuations SET "
@@ -1796,10 +2091,11 @@ class AlbaranReviewRepository:
                         "  precio_unitario_agreement = 'manual', "
                         "  codigo_partida_final = :part, "
                         "  unidad_contrato = :uni, "
-                        "  cantidad_albaran = :ca, "
+                        + ("  unidad_albaran = :uni, " if sin_conversion(factor) else "")
+                        + "  cantidad_albaran = :ca, "
                         "  cantidad_convertida = :cc, "
                         "  factor_conversion = :factor, "
-                        "  descripcion_linea = NULL, "
+                        "  descripcion_linea = :desc, "
                         "  importe_calculado = :imp, "
                         "  importe_source = 'calculated', "
                         "  review_required = :revisar, "
@@ -1810,6 +2106,10 @@ class AlbaranReviewRepository:
                         "mid": matched_contrato_line_id,
                         "pu": precio,
                         "part": cl["codigo_partida"],
+                        "desc": (
+                            (cl["descripcion_linea"] or "").strip()
+                            or row["descripcion_linea"]
+                        ),
                         "uni": cl["unidad_medida"] or unidad_actual,
                         "ca": ca,
                         "cc": cc,
@@ -1867,18 +2167,14 @@ class AlbaranReviewRepository:
                     "precio_unitario_final = :pu, "
                     "precio_unitario_source = 'manual_derived', "
                     "precio_unitario_agreement = 'manual', "
-                    "descripcion_linea = :descval, "
+                    "descripcion_linea = :desc, "
                     "review_required = FALSE"
                 )
+                # (F-078 R12) La descripción que tenía la fila (o la tecleada),
+                # con o sin blanca: sustituye a F-065 CR1/H1.
                 parametros: dict[str, Any] = {
                     "did": new_id, "pu": precio, "vid": valuation_line_id,
-                    # (F-065 CR1, H1) la que lee sv9 antes que la blanca.
-                    "descval": descripcion_para_valoracion(
-                        descripcion=desc,
-                        sin_blanca=row["merge_line_id"] is None,
-                        editada=bool(descripcion),
-                        ya_fijada=bool(row["descripcion_linea"]),
-                    ),
+                    "desc": desc,
                 }
                 if not _mismo_numero(precio, actual):
                     sets += ", importe_calculado = :imp, importe_source = 'calculated'"
@@ -1894,7 +2190,12 @@ class AlbaranReviewRepository:
             else:
                 return False
 
+            self._materializar_fila_in_session(session, valuation_line_id)
             self._recalcular_total_in_session(session, valuation_id)
+            # (F-106 R20) «Origen ✎»: la fila pasa a otra línea o a Nueva.
+            self._registrar_edicion_in_session(
+                session, valuation_line_id, {"origen"}, antes_origen,
+            )
             session.commit()
             return True
 
@@ -1905,6 +2206,7 @@ class AlbaranReviewRepository:
         valuation_line_id: int,
         campos: dict[str, Any] | None = None,
         bloquear: bool = False,
+        cuadrar: str | None = None,
     ) -> bool:
         """Edición de UNA fila (la línea que se dará de alta en Sigrid).
 
@@ -1931,6 +2233,21 @@ class AlbaranReviewRepository:
           ``manual_override``); en una Nueva se edita la derivada in situ.
         - ``bloquear`` (R13): «Guardar» = aplicar y bloquear, en la misma
           transacción, aunque no haya cambios.
+        - (F-078 R9–R11) El estado actual es el de la FILA (no se completa con
+          su línea); la descripción cambiada va a ``descripcion_linea`` en toda
+          fila y la unidad cambiada, sin conversión, también a
+          ``unidad_albaran``. No aplica ``fila_a_guardar``: lo vaciado se ve
+          vacío (R16).
+        - (F-106 R5–R10, D1) Cantidad, precio o descuento ⇒ se recalcula el
+          importe (``calculated``, sea cual sea su origen). ``importe`` ⇒ se
+          guarda a 2 decimales y se despeja el precio (6 decimales) con la Q y
+          el dto resultantes; el dto se queda. Un precio despejado distinto es
+          un precio cambiado (Contrato → Nueva; en una Nueva, su derivada). Un
+          importe igual al de hoy se descarta salvo que cambie Q o d (entonces
+          manda: el revisor lo volvió a teclear). ``cuadrar`` (botones de una
+          fila que NO cuadra): ``importe`` ⇒ como cambiar Q; ``precio`` ⇒ como
+          teclear el importe actual. Sobre una que cuadra no escribe nada.
+          ``NoDespejable`` (importe ≠ 0 con Q 0 o dto 100 %) antes de escribir.
 
         NO revalora. Devuelve True si la fila es del documento.
         """
@@ -1954,7 +2271,7 @@ class AlbaranReviewRepository:
                     "       lv.codigo_partida_final, lv.descripcion_linea, "
                     "       lv.precio_unitario_final, lv.unidad_contrato, "
                     "       lv.descuento_albaran_aplicado, lv.codigo_externo, "
-                    "       lv.review_reasons_json, "
+                    "       lv.review_reasons_json, lv.importe_calculado, "
                     "       v.document_id, v.contrato_codigo "
                     "FROM albaran_line_valuations lv "
                     "JOIN albaran_valuations v ON v.id = lv.valuation_id "
@@ -1962,8 +2279,13 @@ class AlbaranReviewRepository:
                 ),
                 {"vid": valuation_line_id},
             ).mappings().first()
-            if row is None or row["document_id"] != document_id:
+            if row is None:
+                # (F-106 R28) La revaloración la reemplazó: la ficha está vieja.
+                raise ValoracionCambiadaError(document_id)
+            if row["document_id"] != document_id:
                 return False
+            # (F-106 R20) La fila antes de escribirla, para su edición.
+            antes_edicion = self._fila_edicion_in_session(session, valuation_line_id)
 
             valuation_id = row["valuation_id"]
             matched_id = row["matched_contrato_line_id"]
@@ -1971,32 +2293,26 @@ class AlbaranReviewRepository:
             if matched_id is None and derived_id is None:
                 return False
 
-            # ---- estado ACTUAL (lo que pinta la ficha) ----
+            # ---- estado ACTUAL: el de la FILA (F-078 R9) ----
+            # Lo que la fila no tiene no se completa con su línea: la ficha lo
+            # pinta vacío (R7) y así se guarda.
             # (F-051 D1) La partida actual es la FINAL: vacía = almacén.
             cur_partida = _txt(row["codigo_partida_final"]) or None
             cur_unidad = row["unidad_contrato"]
             cur_precio = row["precio_unitario_final"]
-            cur_desc = row["descripcion_linea"]  # override si lo hubiera
+            cur_desc = row["descripcion_linea"]
             tabla_casada = (
                 "albaran_contrato_lines_merge" if matched_id is not None
                 else "contrato_lines_derived"
             )
-            linea_casada = session.execute(
+            # Su línea, solo por su partida (R20/R25: poner la de su línea no
+            # cambia el origen).
+            partida_casada: str | None = session.execute(
                 text(
-                    "SELECT codigo_partida, descripcion_linea, "
-                    "       unidad_medida, precio_unitario "
-                    f"FROM {tabla_casada} WHERE id = :id"  # noqa: S608
+                    f"SELECT codigo_partida FROM {tabla_casada} WHERE id = :id"  # noqa: S608
                 ),
                 {"id": matched_id if matched_id is not None else derived_id},
-            ).mappings().first()
-            partida_casada: str | None = None
-            if linea_casada is not None:
-                partida_casada = linea_casada["codigo_partida"]
-                cur_unidad = cur_unidad or linea_casada["unidad_medida"]
-                if cur_precio is None:
-                    cur_precio = linea_casada["precio_unitario"]
-                if not cur_desc:
-                    cur_desc = linea_casada["descripcion_linea"]
+            ).scalar()
             q_actual = (
                 row["cantidad_convertida"]
                 if row["cantidad_convertida"] is not None
@@ -2010,6 +2326,7 @@ class AlbaranReviewRepository:
                 "precio_unitario": cur_precio,
                 "descuento": _sanear_descuento(row["descuento_albaran_aplicado"]),
                 "codigo_externo": _txt(row["codigo_externo"]) or None,
+                CAMPO_IMPORTE: row["importe_calculado"],
             }
 
             # ---- solo lo que de verdad cambia (R8) ----
@@ -2020,6 +2337,9 @@ class AlbaranReviewRepository:
                 if campo in ("cantidad", "precio_unitario"):
                     nuevo = valor
                     igual = _mismo_numero(nuevo, actual[campo])
+                elif campo == CAMPO_IMPORTE:
+                    nuevo = round(float(valor), 2)
+                    igual = _mismo_numero(nuevo, actual[campo])
                 elif campo == "descuento":
                     nuevo = _sanear_descuento(valor)
                     igual = _mismo_numero(nuevo, actual[campo])
@@ -2028,6 +2348,24 @@ class AlbaranReviewRepository:
                     igual = nuevo == actual[campo]
                 if not igual:
                     cambios[campo] = nuevo
+            # (F-106 R6) El importe tecleado manda aunque sea el de hoy si
+            # cambian Q o d: si no, se recalcularía y se perdería.
+            if (
+                CAMPO_IMPORTE in cambios_pedidos
+                and CAMPO_IMPORTE not in cambios
+                and {"cantidad", "descuento"} & set(cambios)
+            ):
+                cambios[CAMPO_IMPORTE] = round(float(cambios_pedidos[CAMPO_IMPORTE]), 2)
+
+            # (F-106 R9) Los botones solo actúan sobre una fila que no cuadra.
+            modo = recalculo_de_fila(
+                cambios=cambios,
+                cuadrar=cuadrar,  # type: ignore[arg-type]
+                no_cuadra=cuadra_linea(
+                    q_actual, cur_precio, row["descuento_albaran_aplicado"],
+                    row["importe_calculado"],
+                ) is False,
+            )
 
             # (F-065 H2) El aviso «revisa la cantidad» se va cuando la cantidad
             # se revisa: al cambiarla o al guardar la fila.
@@ -2039,7 +2377,7 @@ class AlbaranReviewRepository:
                 row["review_reasons_json"], MOTIVO_UNIDAD_CAMBIADA, False,
             )
 
-            if not cambios:
+            if not cambios and modo is None:
                 # (R10) Completar la convertida y (R13) bloquear: nada más.
                 session.execute(
                     text(
@@ -2053,6 +2391,9 @@ class AlbaranReviewRepository:
                         + " WHERE id = :vid"
                     ),
                     {"vid": valuation_line_id, "razones": razones},
+                )
+                self._registrar_edicion_in_session(
+                    session, valuation_line_id, {"bloqueada"} if bloquear else set(), antes_edicion,
                 )
                 session.commit()
                 return True
@@ -2071,6 +2412,29 @@ class AlbaranReviewRepository:
                 )
                 if cantidad_convertida is None:
                     cantidad_convertida = cantidad_albaran
+
+            # ---- importe y precio (F-106 D1) ----
+            # Antes de escribir nada: ``NoDespejable`` no deja la fila a medias.
+            importe_nuevo: float | None = None
+            if modo == "precio":
+                precio_despejado, importe_nuevo = recalcular_fila(
+                    cantidad=cantidad_convertida,
+                    precio=nuevo["precio_unitario"],
+                    descuento=nuevo["descuento"],
+                    importe=nuevo[CAMPO_IMPORTE],
+                    editados={CAMPO_IMPORTE},
+                )
+                if not _mismo_numero(precio_despejado, cur_precio):
+                    # (R8) Un precio despejado es un precio cambiado.
+                    cambios["precio_unitario"] = precio_despejado
+                    nuevo["precio_unitario"] = precio_despejado
+            elif modo == "importe":
+                importe_nuevo = _importe_de_linea(
+                    precio_unitario=nuevo["precio_unitario"],
+                    cantidad=cantidad_convertida,
+                    descuento_pct=nuevo["descuento"],
+                )
+
             params: dict[str, Any] = {
                 "vid": valuation_line_id,
                 "ca": cantidad_albaran,
@@ -2091,16 +2455,22 @@ class AlbaranReviewRepository:
             if quita_aviso:
                 sets.append("review_reasons_json = :razones")
                 params["razones"] = razones
+            # (F-078 R10) La descripción cambiada va a la fila en TODA fila
+            # (Contrato o Nueva, con o sin blanca); vaciarla la deja vacía.
+            if "descripcion" in cambios:
+                sets.append("descripcion_linea = :desc")
+                params["desc"] = nuevo["descripcion"]
+            # (F-078 R11) La unidad cambiada, también la del albarán sin
+            # conversión (la que manda sv9 en una sin vincular).
+            if "unidad" in cambios and sin_conversion(row["factor_conversion"]):
+                sets.append("unidad_albaran = :uni")
 
             # ---- importe: solo si cambia lo que entra en él (R11) ----
-            cambia_importe = bool({"cantidad", "precio_unitario", "descuento"} & set(cambios))
+            cambia_importe = modo is not None
+            origen_cambiado = False
             if cambia_importe:
                 params["dto"] = nuevo["descuento"]
-                params["imp"] = _importe_de_linea(
-                    precio_unitario=nuevo["precio_unitario"],
-                    cantidad=cantidad_convertida,
-                    descuento_pct=nuevo["descuento"],
-                )
+                params["imp"] = importe_nuevo
                 sets += [
                     "descuento_albaran_aplicado = :dto",
                     "importe_calculado = :imp",
@@ -2111,14 +2481,6 @@ class AlbaranReviewRepository:
             elige_almacen = (
                 "codigo_partida" in cambios and nuevo["codigo_partida"] is None
             )
-            # (F-065 CR1, H1) La descripción de una Nueva en la valoración: la
-            # que lee sv9 antes que el concepto de la blanca.
-            params["descval"] = descripcion_para_valoracion(
-                descripcion=nuevo["descripcion"],
-                sin_blanca=row["merge_line_id"] is None,
-                editada="descripcion" in cambios,
-                ya_fijada=bool(row["descripcion_linea"]),
-            )
             # (F-065 R25, R26) partida, precio o unidad ⇒ Nueva, sin
             # confirmación; vaciar (almacén) o la de su línea, no.
             if cambia_origen(
@@ -2128,6 +2490,7 @@ class AlbaranReviewRepository:
             ):
                 # CONTRATO → NUEVA: derivada manual con los valores
                 # resultantes; se conserva todo lo demás tal cual.
+                origen_cambiado = True
                 params["did"] = session.execute(
                     text(
                         "INSERT INTO contrato_lines_derived ("
@@ -2156,7 +2519,6 @@ class AlbaranReviewRepository:
                     "derived_contrato_line_id = :did",
                     "precio_unitario_source = 'manual_derived'",
                     "precio_unitario_agreement = 'manual'",
-                    "descripcion_linea = :descval",
                 ]
             elif derived_id is not None:
                 # NUEVA: edición in situ de la derivada.
@@ -2180,20 +2542,7 @@ class AlbaranReviewRepository:
                 sets += [
                     "precio_unitario_source = 'manual_derived'",
                     "precio_unitario_agreement = 'manual'",
-                    "descripcion_linea = :descval",
                 ]
-            elif "descripcion" in cambios:
-                # CONTRATO sin cambio de identidad: la descripción, si difiere
-                # de la de la línea de contrato, se guarda como override.
-                desc_contrato = (
-                    _txt(linea_casada["descripcion_linea"]) if linea_casada else ""
-                )
-                params["descov"] = (
-                    nuevo["descripcion"]
-                    if nuevo["descripcion"] != desc_contrato
-                    else None
-                )
-                sets.append("descripcion_linea = :descov")
 
             if elige_almacen:
                 sets.append("partida_action = :accion_almacen")
@@ -2209,8 +2558,148 @@ class AlbaranReviewRepository:
             )
             if cambia_importe:
                 self._recalcular_total_in_session(session, valuation_id)
+            # (F-106 R20) Lo cambiado; con el precio despejado (botón o importe
+            # tecleado) cuenta el importe; el origen, si pasó a Nueva (R8, R27).
+            editados = {c for c in cambios if c in COLUMNAS_DE_CAMPO}
+            if modo == "precio":
+                editados.add(CAMPO_IMPORTE)
+            elif modo == "importe" and cuadrar == "importe":
+                # «Recalcular importe» es como cambiar Q: queda la Q (sv6 rehará I).
+                editados.add("cantidad")
+            if origen_cambiado:
+                editados.add("origen")
+            if bloquear:
+                editados.add("bloqueada")
+            self._registrar_edicion_in_session(session, valuation_line_id, editados, antes_edicion)
             session.commit()
             return True
+
+    #: (F-106 R20) Columnas que lee la edición: las de ``calculado`` y las que
+    #: escribe cada campo.
+    _COLUMNAS_EDICION = tuple(sorted(
+        set(COLUMNAS_CALCULADO) | {c for cs in COLUMNAS_DE_CAMPO.values() for c in cs}
+    ))
+
+    @classmethod
+    def _fila_edicion_in_session(cls, session: Any, valuation_line_id: int) -> dict | None:
+        """(F-106 R20) La fila con lo que mira su edición (y la edición)."""
+        fila = session.execute(
+            text(
+                "SELECT " + ", ".join(cls._COLUMNAS_EDICION) + ", edicion_manual_json "  # noqa: S608
+                "FROM albaran_line_valuations WHERE id = :vid"
+            ),
+            {"vid": int(valuation_line_id)},
+        ).mappings().first()
+        return dict(fila) if fila is not None else None
+
+    @classmethod
+    def _registrar_edicion_in_session(
+        cls,
+        session: Any,
+        valuation_line_id: int,
+        campos: set[str],
+        antes: dict | None,
+        *,
+        fila_entera: bool = False,
+    ) -> None:
+        """(F-106 R20, R21) Fusiona ``campos`` en la edición de la fila, en la
+        misma transacción que la escritura (no confirma). ``antes`` = la fila
+        antes de escribirla: la primera vez es el ``calculado``."""
+        if not campos and not fila_entera:
+            return
+        despues = cls._fila_edicion_in_session(session, valuation_line_id)
+        if despues is None:
+            return
+        session.execute(
+            text("UPDATE albaran_line_valuations SET edicion_manual_json = :e WHERE id = :vid"),
+            {
+                "e": registrar_edicion(
+                    despues["edicion_manual_json"], fila_antes=antes, fila_despues=despues,
+                    campos=campos, fila_entera=fila_entera,
+                ),
+                "vid": int(valuation_line_id),
+            },
+        )
+
+    def volver_a_calculado(self, *, document_id: str, valuation_line_id: int) -> bool:
+        """(F-106 R30) Restaura en la fila lo que calculó sv6 (el ``calculado``
+        de su edición), borra la edición, la desbloquea y recalcula el total.
+        ``False`` si la fila no es del documento, no tiene edición o es una
+        ``fila_entera`` (no hay nada calculado: se quita con «✕»). Si el origen
+        calculado era una línea (de contrato o derivada) que ya no existe, el
+        origen y la fuente del precio se quedan como están (la fila sigue
+        Nueva). 409 en aprobado o con alta bloqueante (``_exigir_editable``;
+        una fila guardada SÍ vuelve: desbloquearla es parte de volver)."""
+        self.initialize()
+        with self._session_factory.create_session() as session:
+            self._exigir_editable(session, document_id)
+            row = session.execute(
+                text(
+                    "SELECT lv.valuation_id, lv.edicion_manual_json, v.document_id "
+                    "FROM albaran_line_valuations lv "
+                    "JOIN albaran_valuations v ON v.id = lv.valuation_id "
+                    "WHERE lv.id = :vid"
+                ),
+                {"vid": int(valuation_line_id)},
+            ).mappings().first()
+            if row is None or row["document_id"] != document_id:
+                return False
+            edicion = leer_edicion(row["edicion_manual_json"])
+            if edicion is None or edicion.fila_entera or not edicion.calculado:
+                return False
+            calculado = {c: v for c, v in edicion.calculado.items() if c in COLUMNAS_CALCULADO}
+            derivada = calculado.get("derived_contrato_line_id")
+            casada = calculado.get("matched_contrato_line_id")
+            if derivada is not None:
+                existe = session.execute(
+                    text("SELECT 1 FROM contrato_lines_derived WHERE id = :i"), {"i": derivada},
+                ).first() is not None
+            elif casada is not None:
+                existe = session.execute(
+                    text("SELECT 1 FROM albaran_contrato_lines_merge WHERE id = :i"), {"i": casada},
+                ).first() is not None
+            else:
+                existe = True
+            if not existe:
+                for columna in _COLUMNAS_DEL_ORIGEN:
+                    calculado.pop(columna, None)
+            sets = [f"{c} = :{c}" for c in calculado]
+            sets += ["edicion_manual_json = NULL", "bloqueada = FALSE"]
+            session.execute(
+                text("UPDATE albaran_line_valuations SET " + ", ".join(sets) + " WHERE id = :vid"),  # noqa: S608
+                {**calculado, "vid": int(valuation_line_id)},
+            )
+            self._recalcular_total_in_session(session, row["valuation_id"])
+            session.commit()
+            return True
+
+    @staticmethod
+    def _materializar_fila_in_session(session: Any, valuation_line_id: int) -> None:
+        """(F-078 R16) Lee la fila, su línea y su blanca; aplica
+        ``fila_a_guardar`` y escribe SOLO las columnas que cambian. Misma
+        transacción que el llamador (no confirma). Toda vía que crea o
+        reapunta una fila la llama al final; el PATCH no (lo vaciado se ve
+        vacío)."""
+        fila = session.execute(
+            _SQL_FILA_A_MATERIALIZAR, {"vid": valuation_line_id},
+        ).mappings().first()
+        if fila is None:
+            return
+        cambios = cambios_a_guardar(
+            CamposFila(**{c: fila[c] for c in _COLUMNAS_FILA_A_GUARDAR}),
+            _linea_de_la_fila(fila),
+            fila["concepto_blanca"],
+        )
+        if not cambios:
+            return
+        session.execute(
+            text(
+                "UPDATE albaran_line_valuations SET "
+                + ", ".join(f"{c} = :{c}" for c in cambios)
+                + " WHERE id = :vid"
+            ),
+            {**cambios, "vid": valuation_line_id},
+        )
 
     def _recalcular_total_in_session(self, session: Any, valuation_id: str) -> None:
         """Total de la cabecera = suma de los importes de sus filas, en
@@ -2246,6 +2735,7 @@ class AlbaranReviewRepository:
         with self._session_factory.create_session() as session:
             # F-053 R26 (alta, con el merge bloqueado) y F-065 R4 (aprobado).
             self._exigir_editable(session, document_id)
+            antes_edicion = self._fila_edicion_in_session(session, valuation_line_id)
             tocadas = session.execute(
                 text(
                     "UPDATE albaran_line_valuations SET bloqueada = :b "
@@ -2255,6 +2745,11 @@ class AlbaranReviewRepository:
                 ),
                 {"b": bloqueada, "vid": int(valuation_line_id), "doc": document_id},
             ).all()
+            if tocadas:
+                # (F-106 R20) Desbloquear registra ``bloqueada: false``.
+                self._registrar_edicion_in_session(
+                    session, valuation_line_id, {"bloqueada"}, antes_edicion,
+                )
             session.commit()
             return bool(tocadas)
 
@@ -2281,10 +2776,7 @@ class AlbaranReviewRepository:
         if valuation_line_ids is not None and not valuation_line_ids:
             return []
         self.initialize()
-        sql = (
-            "UPDATE albaran_line_valuations SET "
-            "  codigo_partida_final = NULL, "
-            "  partida_action = :accion "
+        filtro = (
             "WHERE valuation_id = ("
             "  SELECT id FROM albaran_valuations WHERE document_id = :doc"
             ") AND NOT bloqueada"
@@ -2293,13 +2785,16 @@ class AlbaranReviewRepository:
             "accion": ACCION_ALMACEN_ELEGIDO,
             "doc": document_id,
         }
-        if valuation_line_ids is None:
-            sentencia = text(sql + " RETURNING id")
-        else:
-            sentencia = text(sql + " AND id IN :ids RETURNING id").bindparams(
-                bindparam("ids", expanding=True),
-            )
+        if valuation_line_ids is not None:
+            filtro += " AND id IN :ids"
             params["ids"] = [int(i) for i in valuation_line_ids]
+
+        def _sql(texto: str) -> Any:
+            sentencia = text(texto)
+            if "ids" in params:
+                sentencia = sentencia.bindparams(bindparam("ids", expanding=True))
+            return sentencia
+
         with self._session_factory.create_session() as session:
             # F-053 R26 (alta, con el merge bloqueado) y F-065 R4 (aprobado).
             self._exigir_editable(session, document_id)
@@ -2307,7 +2802,43 @@ class AlbaranReviewRepository:
             # se la salta (``NOT bloqueada`` en la sentencia).
             for valuation_line_id in params.get("ids", []):
                 self._exigir_linea_desbloqueada(session, document_id, valuation_line_id)
-            tocadas = [int(r[0]) for r in session.execute(sentencia, params)]
+            # (F-106 R20) La edición de cada fila que se va a tocar (la partida
+            # vacía), calculada antes y escrita en el MISMO UPDATE: sigue siendo
+            # una sola sentencia, todo o nada (R16).
+            ediciones: dict[int, str] = {}
+            for fila in session.execute(
+                _sql(
+                    "SELECT id, " + ", ".join(self._COLUMNAS_EDICION)  # noqa: S608
+                    + ", edicion_manual_json FROM albaran_line_valuations " + filtro
+                ),
+                params,
+            ).mappings():
+                antes = dict(fila)
+                ediciones[int(antes["id"])] = registrar_edicion(
+                    antes["edicion_manual_json"],
+                    fila_antes=antes,
+                    fila_despues={
+                        **antes, "codigo_partida_final": None,
+                        "partida_action": ACCION_ALMACEN_ELEGIDO,
+                    },
+                    campos={"codigo_partida"},
+                )
+            sets = "codigo_partida_final = NULL, partida_action = :accion"
+            if ediciones:
+                casos = " ".join(
+                    f"WHEN {vid} THEN :edicion_{vid}" for vid in sorted(ediciones)
+                )
+                sets += f", edicion_manual_json = CASE id {casos} ELSE edicion_manual_json END"
+                params.update({f"edicion_{vid}": e for vid, e in ediciones.items()})
+            tocadas = [
+                int(r[0]) for r in session.execute(
+                    _sql(
+                        "UPDATE albaran_line_valuations SET " + sets  # noqa: S608
+                        + " " + filtro + " RETURNING id"
+                    ),
+                    params,
+                )
+            ]
             session.commit()
         return sorted(tocadas)
 
@@ -2414,7 +2945,7 @@ class AlbaranReviewRepository:
             ml = session.execute(
                 text(
                     "SELECT id, document_id, cantidad, concepto, "
-                    "       codigo_imputacion, precio, descuento "
+                    "       codigo_imputacion, precio, descuento, unidad_medida "
                     "FROM albaran_lines_merge WHERE id = :id"
                 ),
                 {"id": merge_line_id},
@@ -2464,7 +2995,8 @@ class AlbaranReviewRepository:
                 )
                 desc = descripcion or ml["concepto"]
                 partida = ml["codigo_imputacion"]
-                unidad_contrato = None
+                # (F-078 R13) En Nueva, la unidad de la blanca (fila y derivada).
+                unidad_contrato = ml["unidad_medida"]
                 source = "manual_derived"
                 did_val = session.execute(
                     text(
@@ -2473,7 +3005,7 @@ class AlbaranReviewRepository:
                         "  codigo_contrato, codigo_producto, descripcion_linea, "
                         "  unidad_medida, precio_unitario, codigo_partida, "
                         "  origen, created_at_utc) "
-                        "VALUES (:vid, :doc, :cod, NULL, :desc, NULL, :pu, "
+                        "VALUES (:vid, :doc, :cod, NULL, :desc, :uni, :pu, "
                         "  :part, 'manual_override', :now) "
                         "RETURNING id"
                     ),
@@ -2482,6 +3014,7 @@ class AlbaranReviewRepository:
                         "doc": document_id,
                         "cod": contrato_codigo or "",
                         "desc": desc,
+                        "uni": unidad_contrato,
                         "pu": precio,
                         "part": partida,
                         "now": now,
@@ -2530,7 +3063,7 @@ class AlbaranReviewRepository:
             if existing is None:
                 # Crear la linea de valoracion completa (todas las columnas
                 # NOT NULL cubiertas). line_kind=from_albaran.
-                session.execute(
+                fila_id = session.execute(
                     text(
                         "INSERT INTO albaran_line_valuations ("
                         "  valuation_id, merge_line_id, matched_contrato_line_id, "
@@ -2548,7 +3081,8 @@ class AlbaranReviewRepository:
                         "  :v, :m, :mid, :did, :pu, :pu, :src, 'manual', "
                         "  NULL, :uc, 'manual', TRUE, :can, :can, 1.0, :imp, "
                         "  'calculated', :part, :part, 'manual', :desc, "
-                        "  'from_albaran', 100.0, 'manual', FALSE, :dto, :now)"
+                        "  'from_albaran', 100.0, 'manual', FALSE, :dto, :now) "
+                        "RETURNING id"
                     ),
                     {
                         "v": valuation_id,
@@ -2565,11 +3099,13 @@ class AlbaranReviewRepository:
                         "dto": _sanear_descuento(ml["descuento"]),
                         "now": now,
                     },
-                )
+                ).scalar_one()
             else:
                 # Ya habia valoracion para esa linea: la re-apuntamos
                 # (al contrato o a la derivada nueva) como en
-                # set_line_conciliacion.
+                # set_line_conciliacion, con su concepto y su unidad (F-078 R13).
+                fila_id = existing["id"]
+                antes_reapunte = self._fila_edicion_in_session(session, int(fila_id))
                 session.execute(
                     text(
                         "UPDATE albaran_line_valuations SET "
@@ -2578,6 +3114,8 @@ class AlbaranReviewRepository:
                         "  precio_unitario_final = :pu, "
                         "  precio_unitario_source = :src, "
                         "  precio_unitario_agreement = 'manual', "
+                        "  unidad_contrato = :uc, "
+                        "  descripcion_linea = :desc, "
                         "  importe_calculado = :imp, "
                         "  importe_source = 'calculated', "
                         "  review_required = FALSE "
@@ -2588,11 +3126,24 @@ class AlbaranReviewRepository:
                         "did": did_val,
                         "pu": precio,
                         "src": source,
+                        "uc": unidad_contrato,
+                        "desc": desc,
                         "imp": importe,
-                        "id": existing["id"],
+                        "id": fila_id,
                     },
                 )
 
+            # (F-078 R13, R16) La fila nace con lo que se va a ver.
+            self._materializar_fila_in_session(session, int(fila_id))
+            # (F-106 R20, R21) Nueva: ``fila_entera``; ya valorada: su origen.
+            if existing is None:
+                self._registrar_edicion_in_session(
+                    session, int(fila_id), set(), None, fila_entera=True,
+                )
+            else:
+                self._registrar_edicion_in_session(
+                    session, int(fila_id), {"origen"}, antes_reapunte,
+                )
             # Recalcular total de la cabecera.
             self._recalcular_total_in_session(session, valuation_id)
             session.commit()
@@ -2711,6 +3262,10 @@ class AlbaranReviewRepository:
                     "WHERE id = :v"
                 ),
                 {"v": valuation_id, "now": now},
+            )
+            # (F-106 R21) La crea sv4: nace ``fila_entera``.
+            self._registrar_edicion_in_session(
+                session, int(new_id), set(), None, fila_entera=True,
             )
             session.commit()
             return int(new_id)
@@ -2843,8 +3398,15 @@ class AlbaranReviewRepository:
                         "now": now,
                     },
                 ).scalar_one()
+                # (F-078 R14, R16) Con la unidad de su línea en ``unidad_albaran``.
+                self._materializar_fila_in_session(session, int(nuevo_id))
                 creadas.append(int(nuevo_id))
 
+            # (F-106 R21) Las crea sv4: nacen ``fila_entera``.
+            for nuevo_id in creadas:
+                self._registrar_edicion_in_session(
+                    session, nuevo_id, set(), None, fila_entera=True,
+                )
             if creadas:
                 self._recalcular_total_in_session(session, valuation_id)
             session.commit()
@@ -2881,7 +3443,7 @@ class AlbaranReviewRepository:
         - Cada parte k ≥ 2 nace ``reparto``, sin blanca propia y colgando de la
           de la original (``parent_merge_line_id``), con los campos de
           ``_COPIADAS_AL_DIVIDIR``, su descripción (la de la original, el
-          concepto de su blanca o el de su línea) para sv9 (CR1), sus
+          concepto de su blanca o el de su línea; ``fila_a_guardar``, F-078 R15), sus
           cantidades e importe (``repartir``), sin revisión y desbloqueada.
         - Origen (R32, la regla de editar): con la partida de la original, la
           de su línea de contrato o vacía (almacén), conserva origen y vínculo;
@@ -2903,7 +3465,8 @@ class AlbaranReviewRepository:
                     "       lv.cantidad_albaran, lv.cantidad_convertida, "
                     "       lv.importe_calculado, lv.precio_unitario_final, "
                     "       lv.precio_unitario_source, lv.precio_unitario_agreement, "
-                    "       lv.unidad_contrato, lv.descuento_albaran_aplicado, "
+                    "       lv.unidad_contrato, lv.unidad_albaran, "
+                    "       lv.factor_conversion, lv.descuento_albaran_aplicado, "
                     "       lv.codigo_partida_final, lv.partida_action, "
                     "       lv.descripcion_linea, lv.review_reasons_json, "
                     "       v.document_id, v.contrato_codigo "
@@ -2954,19 +3517,22 @@ class AlbaranReviewRepository:
                 text("SELECT concepto FROM albaran_lines_merge WHERE id = :id"),
                 {"id": padre},
             ).scalar() if padre is not None else None
-            # (O3 de la review) El texto que enseña la original: el fijado, el de
-            # su línea (de contrato o derivada) o, si no hay, el de su blanca.
-            descripcion = (
-                (row["descripcion_linea"] or "").strip()
-                or (casada.get("descripcion_linea") or "").strip()
-                or (concepto or "").strip()
-                or None
+            # (F-078 R15) Descripción, precio y unidad de la original: los que se
+            # guardan (``fila_a_guardar``: la regla con la que la ficha la enseña;
+            # una ``reparto`` no tiene blanca propia). Las partes nacen con ellos.
+            vista = fila_a_guardar(
+                CamposFila(**{c: row[c] for c in _COLUMNAS_FILA_A_GUARDAR}),
+                LineaDeLaFila(
+                    es_contrato=es_contrato,
+                    descripcion=casada.get("descripcion_linea"),
+                    unidad=casada.get("unidad_medida"),
+                    precio_unitario=casada.get("precio_unitario"),
+                ) if casada else None,
+                concepto if row["merge_line_id"] is not None else None,
             )
-            precio = (
-                row["precio_unitario_final"] if row["precio_unitario_final"] is not None
-                else casada.get("precio_unitario")
-            )
-            unidad = (row["unidad_contrato"] or "").strip() or casada.get("unidad_medida")
+            descripcion = vista.descripcion_linea
+            precio = vista.precio_unitario_final
+            unidad = vista.unidad_contrato
             q = (
                 row["cantidad_convertida"] if row["cantidad_convertida"] is not None
                 else row["cantidad_albaran"]
@@ -3032,9 +3598,13 @@ class AlbaranReviewRepository:
                 "part": primera.codigo_partida,
                 "almacen": ACCION_ALMACEN_ELEGIDO,
             }
+            # (F-078 R15) La original queda con su descripción (también si pasa
+            # a Nueva: la que se veía, R12).
+            params["desc"] = descripcion
             sets = [
                 "cantidad_albaran = :ca", "cantidad_convertida = :cc",
                 "importe_calculado = :imp", "importe_source = 'calculated'",
+                "descripcion_linea = :desc",
             ]
             if primera.codigo_partida != partida_actual:
                 sets.append("codigo_partida_final = :part")
@@ -3043,18 +3613,11 @@ class AlbaranReviewRepository:
                 if _pasa_a_nueva(primera.codigo_partida):
                     params["did"] = _derivada(primera.codigo_partida)
                     derivadas.append(params["did"])
-                    params["descval"] = descripcion_para_valoracion(
-                        descripcion=descripcion,
-                        sin_blanca=row["merge_line_id"] is None,
-                        editada=False,
-                        ya_fijada=bool(row["descripcion_linea"]),
-                    )
                     sets += [
                         "matched_contrato_line_id = NULL",
                         "derived_contrato_line_id = :did",
                         "precio_unitario_source = 'manual_derived'",
                         "precio_unitario_agreement = 'manual'",
-                        "descripcion_linea = :descval",
                     ]
                 elif not es_contrato:
                     # NUEVA: su partida vive también en su derivada.
@@ -3065,12 +3628,25 @@ class AlbaranReviewRepository:
                         ),
                         {"part": primera.codigo_partida, "did": derived_id},
                     )
+            antes_division = self._fila_edicion_in_session(session, valuation_line_id)
             session.execute(
                 text(
                     "UPDATE albaran_line_valuations SET " + ", ".join(sets)
                     + " WHERE id = :vid"
                 ),
                 params,
+            )
+            # (F-078 R16) Antes de copiarla: las partes heredan sus unidades.
+            self._materializar_fila_in_session(session, valuation_line_id)
+            # (F-106 R21) La original registra su Q nueva (y su partida y su
+            # origen si cambian).
+            editados_division = {"cantidad"}
+            if primera.codigo_partida != partida_actual:
+                editados_division.add("codigo_partida")
+                if "did" in params:
+                    editados_division.add("origen")
+            self._registrar_edicion_in_session(
+                session, valuation_line_id, editados_division, antes_division,
             )
 
             # ---- partes 2..N: filas «reparto» ----
@@ -3122,6 +3698,11 @@ class AlbaranReviewRepository:
                     ),
                     valores,
                 ).scalar_one()))
+                self._materializar_fila_in_session(session, creadas[-1])
+                # (F-106 R21) Las partes las crea sv4: ``fila_entera``.
+                self._registrar_edicion_in_session(
+                    session, creadas[-1], set(), None, fila_entera=True,
+                )
 
             self._recalcular_total_in_session(session, row["valuation_id"])
             session.commit()
@@ -3482,6 +4063,34 @@ class AlbaranReviewRepository:
             return None
 
 
+    @staticmethod
+    def _pie_del_merge(merge_doc: AlbaranDocumentMergeOrm) -> dict[str, float | None]:
+        """(F-075 R23) El pie del merge con un SELECT defensivo: las columnas
+        son de sv3 y sv4 puede salir antes (design §7). Si no existen o la
+        consulta falla, todo nulo («no leído»); dentro de un SAVEPOINT para no
+        dejar abortada la transacción de la ficha."""
+        vacio: dict[str, float | None] = {
+            "pie_base": None, "pie_tipo_iva": None, "pie_cuota": None, "pie_total": None,
+        }
+        sesion = object_session(merge_doc)
+        if sesion is None:
+            return vacio
+        try:
+            with sesion.begin_nested():
+                fila = sesion.execute(_SQL_PIE_MERGE, {"id": merge_doc.id}).first()
+        except Exception:
+            logger.info(
+                "[ficha] sin columnas del pie todavía (sv3); se pinta «no leído». doc=%s",
+                merge_doc.id,
+            )
+            return vacio
+        if fila is None:
+            return vacio
+        return {
+            clave: (None if valor is None else float(valor))
+            for clave, valor in zip(vacio, fila)
+        }
+
     def _build_merge_detail(
         self,
         *,
@@ -3509,7 +4118,8 @@ class AlbaranReviewRepository:
         )
         conc_map = conciliation_by_valuation_line_id or {}
         importes_filas = [f.importe_calculado for f in filas if f.importe_calculado is not None]
-        importes_leidos = [m.precio_neto for m in merge_lines_payload if m.precio_neto is not None]
+        # (F-075 R24) La suma leída es ``importe_albaran`` de comun.
+        importe_leido = importe_albaran(m.precio_neto for m in merge_lines_payload)
         n_filas_manuales = sum(
             1 for f in filas
             if es_fila_manual(
@@ -3518,9 +4128,11 @@ class AlbaranReviewRepository:
                 derivada_origen=getattr(conc_map.get(f.valuation_line_id), "derived_origen", None),
                 precio_unitario_agreement=f.precio_unitario_agreement,
                 partida_action=f.partida_action,
+                edicion_manual_json=f.edicion_manual_json,
             )
         )
         return DocumentDetailPayload(
+            alta_enviar_dto=self._enviar_dto,
             id=merge_doc.id,
             view_mode=VIEW_MODE_MERGE,
             available_views=available_views,
@@ -3567,8 +4179,9 @@ class AlbaranReviewRepository:
             # (F-065 R21, R22)
             # (sin redondear: el aviso redondea la diferencia y pinta 2 decimales)
             suma_filas=sum(importes_filas) if importes_filas else None,
-            suma_leida=sum(importes_leidos) if importes_leidos else None,
+            suma_leida=importe_leido.total,
             n_filas_manuales=n_filas_manuales,
+            **self._pie_del_merge(merge_doc),
             provider_snapshots=provider_snapshots,
             contratos=contratos,
             contrato_lines=contrato_lines or [],
@@ -3855,11 +4468,15 @@ class AlbaranReviewRepository:
             if document is None:
                 raise KeyError(f"Documento no encontrado: {document_id}")
             estaba_aprobado = bool(document.approved)
+            # (F-108 R5–R9) Fecha y número, antes de tocar nada: lo que no se
+            # admite lanza su error y la sesión se cierra sin escribir.
+            fecha = normalizar_fecha_albaran(payload.fecha)
+            numero_albaran = normalizar_numero_albaran(payload.numero_albaran)
 
             document.proveedor_nombre = self._clean_text(payload.proveedor_nombre)
             document.proveedor_cif = self._clean_text(payload.proveedor_cif)
-            document.fecha = self._clean_text(payload.fecha)
-            document.numero_albaran = self._clean_text(payload.numero_albaran)
+            document.fecha = fecha
+            document.numero_albaran = numero_albaran
             document.forma_pago = self._clean_text(payload.forma_pago)
             # F-070 · R12: obra canónica (``686`` ⇒ ``0686``); lo que no
             # encaja, recortado como hoy.
@@ -3872,36 +4489,36 @@ class AlbaranReviewRepository:
             document.reviewed_at_utc = self._utc_iso()
             document.last_modified_at_utc = self._utc_iso()
 
+            # (F-115 R9, R10) El contrato propuesto solo se acepta si es del
+            # albaran con el CIF y la obra de ESTE guardado. Antes se aceptaba
+            # cualquier codigo que existiera en ``albaran_contratos_merge``
+            # («contrato compartido»), aunque fuera de otro proveedor: al
+            # cambiar el proveedor, el contrato del anterior se quedaba.
             proposed_codigo = self._clean_text(payload.selected_contrato_codigo)
+            contrato_retirado: str | None = None
             if proposed_codigo is not None:
-                existing_codes = set(
-                    session.scalars(
-                        select(AlbaranContratoMergeOrm.codigo_contrato).where(
-                            AlbaranContratoMergeOrm.document_id == document.id
-                        )
-                    ).all()
+                es_del = self._es_del_albaran_in_session(
+                    session,
+                    document_id=document.id,
+                    codigo=proposed_codigo,
+                    cif=document.proveedor_cif,
+                    obra=document.obra_codigo,
                 )
-                if proposed_codigo not in existing_codes:
-                    # Contrato COMPARTIDO: la cabecera de contrato es unica
-                    # por sigrid_ide y su document_id se sobrescribe con el
-                    # del ULTIMO albaran enriquecido (UPSERT en sv3). Un
-                    # albaran que comparte el mismo contrato no es "dueno" de
-                    # la fila, asi que el filtro por document_id no lo
-                    # encuentra y antes borrabamos la seleccion a None -> el
-                    # boton Valorar daba 409 "no tiene contrato seleccionado".
-                    # Aceptamos el codigo si existe como contrato en
-                    # albaran_contratos_merge (misma recuperacion por codigo
-                    # que el detalle).
-                    shared = session.scalar(
-                        select(AlbaranContratoMergeOrm.codigo_contrato)
-                        .where(
-                            AlbaranContratoMergeOrm.codigo_contrato
-                            == proposed_codigo
-                        )
-                        .limit(1)
+                if es_del is None:
+                    # Sin ninguna fila de ese codigo: como hoy, se descarta.
+                    proposed_codigo = None
+                elif es_del is False:
+                    contrato_retirado = proposed_codigo
+                    proposed_codigo = None
+                    document.selected_contrato_origen = None
+                    document.review_notes = self._sin_nota_auto_seleccion(
+                        document.review_notes, contrato_retirado,
                     )
-                    if shared is None:
-                        proposed_codigo = None
+                    logger.info(
+                        "[revision] documento %s: contrato %s retirado al guardar "
+                        "(no es del proveedor ni de la obra guardados).",
+                        document.id, contrato_retirado,
+                    )
             document.selected_contrato_codigo = proposed_codigo
 
             # (F-065 R3) El PUT nunca desaprueba: sin ``approved`` deja la
@@ -3936,13 +4553,119 @@ class AlbaranReviewRepository:
             # (F-065 R20) Ni con filas sin cantidad o importe.
             if paso_a_aprobado:
                 self._exigir_lineas_completas(session, document.id)
+                # (F-115 R13) Ni con la valoración de otro contrato.
+                self._exigir_valoracion_del_contrato_vigente(
+                    session, document.id, document.selected_contrato_codigo,
+                )
+                # (F-108 R11) Ni sin fecha válida o sin número de albarán (lo
+                # último: las líneas y el contrato avisan antes).
+                self._exigir_cabecera_completa(document)
 
             session.commit()
 
         detail = self.get_document_detail(document_id)
         if detail is None:
             raise KeyError(f"Documento no encontrado tras guardar: {document_id}")
+        if contrato_retirado is not None:
+            detail = detail.model_copy(update={"contrato_retirado": contrato_retirado})
         return detail, paso_a_aprobado
+
+    #: (F-116 R1) Los campos de cabecera que se escriben a mano y se autoguardan.
+    CAMPOS_CABECERA_AUTOGUARDADO = ("fecha", "numero_albaran", "forma_pago", "review_notes")
+
+    def update_cabecera_campos(
+        self, *, document_id: str, campos: dict[str, str | None],
+    ) -> dict[str, str | None]:
+        """(F-116 R1–R4) Autoguardado de la cabecera: escribe SOLO las claves de
+        ``campos`` (ausente = no cambia; ``None`` o vacío = vaciar) y sella
+        ``last_modified_at_utc`` y ``reviewed_at_utc``, como el PUT.
+
+        A diferencia de :meth:`update_document_y_transicion` (que reescribe la
+        cabecera entera con lo que manda el navegador), no toca proveedor, CIF,
+        obra, contrato, aprobación ni motivos, ni relanza nada (R2): sv3 puede
+        haberlos escrito después de abrir la ficha (design §1.4).
+
+        Lo no admitido (fecha, número de más de 128) lanza su error de F-108
+        ANTES de asignar nada (R3); un aprobado o un alta bloqueante, el suyo
+        (R4); un documento que no existe, ``KeyError``. Devuelve los valores
+        guardados de esas claves. Sin campos, no abre sesión y devuelve ``{}``."""
+        desconocidos = set(campos) - set(self.CAMPOS_CABECERA_AUTOGUARDADO)
+        if desconocidos:
+            raise ValueError(f"Campos de cabecera no admitidos: {sorted(desconocidos)}")
+        if not campos:
+            return {}
+        self.initialize()
+        with self._session_factory.create_session() as session:
+            self._exigir_editable(session, document_id)
+            document = session.get(AlbaranDocumentMergeOrm, document_id)
+            if document is None:
+                raise KeyError(f"Documento no encontrado: {document_id}")
+            guardado: dict[str, str | None] = {}
+            for campo, valor in campos.items():
+                if campo == "fecha":
+                    guardado[campo] = normalizar_fecha_albaran(valor)
+                elif campo == "numero_albaran":
+                    guardado[campo] = normalizar_numero_albaran(valor)
+                else:
+                    guardado[campo] = self._clean_text(valor)
+            for campo, valor in guardado.items():
+                setattr(document, campo, valor)
+            ahora = self._utc_iso()
+            document.last_modified_at_utc = ahora
+            document.reviewed_at_utc = ahora
+            session.commit()
+        return guardado
+
+    @staticmethod
+    def _es_del_albaran_in_session(
+        session: Any,
+        *,
+        document_id: str,
+        codigo: str,
+        cif: str | None,
+        obra: str | None,
+    ) -> bool | None:
+        """(F-115 R1, R9) ¿El contrato ``codigo`` es del albaran con ese CIF
+        y esa obra? Mira las filas del documento; si no hay, las de ese
+        codigo en cualquier documento (contrato compartido, como el detalle).
+        ``None`` si no hay ninguna fila: no se puede saber."""
+        filas = session.execute(
+            select(
+                AlbaranContratoMergeOrm.cif_proveedor,
+                AlbaranContratoMergeOrm.codigo_obra,
+            ).where(
+                AlbaranContratoMergeOrm.document_id == document_id,
+                AlbaranContratoMergeOrm.codigo_contrato == codigo,
+            )
+        ).all()
+        if not filas:
+            filas = session.execute(
+                select(
+                    AlbaranContratoMergeOrm.cif_proveedor,
+                    AlbaranContratoMergeOrm.codigo_obra,
+                )
+                .where(AlbaranContratoMergeOrm.codigo_contrato == codigo)
+                .limit(20)
+            ).all()
+        if not filas:
+            return None
+        return any(
+            contrato_es_del_albaran(
+                contrato_cif=fila_cif, contrato_obra=fila_obra,
+                albaran_cif=cif, albaran_obra=obra,
+            )
+            for fila_cif, fila_obra in filas
+        )
+
+    @staticmethod
+    def _sin_nota_auto_seleccion(notas: str | None, codigo: str) -> str | None:
+        """(F-115 R10) Las notas sin la línea ``[AVISO] Contrato <codigo>
+        elegido AUTOMATICAMENTE…`` de ese código; las demás, tal cual."""
+        if not notas:
+            return notas
+        prefijo = f"[AVISO] Contrato {codigo} elegido"
+        lineas = [ln for ln in notas.splitlines() if not ln.strip().startswith(prefijo)]
+        return "\n".join(lineas).strip() or None
 
     @staticmethod
     def _cif_normalizado(cif: str | None) -> str:
@@ -4103,12 +4826,33 @@ class AlbaranReviewRepository:
             raise LineaBloqueadaError(document_id, int(valuation_line_id))
 
     @staticmethod
+    def _exigir_cabecera_completa(document: Any) -> None:
+        """(F-108 R11, D4 = a) :class:`CabeceraIncompletaError` si el albarán
+        no tiene fecha ``AAAA-MM-DD`` real o no tiene número: sv9 lo
+        rechazaría igual (``fecha_ilegible``, ``falta_numero_albaran``)."""
+        faltan: list[str] = []
+        fecha = document.fecha
+        if not (fecha or "").strip():
+            faltan.append(FALTA_FECHA)
+        elif not es_fecha_guardada_valida(fecha):
+            faltan.append(FECHA_NO_VALIDA)
+        if not (document.numero_albaran or "").strip():
+            faltan.append(FALTA_NUMERO)
+        if faltan:
+            raise CabeceraIncompletaError(document.id, faltan)
+
+    @staticmethod
     def _exigir_lineas_completas(session: Any, document_id: str) -> None:
         """(F-065 R20, P12) :class:`LineasIncompletasError` si alguna fila de
         la tabla de la ficha no tiene cantidad (Q) o importe: sv9 no la daría
         de alta y se perdería en silencio. Las posiciones son las de la tabla
         (``orden_filas_ficha``), que solo pinta las filas con línea de
-        contrato o derivada."""
+        contrato o derivada.
+
+        (F-106 R16) Tampoco con filas a registrar que no cuadran
+        (``cuadra_linea`` is ``False``): sv9 las dejaría en ``no_admitido``
+        (``linea_no_cuadra``). Las no comparables no cuentan; estar en almacén
+        no es motivo (si no cuadra, sí: sv9 la rechazaría igual)."""
         merge_line_ids = [
             int(r[0]) for r in session.execute(
                 _SQL_BLANCAS_EN_ORDEN, {"doc": document_id},
@@ -4121,6 +4865,8 @@ class AlbaranReviewRepository:
         ]
         posiciones: list[int] = []
         unidad_cambiada: list[int] = []
+        sin_descripcion: list[int] = []
+        no_cuadran: list[int] = []
         posicion = 0
         huerfanas = 0
         for fila in orden_filas_ficha(merge_line_ids, filas):
@@ -4139,13 +4885,57 @@ class AlbaranReviewRepository:
             )
             if q is None or fila["importe_calculado"] is None:
                 posiciones.append(posicion)
+            if es_linea_a_registrar(fila["importe_calculado"]) and cuadra_linea(
+                q, fila["precio_unitario_final"], fila["descuento_albaran_aplicado"],
+                fila["importe_calculado"],
+            ) is False:
+                no_cuadran.append(posicion)
+            # (F-078 R17) Sin vincular, a registrar y sin descripción: sv9 no
+            # tendría concepto que mandar (``falta_descripcion``).
+            if (
+                es_linea_a_registrar(fila["importe_calculado"])
+                and not es_linea_vinculada(
+                    matched_contrato_line_id=fila["matched_contrato_line_id"],
+                    derived_contrato_line_id=fila["derived_contrato_line_id"],
+                    sigrid_ide=fila["sigrid_ide"],
+                    contrato_linea=fila["contrato_linea"],
+                    contrato_valoracion=fila["contrato_valoracion"],
+                )
+                and not (fila["descripcion_linea"] or "").strip()
+            ):
+                sin_descripcion.append(posicion)
             # (CR3) «Origen ✎» cambió la unidad y nadie ha revisado la cantidad.
             if MOTIVO_UNIDAD_CAMBIADA in motivos_de_json(fila["review_reasons_json"]):
                 unidad_cambiada.append(posicion)
-        if posiciones or huerfanas or unidad_cambiada:
+        if posiciones or huerfanas or unidad_cambiada or sin_descripcion or no_cuadran:
             raise LineasIncompletasError(
                 document_id, posiciones, huerfanas, unidad_cambiada,
+                sin_descripcion=sin_descripcion, no_cuadran=no_cuadran,
             )
+
+    @staticmethod
+    def _exigir_valoracion_del_contrato_vigente(
+        session: Any, document_id: str, seleccion: str | None,
+    ) -> None:
+        """(F-115 R13, D4) :class:`ValoracionDeOtroContratoError` si la
+        valoración vigente (``ORDER BY v.id DESC LIMIT 1``) es de un contrato
+        distinto del seleccionado (recortados; vacío = NULL = NULL). Sin
+        valoración no lanza: eso ya lo cubre R37 de F-053."""
+        if not inspect(session.connection()).has_table("albaran_valuations"):
+            return
+        fila = session.execute(
+            text(
+                "SELECT v.contrato_codigo FROM albaran_valuations v "
+                "WHERE v.document_id = :id ORDER BY v.id DESC LIMIT 1"
+            ),
+            {"id": document_id},
+        ).first()
+        if fila is None:
+            return
+        valoracion = (fila[0] or "").strip() or None
+        elegido = (seleccion or "").strip() or None
+        if valoracion != elegido:
+            raise ValoracionDeOtroContratoError(document_id, valoracion, elegido)
 
     @staticmethod
     def _valorado_in_session(session: Any, document_id: str) -> bool:
@@ -4260,12 +5050,17 @@ class AlbaranReviewRepository:
                 contrato_valoracion=fila["contrato_valoracion"],
             ):
                 return "vinculada"
+            antes_edicion = self._fila_edicion_in_session(session, valuation_line_id)
             session.execute(
                 text(
                     "UPDATE albaran_line_valuations SET producto_sigrid = :p "
                     "WHERE id = :lv"
                 ),
                 {"p": producto, "lv": valuation_line_id},
+            )
+            # (F-106 R20)
+            self._registrar_edicion_in_session(
+                session, valuation_line_id, {"producto_sigrid"}, antes_edicion,
             )
             session.commit()
             return "guardado"
@@ -4307,6 +5102,13 @@ class AlbaranReviewRepository:
             # (F-065 R20) Ni con filas sin cantidad o importe.
             if paso_a_aprobado:
                 self._exigir_lineas_completas(session, document_id)
+                # (F-115 R13) Ni con la valoración de otro contrato.
+                self._exigir_valoracion_del_contrato_vigente(
+                    session, document_id, document.selected_contrato_codigo,
+                )
+                # (F-108 R11) Ni sin fecha válida o sin número de albarán (lo
+                # último; el listado no edita la cabecera: no se normaliza).
+                self._exigir_cabecera_completa(document)
             document.approved = approved
             document.reviewed_at_utc = document.reviewed_at_utc or self._utc_iso()
             document.last_modified_at_utc = self._utc_iso()
@@ -4637,9 +5439,20 @@ class AlbaranReviewRepository:
                     and _conc.unitario_contrato is not None
                     else None
                 )
-                # partida: lo imputado en la blanca vs la partida del contrato
-                _conc.agree_partida = _agree_txt(
+                # partida: lo imputado en la blanca vs la partida del contrato,
+                # por la clave de comun (F-076 R23, R24): ``CI.04.18`` leída
+                # frente a ``CI.4.18`` casada es ✓ con nota «Normalizada».
+                (
+                    _conc.agree_partida,
+                    _conc.partida_normalizada_desde,
+                ) = coincide_partida(
                     line.codigo_imputacion, _partida_del_contrato(_conc)
+                )
+                # (F-077 R21, R22) el ⚠ solo aquí, con lectura del albarán y
+                # en filas Contrato; las sin blanca (abajo) nunca lo llevan.
+                _conc.aviso_partida = aviso_partida_texto(
+                    _conc.agree_partida, kind=_conc.kind,
+                    leida=line.codigo_imputacion,
                 )
                 # cantidad: la salmon copia la de la blanca (coincide si hay)
                 _conc.agree_cantidad = _agree_num(line.cantidad, line.cantidad)
@@ -4649,6 +5462,12 @@ class AlbaranReviewRepository:
                 )
                 # importe: importe declarado vs cantidad x unitario de contrato
                 _conc.agree_importe = _agree_num(line.precio_neto, _exp_imp)
+                # (F-106 R13) el importe del albarán de su blanca y el aviso
+                # «≠ albarán» (las partes de un reparto lo pierden abajo).
+                _conc.importe_albaran = line.precio_neto
+                _conc.aviso_importe = aviso_importe_albaran(
+                    v.importe_calculado if v is not None else None, line.precio_neto,
+                )
 
             base_dl = DisplayLine(
                 line_kind="from_albaran",
@@ -4695,6 +5514,11 @@ class AlbaranReviewRepository:
                     ]
                 ),
             )
+            # (F-106 R13) Las partes de un reparto conservan su aviso (F-065
+            # R35): ni «≠ albarán» ni importe del albarán en la original.
+            if base_dl.parte is not None and _conc is not None:
+                _conc.importe_albaran = None
+                _conc.aviso_importe = None
 
         # Sintéticas huérfanas (parent no encontrado). Raro, pero no
         # podemos silenciarlas sin avisar: las colocamos al final.
@@ -4784,7 +5608,12 @@ class AlbaranReviewRepository:
                     return None
                 return str(d).strip() == str(e).strip()
 
-            conc.agree_partida = _txt(
+            # (F-076 R23, R24) Sin línea del albarán: la final frente a la
+            # casada, por la clave de comun.
+            (
+                conc.agree_partida,
+                conc.partida_normalizada_desde,
+            ) = coincide_partida(
                 syn.codigo_partida_final, _partida_del_contrato(conc)
             )
             conc.agree_cantidad = _num(_cant, _cant)
@@ -4975,6 +5804,7 @@ class AlbaranReviewRepository:
             created_at_utc=row.created_at_utc,
             document_url=AlbaranReviewRepository._document_url(row),
             lines=lines or [],
+            review_reasons_json=row.review_reasons_json,
         )
 
     # ------------------------------------------------------------------ #
@@ -5117,23 +5947,20 @@ class AlbaranReviewRepository:
                 ).bindparams(lineas_term=f"%{filters.lineas.strip()}%")
             )
         if filters.min_importe is not None or filters.max_importe is not None:
-            # Importe valorado vive en albaran_valuations.total_valorado;
-            # filtramos por EXISTS correlacionado. Los documentos sin
-            # valoración quedan fuera cuando se aplica este filtro.
-            _conds = ["av.document_id = albaran_documents_merge.id"]
+            # (F-075 R21) Sobre la cifra de la columna «Importe»: el importe
+            # del albarán o, si no trae, el valorado. Los documentos sin
+            # ninguno de los dos quedan fuera cuando se aplica este filtro.
+            _importe = sql_importe_mostrado("albaran_documents_merge")
+            _conds: list[str] = []
             _params: dict[str, Any] = {}
             if filters.min_importe is not None:
-                _conds.append("av.total_valorado >= :min_imp")
+                _conds.append(f"{_importe} >= :min_imp")
                 _params["min_imp"] = filters.min_importe
             if filters.max_importe is not None:
-                _conds.append("av.total_valorado <= :max_imp")
+                _conds.append(f"{_importe} <= :max_imp")
                 _params["max_imp"] = filters.max_importe
             stmt = stmt.where(
-                text(
-                    "EXISTS (SELECT 1 FROM albaran_valuations av WHERE "
-                    + " AND ".join(_conds)
-                    + ")"
-                ).bindparams(**_params)
+                text("(" + " AND ".join(_conds) + ")").bindparams(**_params)
             )
         if filters.review_required == "yes":
             stmt = stmt.where(AlbaranDocumentMergeOrm.review_required.is_(True))
@@ -5161,6 +5988,9 @@ class AlbaranReviewRepository:
             "approved": AlbaranDocumentMergeOrm.approved,
         }
         column = sort_map.get(filters.sort_by, AlbaranDocumentMergeOrm.confidence_pct_calc)
+        if filters.sort_by == "importe":
+            # (F-075 R21) La misma cifra de la columna; sin importe, al final.
+            column = literal_column(sql_importe_mostrado("albaran_documents_merge"))
         if filters.sort_dir == "desc":
             stmt = stmt.order_by(nullslast(column.desc()))
         else:

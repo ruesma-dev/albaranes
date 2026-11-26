@@ -21,13 +21,27 @@ import json
 import logging
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, Iterable, Optional, Type
+from datetime import date
+from typing import TYPE_CHECKING, Any, Dict, Iterable, Optional, Sequence, Type
 
 from pydantic import BaseModel
 from ruesma_comun.contratos import normalizar_codigo
 from ruesma_comun.contratos.familias import render_catalogo_markdown
 from ruesma_comun.correo import render_bloque_correo
 
+from application.services.empresas_cliente import (
+    MARCADOR_EMPRESAS_CLIENTE,
+    EmpresaCliente,
+    render_empresas_cliente,
+)
+from application.services.empresas_cliente import (
+    empresas_cliente as empresas_cliente_de_serie,
+)
+from application.services.fecha_recepcion import (
+    MARCADOR_FECHA_RECEPCION,
+    render_fecha_recepcion,
+    render_revision_fecha,
+)
 from application.services.schema_registry import SchemaRegistry
 from domain.models.llm_attachment import LlmAttachment
 from domain.ports.llm_client import LlmVisionClient
@@ -56,7 +70,7 @@ MARCADOR_CONTEXTO_CORREO = "{contexto_correo}"
 
 # Marcadores del task de fase 2, sustituidos en UNA pasada (F-048 · R14).
 _MARCADORES_FASE_2 = re.compile(
-    r"\{(?:prompt_fase_1|revision_rules|json_fase_1|sigrid_context)\}"
+    r"\{(?:prompt_fase_1|revision_rules|json_fase_1|sigrid_context|revision_fecha)\}"
 )
 
 
@@ -98,6 +112,7 @@ class AlbaranExtractionService:
         prompt_key_phase_1: str,
         obras_activas_provider: ObrasActivasProvider | None = None,
         obras_activas_max: int = 300,
+        empresas_cliente: Sequence[EmpresaCliente] | None = None,
     ) -> None:
         self._providers_by_name: Dict[str, ProviderClientSpec] = {
             spec.provider: spec for spec in providers
@@ -114,6 +129,14 @@ class AlbaranExtractionService:
         # comporta exactamente como antes.
         self._obras_activas_provider = obras_activas_provider
         self._obras_activas_max = max(1, int(obras_activas_max))
+        # (F-064 · R2) Empresas del CLIENTE para `{empresas_cliente}`. Las
+        # composiciones (worker y API) pasan las de `CIFS_PROPIOS`; sin
+        # argumento (evals), las de serie de `ruesma_comun.proveedores`.
+        self._empresas_cliente: tuple[EmpresaCliente, ...] = (
+            empresas_cliente_de_serie(None)
+            if empresas_cliente is None
+            else tuple(empresas_cliente)
+        )
 
     # ---------------------------------------------------------- #
     # FASE 1 — extracción inicial.
@@ -130,18 +153,20 @@ class AlbaranExtractionService:
         provider: str,
         prompt_key: str,
         contexto_correo: ContextoCorreo | None = None,
+        fecha_recepcion: date | None = None,
     ) -> ProviderExtractionResult:
         spec = self._require_provider(provider)
         prompt_spec = self._prompts.get(prompt_key)
         response_model = self._schemas.get(prompt_spec.schema)
 
-        # El task de fase 1 lleva TRES marcadores propios
-        # ({obras_activas}, {catalogo_familias} y {contexto_correo}) que se
+        # El task de fase 1 lleva CUATRO marcadores propios
+        # ({obras_activas}, {catalogo_familias}, {empresas_cliente} y
+        # {contexto_correo}) que se
         # sustituyen en un solo sitio compartido: este mismo task viaja
         # embebido dentro del prompt de fase 2 y allí sufría la misma fuga
         # (ver `_render_task_fase_1`).
         task_rendered, obras = self._render_task_fase_1(
-            prompt_spec.task, contexto_correo,
+            prompt_spec.task, contexto_correo, fecha_recepcion,
         )
 
         instructions = self._compose_instructions(
@@ -156,11 +181,13 @@ class AlbaranExtractionService:
 
         logger.info(
             "Extracción FASE 1 proveedor=%s prompt_key=%s schema=%s "
-            "model=%s filename=%s obras_activas=%s correo=%s",
+            "model=%s filename=%s obras_activas=%s fecha_recepcion=%s "
+            "correo=%s",
             spec.provider, prompt_key, prompt_spec.schema,
             spec.model_name,
             attachments[0].filename if attachments else "n/a",
             len(obras) if obras else "NO DISPONIBLE",
+            _resumen_fecha(fecha_recepcion),
             _resumen_correo(contexto_correo),
         )
 
@@ -179,7 +206,10 @@ class AlbaranExtractionService:
     # FASE 1 — renderizado del task (F-002 · R1, F-043 · R6).
     # ---------------------------------------------------------- #
     def _render_task_fase_1(
-        self, task: str, correo: ContextoCorreo | None,
+        self,
+        task: str,
+        correo: ContextoCorreo | None,
+        fecha_recepcion: date | None = None,
     ) -> tuple[str, list[ObraActiva] | None]:
         """Sustituye TODOS los marcadores del task de fase 1.
 
@@ -202,6 +232,10 @@ class AlbaranExtractionService:
         recorre, así que un correo que escriba ``{obras_activas}`` no
         recibe la lista dentro del bloque.
 
+        (F-112 · R6–R8) ``{fecha_recepcion}`` va justo ANTES del correo, por
+        la misma razón: un correo que escriba el literal lo conserva. Sin
+        marcador no se añade nada (la variante ``base`` del comparador).
+
         Devuelve el task renderizado y la lista de obras que se usó (o
         ``None``), que la fase 1 necesita para su log.
         """
@@ -220,6 +254,22 @@ class AlbaranExtractionService:
         # externo), asi que aqui no hay caso "no disponible": o va en su
         # sitio o se anade al final.
         task = self._render_catalogo_familias(task)
+        # (F-064 · R6, R7) Empresas del cliente, ANTES del correo (que
+        # sigue siendo el último). Sin marcador no se añade nada: así un
+        # YAML anterior a F-064 (la variante «base» del comparador) se
+        # renderiza byte a byte como antes.
+        if MARCADOR_EMPRESAS_CLIENTE in task:
+            task = task.replace(
+                MARCADOR_EMPRESAS_CLIENTE,
+                render_empresas_cliente(self._empresas_cliente),
+            )
+        # (F-112 · R6–R8) Referencia del año, ANTES del correo. Sin marcador
+        # no se añade nada, como `{empresas_cliente}`.
+        if MARCADOR_FECHA_RECEPCION in task:
+            task = task.replace(
+                MARCADOR_FECHA_RECEPCION,
+                render_fecha_recepcion(fecha_recepcion),
+            )
         return self._render_contexto_correo(task, correo), obras
 
     @staticmethod
@@ -374,6 +424,7 @@ class AlbaranExtractionService:
         phase_1_json: dict,
         sigrid_context: dict | None = None,
         contexto_correo: ContextoCorreo | None = None,
+        fecha_recepcion: date | None = None,
     ) -> ProviderExtractionResult:
         """Ejecuta la revisión de fase 2.
 
@@ -393,6 +444,9 @@ class AlbaranExtractionService:
             ERP. Si ``sigrid_context`` es None, el placeholder se
             sustituye por una nota de "no disponible" y la fase 2 se
             comporta exactamente como antes.
+          - {revision_fecha}: (F-112 · R17) el bloque de revisión
+            obligatoria de la fecha contra la de recepción, o su nota fija
+            sin fecha.
 
         Aquí los renderizamos antes de construir las instructions
         finales del LLM. El ``user_text`` queda mínimo (la "carne"
@@ -414,8 +468,9 @@ class AlbaranExtractionService:
         # catálogo de familias y de la lista de obras.
         # (F-048 · R14) Con el MISMO correo que la fase 1: IA2 recibe el
         # mismo bloque, dentro de `{prompt_fase_1}`.
+        # (F-112 · R9) Y con la MISMA fecha de recepción: el mismo bloque.
         task_fase_1, _obras = self._render_task_fase_1(
-            prompt_fase_1_spec.task, contexto_correo,
+            prompt_fase_1_spec.task, contexto_correo, fecha_recepcion,
         )
         prompt_fase_1_text = self._compose_instructions(
             system=prompt_fase_1_spec.system,
@@ -444,6 +499,8 @@ class AlbaranExtractionService:
             "{revision_rules}": revision_rules_text,
             "{json_fase_1}": json_fase_1_text,
             "{sigrid_context}": sigrid_context_text,
+            # (F-112 · R17) En la misma pasada: lo insertado no se recorre.
+            "{revision_fecha}": render_revision_fecha(fecha_recepcion),
         }
         task_rendered = _MARCADORES_FASE_2.sub(
             lambda m: valores[m.group(0)], plantilla,
@@ -477,13 +534,14 @@ class AlbaranExtractionService:
         logger.info(
             "Revisión FASE 2 proveedor=%s prompt_key=%s schema=%s "
             "model=%s filename=%s json_fase1_chars=%d "
-            "rules_count=%d sigrid_grounding=%s correo=%s",
+            "rules_count=%d sigrid_grounding=%s fecha_recepcion=%s correo=%s",
             spec.provider, prompt_key, prompt_spec.schema,
             spec.model_name,
             attachments[0].filename if attachments else "n/a",
             len(json_fase_1_text),
             self._revision_rules_repo.count,
             "SI" if sigrid_context is not None else "NO",
+            _resumen_fecha(fecha_recepcion),
             _resumen_correo(contexto_correo),
         )
 
@@ -741,6 +799,11 @@ class AlbaranExtractionService:
         if len(attachments) == 1:
             return _uno(attachments[0])
         return [_uno(a) for a in attachments]
+
+
+def _resumen_fecha(fecha: date | None) -> str:
+    """Fecha de recepción para el log: ISO o ``NO`` (F-112 · R10)."""
+    return fecha.isoformat() if fecha is not None else "NO"
 
 
 def _resumen_correo(correo: ContextoCorreo | None) -> str:

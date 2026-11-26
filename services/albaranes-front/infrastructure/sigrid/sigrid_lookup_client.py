@@ -7,9 +7,17 @@ from typing import Any
 
 import httpx
 from ruesma_comun.obras import canonizar_codigo_obra
-from ruesma_comun.sigrid import PoliticaTruncado, comprobar_truncado
+from ruesma_comun.proveedores import cifs_propios, es_cif_propio, normalizar_cif
+from ruesma_comun.sigrid import (
+    SQL_PARTIDAS_POR_OBRA,
+    ListaPartidasObra,
+    PoliticaTruncado,
+    comprobar_truncado,
+    leer_partidas_obra,
+)
 
 from domain.models.review_models import (
+    BusquedaProveedores,
     ContratoOption,
     ObraOption,
     PartidaOption,
@@ -37,6 +45,61 @@ WHERE con_obr.cod = ?
   AND con_ctr.emp = 1
 ORDER BY prv.raz
 """
+
+# (F-114) Búsqueda global de proveedores VIVOS por nombre o CIF. «Vivo» =
+# ficha de ``prv`` cuyo ``con`` tiene ``tip = 5``, ``emp = 1`` y
+# ``fecbaj = 0``: la misma definición con la que sigrid-api resuelve la
+# identidad de un alta sin contrato (``L17_PROVEEDOR_POR_CIF``). TODO va por
+# parámetro (R15). Un proveedor por CIF, con la razón social menor y las
+# fichas vivas con ese CIF (R17). ``prv.raz`` es texto de 128, no ``text``:
+# admite ``MIN`` y ``ORDER BY``. ``ESCAPE '!'``: la barra invertida da error
+# 506 a través de sigrid-api (T0, 2026-10-30).
+#
+# (T8, 2026-10-31, D2) El texto va en el HAVING, no en el WHERE: se agrupan
+# TODAS las fichas vivas de cada CIF (nombre = la menor, fichas = todas) y
+# sale el CIF si ALGUNA casa por nombre o por CIF. Con el filtro en el WHERE,
+# un CIF con dos fichas de razón social distinta salía con ``fichas = 1``
+# buscando por el nombre de una. Una sola pasada sobre ``prv``: la variante
+# con subconsulta ``IN`` daba lo mismo pero tardaba ~5 veces más (medido por
+# el líder vía sigrid-api el 2026-10-31).
+_SQL_PROVEEDORES_TODOS = """\
+SELECT TOP (?)
+    v.cif      AS cif,
+    MIN(v.raz) AS nombre,
+    COUNT(*)   AS fichas
+FROM prv AS v
+JOIN con AS c ON c.ide = v.ide
+WHERE c.tip = ? AND c.emp = ? AND c.fecbaj = ?
+  AND v.cif IS NOT NULL AND LTRIM(RTRIM(v.cif)) <> ''
+GROUP BY v.cif
+HAVING MAX(CASE WHEN v.raz COLLATE Latin1_General_CI_AI LIKE ? ESCAPE '!'
+                  OR REPLACE(REPLACE(UPPER(v.cif), ' ', ''), '-', '') LIKE ? ESCAPE '!'
+                THEN 1 ELSE 0 END) = 1
+ORDER BY MIN(v.raz), v.cif
+"""
+
+#: (F-114 D1) Caracteres útiles mínimos del texto y proveedores por respuesta.
+MINIMO_BUSQUEDA_PROVEEDOR = 3
+LIMITE_BUSQUEDA_PROVEEDOR = 50
+#: ``con.tip`` de un proveedor y empresa Construcciones Ruesma (D7).
+TIP_PROVEEDOR = 5
+EMPRESA_RUESMA = 1
+
+#: (F-114 R19, F-063) Los CIF propios nunca se ofrecen como proveedor.
+_CIFS_PROPIOS = cifs_propios(None)
+
+#: Carácter de escape del ``LIKE`` y lo que hay que escapar con él (R16).
+_ESCAPE_LIKE = "!"
+_COMODINES_LIKE = ("!", "%", "_", "[")
+
+
+def _patron_like(texto: str) -> str:
+    """``%texto%`` con ``!``, ``%``, ``_`` y ``[`` como literales (R16)."""
+    escapado = "".join(
+        _ESCAPE_LIKE + c if c in _COMODINES_LIKE else c for c in texto
+    )
+    return f"%{escapado}%"
+
 
 # Lista de obras (codigo + nombre). Mismo join que el obra-client del sv3
 # (obr + con). Sin filtro emp para no excluir obras.
@@ -79,22 +142,11 @@ WHERE con_obr.cod = ?
 ORDER BY con_ctr.cod
 """
 
-# Partidas del presupuesto de una obra (obrparpar). Traemos TODAS las filas
-# de la obra (ide, padide, cod, res) y en Python identificamos las HOJA (las
-# que no son ``padide`` de ninguna otra) y construimos la ruta de capítulos.
-# El nombre legible (cod/res) está en la propia obrparpar. ``obride`` apunta
-# a ``obr.ide`` = ``con.ide``; filtramos por código de obra vía con.
-_SQL_PARTIDAS_POR_OBRA = """\
-SELECT
-    p.ide    AS ide,
-    p.padide AS padide,
-    p.cod    AS cod,
-    p.res    AS res
-FROM obrparpar AS p
-JOIN con AS con_obr ON p.obride = con_obr.ide
-WHERE con_obr.cod = ?
-ORDER BY p.cod
-"""
+# (F-076 R15) La consulta de partidas y el cálculo de hojas viven en
+# ``ruesma_comun.sigrid.partidas`` (la misma lista que normaliza sv6). Este
+# nombre se conserva SOLO como referencia a la de comun (no es una copia):
+# los tests de F-052 y F-070 reconocen la consulta por él.
+_SQL_PARTIDAS_POR_OBRA = SQL_PARTIDAS_POR_OBRA
 
 
 class SigridLookupClient:
@@ -177,6 +229,66 @@ class SigridLookupClient:
         )
         return out
 
+    def buscar_proveedores(self, *, texto: str) -> BusquedaProveedores:
+        """(F-114) Proveedores vivos de Sigrid cuyo nombre o CIF contienen
+        ``texto``: uno por CIF, ordenados por nombre, como mucho
+        ``LIMITE_BUSQUEDA_PROVEEDOR`` y ``mas`` si había más (R17, R18).
+
+        Nombre sin mayúsculas ni acentos (``COLLATE``) y CIF sin espacios,
+        guiones ni mayúsculas; ``%``, ``_``, ``[`` y ``!`` literales (R16).
+        Fuera los CIF propios y las filas sin CIF (R19). Truncado ⇒
+        ``SigridRespuestaTruncada`` (``NO_TOLERA``, R20). Bajo el mínimo,
+        vacío sin llamar (el endpoint ya corta, R13).
+        """
+        t = (texto or "").strip()
+        if len(t) < MINIMO_BUSQUEDA_PROVEEDOR:
+            return BusquedaProveedores(items=[], mas=False)
+        patron_nombre = _patron_like(t)
+        patron_cif = _patron_like(t.upper().replace(" ", "").replace("-", ""))
+        columns, rows = self._post_sql_read(
+            sql=_SQL_PROVEEDORES_TODOS,
+            parameters=[
+                LIMITE_BUSQUEDA_PROVEEDOR + 1,
+                TIP_PROVEEDOR,
+                EMPRESA_RUESMA,
+                0,
+                patron_nombre,
+                patron_cif,
+            ],
+            label="proveedores_todos",
+            # Como la lista de la obra (F-052 R28): una búsqueda a la que le
+            # falta el bueno es peor que el aviso de error.
+            politica=PoliticaTruncado.NO_TOLERA,
+        )
+        # Dedupe por CIF normalizado: dos grafías del mismo CIF llegan en
+        # grupos distintos del GROUP BY; se suman sus fichas y se conserva
+        # el primero (ya ordenado por nombre).
+        por_cif: dict[str, ProveedorOption] = {}
+        for row in rows:
+            row_map = dict(zip(columns, row))
+            cif = _opt_str(row_map.get("cif"))
+            clave = normalizar_cif(cif)
+            if not clave or es_cif_propio(cif, _CIFS_PROPIOS):
+                continue
+            fichas = int(row_map.get("fichas") or 1)
+            previo = por_cif.get(clave)
+            if previo is None:
+                por_cif[clave] = ProveedorOption(
+                    cif=cif, nombre=_opt_str(row_map.get("nombre")), fichas=fichas,
+                )
+            else:
+                previo.fichas = (previo.fichas or 0) + fichas
+        mas = len(rows) > LIMITE_BUSQUEDA_PROVEEDOR
+        items = list(por_cif.values())[:LIMITE_BUSQUEDA_PROVEEDOR]
+        logger.info(
+            "%s proveedores_todos texto=%r -> %s proveedores mas=%s",
+            _LOG_PREFIX,
+            t,
+            len(items),
+            mas,
+        )
+        return BusquedaProveedores(items=items, mas=mas)
+
     def fetch_obras(self) -> list[ObraOption]:
         columns, rows = self._post_sql_read(
             sql=_SQL_OBRAS,
@@ -203,86 +315,54 @@ class SigridLookupClient:
         *,
         codigo_obra: str,
     ) -> list[PartidaOption]:
-        """Partidas HOJA del presupuesto de la obra en Sigrid.
+        """Partidas HOJA del presupuesto de la obra en Sigrid (F-076 R15).
 
-        Devuelve solo las partidas sin descomposición (las que no son
-        ``padide`` de ninguna otra fila): nunca capítulos ni subcapítulos.
-        ``descripcion_agregada`` es la ruta de capítulos hasta la partida
-        (capítulo › subcapítulo › … › partida), construida en Python a
-        partir de la cadena ``padide``.
+        Delega en ``ruesma_comun.sigrid.leer_partidas_obra``: la misma SQL
+        (con ``con_obr.emp = 1``) y la misma definición de hoja que usa sv6 al
+        normalizar (nunca capítulos ni subcapítulos; ``descripcion_agregada`` =
+        ruta de capítulos). La obra se canoniza con ``canonizar_codigo_obra``
+        (F-070); vacía ⇒ ``[]`` sin consultar. Lista truncada ⇒
+        ``SigridRespuestaTruncada`` (``NO_TOLERA``, 500.000 filas), que el
+        endpoint convierte en ``ok=false`` (P7).
+
+        (F-098) El endpoint lee por la caché de sv4 (``lector_partidas``); esto
+        queda para quien quiera la lista sin caché, con los mismos campos.
         """
-        # F-070 · R10/R11: obra canónica (``686`` ⇒ ``0686``, ``var`` ⇒
-        # ``VAR``); lo que no encaja, recortado como hoy.
-        codigo = canonizar_codigo_obra(codigo_obra)
-        if not codigo:
+        lista = leer_partidas_obra(self.lector_partidas, codigo_obra)
+        if lista is None:
             return []
-        columns, rows = self._post_sql_read(
-            sql=_SQL_PARTIDAS_POR_OBRA,
-            parameters=[codigo],
-            label=f"partidas_obra_{codigo}",
-            politica=PoliticaTruncado.TOLERA,
-        )
-
-        # Indexamos todas las filas por ide y registramos qué ides son
-        # padre (tienen hijos) para detectar las HOJA.
-        by_ide: dict[Any, dict[str, Any]] = {}
-        parent_ides: set[Any] = set()
-        for row in rows:
-            rm = dict(zip(columns, row))
-            ide = rm.get("ide")
-            if ide is None:
-                continue
-            padide = rm.get("padide")
-            # En Sigrid el 0 en un índice equivale a "sin padre".
-            if padide in (0, "0"):
-                padide = None
-            by_ide[ide] = {
-                "ide": ide,
-                "padide": padide,
-                "cod": _opt_str(rm.get("cod")),
-                "res": _opt_str(rm.get("res")),
-            }
-            if padide is not None:
-                parent_ides.add(padide)
-
-        def _ruta(node: dict[str, Any]) -> str:
-            # Camino raíz→hoja de descripciones (res), evitando ciclos.
-            partes: list[str] = []
-            visto: set[Any] = set()
-            cur: dict[str, Any] | None = node
-            while cur is not None and cur["ide"] not in visto:
-                visto.add(cur["ide"])
-                if cur.get("res"):
-                    partes.append(cur["res"])
-                pad = cur.get("padide")
-                cur = by_ide.get(pad) if pad is not None else None
-            partes.reverse()
-            return " › ".join(partes)
-
-        out: list[PartidaOption] = []
-        for ide, node in by_ide.items():
-            # HOJA = no es padre de ninguna otra fila.
-            if ide in parent_ides:
-                continue
-            cod = node.get("cod")
-            if not cod:
-                continue
-            out.append(
-                PartidaOption(
-                    codigo=cod,
-                    descripcion=node.get("res"),
-                    descripcion_agregada=_ruta(node) or node.get("res"),
-                )
-            )
-        out.sort(key=lambda p: p.codigo)
+        out = opciones_partida(lista)
         logger.info(
-            "%s partidas_por_obra obra=%s -> %s partidas hoja (de %s filas)",
+            "%s partidas_por_obra obra=%s -> %s partidas hoja (%s no hoja)",
             _LOG_PREFIX,
-            codigo,
+            lista.obra,
             len(out),
-            len(by_ide),
+            len(lista.no_hojas),
         )
         return out
+
+    def lector_partidas(
+        self,
+        sql: str,
+        parametros: list[Any],
+        etiqueta: str,
+        politica: PoliticaTruncado,
+        max_rows: int,
+    ) -> tuple[list[str], list[list[Any]]]:
+        """``LectorSql`` de comun sobre el HTTP de este cliente.
+
+        Aplica la política y el ``max_rows`` que pide comun (``NO_TOLERA`` y
+        500.000 filas): una lista de partidas truncada calcularía mal las
+        hojas sin error. (F-098 R27) Público: sobre él se monta la
+        ``CachePartidasObra`` de sv4 (``app.py``).
+        """
+        return self._post_sql_read(
+            sql=sql,
+            parameters=parametros,
+            label=etiqueta,
+            politica=politica,
+            max_rows=max_rows,
+        )
 
     def fetch_contratos(
         self,
@@ -347,12 +427,15 @@ class SigridLookupClient:
         parameters: list[Any],
         label: str,
         politica: PoliticaTruncado,
+        max_rows: int | None = None,
     ) -> tuple[list[str], list[list[Any]]]:
         """POST a ``/api/sql/read``.
 
         ``politica`` es obligatoria (F-052 R28): ``truncated=true`` nunca
         pasa en silencio. ``NO_TOLERA`` lanza ``SigridRespuestaTruncada``;
         ``TOLERA`` devuelve las filas y deja un WARNING con la etiqueta.
+        ``max_rows``: ``None`` = el del cliente (F-076: las partidas piden el
+        suyo).
         """
         url = f"{self._base_url}/api/sql/read"
         payload = {
@@ -360,7 +443,7 @@ class SigridLookupClient:
             "sql": sql,
             "parameters": parameters,
             "timeout_seconds": int(self._timeout_s),
-            "max_rows": self._max_rows,
+            "max_rows": self._max_rows if max_rows is None else int(max_rows),
         }
         headers = {
             "x-functions-key": self._function_key,
@@ -413,6 +496,24 @@ class SigridLookupClient:
         columns: list[str] = list(body.get("columns") or [])
         rows: list[list[Any]] = list(body.get("rows") or [])
         return columns, rows
+
+
+def opciones_partida(lista: ListaPartidasObra) -> list[PartidaOption]:
+    """(F-098 R14) Las hojas de la lista de comun como opciones del selector:
+    el cod, lo que se enseña (``codigo_completo``), su capítulo, su ``ide`` y
+    si el cod se repite en la obra; en el orden de la lista."""
+    return [
+        PartidaOption(
+            codigo=hoja.codigo,
+            descripcion=hoja.descripcion,
+            descripcion_agregada=hoja.descripcion_agregada,
+            ide=hoja.ide,
+            codigo_completo=hoja.codigo_completo,
+            capitulo=hoja.capitulo,
+            cod_repetido=lista.cod_repetido(hoja.codigo),
+        )
+        for hoja in lista.hojas
+    ]
 
 
 def _opt_str(value: Any) -> str | None:

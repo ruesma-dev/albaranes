@@ -176,8 +176,11 @@ albaranes-valuation-api/
 }
 ```
 
-> Por defecto **solo Claude está habilitado** (decisión del cliente). Las flags
-> de OpenAI/Gemini existen para activarlos sin tocar el código.
+> Por defecto (sin variables) **solo Claude está habilitado**. Las flags de
+> OpenAI/Gemini existen para activarlos sin tocar el código. **En producción, desde
+> F-085 (2026-10-20), sv5 tiene Claude y OpenAI habilitados e IA3 e IA4 van con
+> OpenAI** (`IA3_PROVIDER=openai`, `IA4_PROVIDER=openai`, `OPENAI_MODEL=gpt-6.1-sol`):
+> `/health` da `"enabled_providers": ["openai", "claude"]`. Ver §8.2.
 
 ### 5.2 `POST /v1/albaranes/value`
 
@@ -302,6 +305,18 @@ llama a IA y devuelve un envelope marcado para que sv6 lo persista como tal:
 
 ---
 
+### 5.3 `POST /v1/albaranes/partida-residuos` (F-111)
+
+Lo llama sv6 (mismo contenedor) cuando una línea de residuos llega sin partida y
+el capítulo de gestión de residuos de su obra tiene 2 o más hojas candidatas.
+Entrada `{document_id, lineas: [{line_ref, descripcion, codigo_ler}], candidatas:
+[{codigo, descripcion, descripcion_agregada}]}`; salida `{elecciones: [{line_ref,
+codigo | null, confianza_pct, razon_corta}]}`, una por línea y en el orden de
+entrada. Prompt `partida_residuos_es` (esquema `documento_partida_residuos`),
+proveedor y modelo de IA4 (`seleccionar_ia4`). La IA elige por significado solo
+entre las candidatas: un código que no es candidata se devuelve `null`. Sin
+proveedor ⇒ 503; otro fallo ⇒ 500 (sv6 manda la línea a revisión). No lee BBDD.
+
 ## 6. Schema de salida (`DocumentoValoracion` / `LineValuation` V3)
 
 Pydantic estricto (`extra='forbid'`). Campos por línea:
@@ -425,7 +440,23 @@ corrupto, no es objeto, o no casa con el modelo, devuelve `None` con un
 | `ANTHROPIC_API_KEY`     | *obl. si Claude on*  |                                                             |
 | `ANTHROPIC_MODEL`       | `claude-sonnet-4-5`  |                                                             |
 | `ANTHROPIC_MAX_TOKENS`  | `8192`               |                                                             |
-| `ANTHROPIC_TIMEOUT_S`   | `180`                | **Más alto que sv2 (120 s)** porque la valoración es más larga. |
+| `ANTHROPIC_TIMEOUT_S`   | `120`                | El de `config/settings.py` y el del cliente de comun; en Azure no se fija. |
+| `ANTHROPIC_FORZAR_HERRAMIENTA` | `true`        | (F-086) `true`: Claude recibe la herramienta forzada (`tool_choice` `tool`), como siempre. Un Claude 5.5 en sv5 (Opus 5.5, Sonnet 5.5) o Fable 5.1 necesita `ANTHROPIC_FORZAR_HERRAMIENTA=false` (`tool_choice` `auto`): su API rechaza la forzada con 400. Vale para el Claude de IA3 y de IA4. Valor no booleano: sv5 no arranca. En Azure, `false` desde el 2026-10-28 (con `ANTHROPIC_MODEL=claude-opus-5-5`, ocioso: IA3/IA4 en OpenAI). |
+| `IA3_PROVIDER`          | *(vacía)*            | Quién valora (IA3). Vacía: TODOS los habilitados y primario claude > gemini > openai. |
+| `IA4_PROVIDER`          | *(vacía)*            | Quién concilia (IA4). Vacía: el primero habilitado.          |
+
+(F-085) `Settings()` **no arranca** si `IA3_PROVIDER` o `IA4_PROVIDER` no están vacías y
+no son `openai`, `gemini` ni `claude`, o si nombran un proveedor con su `ENABLE_*` apagado.
+Al arrancar, el wiring escribe `[svc5][wiring] IA3=<proveedor>/<modelo> IA4=<proveedor>/<modelo>
+forzar_herramienta=<bool>` y, si `IA3_PROVIDER` está vacía con varios proveedores, un WARNING
+(IA3 llamará a todos: coste × N). Valores de producción por fase: `docs/ARCHITECTURE.md`
+(«APIs LLM») y `azure-apps/albaranes.md` §14.
+
+(F-086) `forzar_herramienta` es el valor leído de `ANTHROPIC_FORZAR_HERRAMIENTA`. Con `false`,
+si Claude contesta en texto sin llamar a la herramienta y ese texto es un objeto JSON que valida,
+se acepta con el WARNING `[claude] sin tool_use: JSON de texto aceptado model=<m> stop_reason=<s>`;
+si no valida, la valoración responde 400 con el `stop_reason` en el mensaje. sv2 no lee la
+variable: sigue forzando la herramienta.
 
 ### 8.3 Política de reintentos
 
@@ -719,12 +750,15 @@ Mismo perfil que sv2/sv3 — recomendación: **Azure Container App** en el spoke
 7. **Override de `codigo_contrato` en el request.** El revisor humano puede pedir
    re-valorar contra OTRO contrato sin tener que llamar antes al PATCH del sv3.
    Es solo para preview: la selección persistente sigue siendo la del sv3.
-8. **El proveedor primario es hardcoded en orden `claude > gemini > openai`.** Si
-   solo está Claude (default), Claude manda. Si activas los otros, el primary se
-   queda en Claude y los demás se anexan como secundarios. Cambiar este orden
-   requiere editar código (no hay flag).
-9. **`ANTHROPIC_TIMEOUT_S=180`** es alto deliberadamente: la inferencia con PDF
-   adjunto + ~30 líneas de contrato puede tardar 60-120 s con Claude Sonnet 4.5.
+8. **El proveedor primario sale de `IA3_PROVIDER`; vacía, del orden fijo
+   `claude > gemini > openai`.** Con `IA3_PROVIDER` fijada solo valora ese
+   proveedor (una llamada) y es el primario; en producción, `openai` desde F-085.
+   Vacía y con varios habilitados, se llama a todos, manda Claude y los demás se
+   anexan como secundarios (el arranque lo avisa con un WARNING).
+9. **`ANTHROPIC_TIMEOUT_S`** vale 120 s por defecto (`config/settings.py`) y en
+   Azure no se fija; la inferencia con PDF adjunto + ~30 líneas de contrato puede
+   tardar 60-120 s con Claude Sonnet 4.5, así que si se queda corto se sube por
+   variable (el `.env` de ejemplo usa 180).
 10. **`MAX_PDF_MB=40`** es generoso: los PDFs de contratos firmados con anexos
     suelen estar en 1-10 MB. El tope evita degradar la inferencia con PDFs
     descomunales (escaneados a alta resolución) que satura el contexto.
@@ -778,6 +812,11 @@ microservicios. La mejora #1 (VIEWs gestionadas) es la solución limpia.
 | Dependencias clave     | `fastapi`, `uvicorn`, `sqlalchemy` (RO), `psycopg`, `httpx`, `anthropic`, `google-genai`, `openai`, `pydantic-settings`, `PyYAML` |
 | Servicios upstream     | sv6 (orquestador valoración) — y sv4 (frontend) si llama directo                     |
 | Servicios downstream   | PostgreSQL · SharePoint/Graph · Anthropic / Google / OpenAI                          |
+
+> **F-075 (oct 2026)** · El sobre `no_contract` lleva también, por línea,
+> `precio_neto_albaran` (el leído, sin derivar) y `descuento_albaran`, como el sobre
+> con contrato: sv6 hace con ellos la valoración directa. Nada más cambia (ni el
+> SELECT ni la IA). Regla 25 de `docs/ARCHITECTURE.md`.
 
 ---
 

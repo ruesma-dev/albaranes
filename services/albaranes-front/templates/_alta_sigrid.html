@@ -1,15 +1,48 @@
 {# templates/_alta_sigrid.html
    F-053 · Alta en Sigrid de un documento aprobado (R25, R28-R30; v8: usu y
-   «Reintentar adjunto»).
+   «Reintentar adjunto»). F-069 (R21-R23): empleado de Sigrid junto al usuario y
+   los Avisos de resolución, como aviso (nunca como error ni bloqueo).
    Solo se incluye con ALTA_SIGRID_DESDE_UTC puesta y el documento aprobado
    (R3). sv4 PINTA lo que sv9 dejó en albaran_altas_sigrid: no lo escribe
-   (R34). Los botones publican en q-feedback y sv9 decide. #}
+   (R34). Los botones publican en q-feedback y sv9 decide.
+   F-077 (R14-R17): tres fases. «en_curso» = sv9 procesa la aprobación vigente:
+   nada del resultado anterior ni botones, y la ficha sondea cada 3 s (app.js,
+   R19). «sin_respuesta» = 5 min sin respuesta: error de tiempo, sin sondear.
+   «resultado» = la fila es la respuesta: no_admitido / revisar / error, como
+   error. #}
 {% set alta = document.alta_sigrid %}
-<section class="alert alta-sigrid {{ 'warning' if alta and (alta.bloqueante or alta.estado in ('revisar', 'error', 'no_admitido')) else 'info' }}"
-         id="alta-sigrid" data-estado="{{ alta.estado if alta else 'sin_alta' }}">
+{% set fase = document.alta_fase or 'resultado' %}
+{% if fase == 'en_curso' %}
+    {% set clase_alta = 'info alta-sigrid-en-curso' %}
+{% elif fase == 'sin_respuesta' or (alta and alta.es_error) %}
+    {% set clase_alta = 'error' %}
+{% elif alta and alta.bloqueante %}
+    {% set clase_alta = 'warning' %}
+{% else %}
+    {% set clase_alta = 'info' %}
+{% endif %}
+<section class="alert alta-sigrid {{ clase_alta }}"
+         id="alta-sigrid" data-fase="{{ fase }}" data-document-id="{{ document.id }}"{% if fase == 'resultado' %} data-estado="{{ alta.estado if alta else 'sin_alta' }}"{% endif %}>
     <strong>Alta en Sigrid</strong>
+    {% if fase == 'en_curso' %}
+        · <strong>Alta en curso…</strong>
+        <span class="muted small">La ficha se actualizará sola cuando Sigrid responda.</span>
+    {% elif fase == 'sin_respuesta' %}
+        · <span class="alta-sigrid-sin-respuesta">Sigrid no ha respondido en 5 minutos. El alta aún puede completarse: recarga la página más tarde para ver el resultado.</span>
+        {% if document.alta_puede_solicitar %}
+            <div class="alta-sigrid-acciones">
+                <form method="post" action="/documents/{{ document.id }}/alta-sigrid/solicitar" class="inline-form">
+                    <button type="submit" class="btn small success">Solicitar alta en Sigrid</button>
+                </form>
+            </div>
+        {% endif %}
+    {% else %}
     {% if alta %}
+        {% if alta.es_error %}
+        · <strong class="alta-sigrid-estado estado-{{ alta.estado }}">Error en el alta en Sigrid: {{ alta.estado_texto }}</strong>
+        {% else %}
         · Estado: <strong class="alta-sigrid-estado estado-{{ alta.estado }}">{{ alta.estado_texto }}</strong>
+        {% endif %}
         · Modo: <strong>{{ 'Simulación' if alta.simulacion else ('Real' if alta.modo == 'real' else (alta.modo or '—')) }}</strong>
         {% if alta.sigrid_cod %}
             {% if alta.simulacion %}
@@ -24,16 +57,22 @@
         {% if alta.ultimo_intento_at_utc %}· Último intento: {{ alta.ultimo_intento_at_utc | fecha_hora_local }}{% endif %}
         {% if alta.adjunto_estado %}· Adjunto (PDF): <strong>{{ alta.adjunto_estado }}</strong>{% endif %}
         {% if alta.usu %}· <span class="alta-sigrid-usu">Usuario de Sigrid: <code>{{ alta.usu }}</code>{% if alta.usu_respaldo %} (respaldo){% endif %}</span>{% endif %}
+        {% if alta.peticion %}· <span class="alta-sigrid-empide">Empleado de Sigrid: {% if alta.empide is not none %}<code>{{ alta.empide }}</code>{% else %}el de defecto de sigrid-api{% endif %}</span>{% endif %}
 
         {% if alta.aviso %}
             <div class="alta-sigrid-bloqueo"><strong>{{ alta.aviso }}.</strong>
                 Mientras tanto no se puede editar, desaprobar, borrar, revalorar ni volver a buscar contratos.</div>
         {% endif %}
 
-        {% if alta.motivos_documento %}
+        {# F-077 R24-R26: todos los motivos visibles, con su texto legible y el código en el title;
+           los de una línea sin fila en la tabla de abajo, después de los del documento, como «Línea N: …». #}
+        {% if alta.motivos_documento or document.alta_motivos_linea %}
             <ul class="alta-sigrid-motivos">
                 {% for m in alta.motivos_documento %}
-                    <li><code>{{ m.codigo }}</code>{% if m.detalle %} · {{ m.detalle }}{% endif %}</li>
+                    <li title="{{ m.codigo }}">{{ m.texto }}{% if m.detalle %}{{ ' · ' if m.texto else '' }}{{ m.detalle }}{% endif %}</li>
+                {% endfor %}
+                {% for m in document.alta_motivos_linea %}
+                    <li title="{{ m.codigo }}">{{ m.linea }}: {{ m.texto }}{% if m.detalle %}{{ ' · ' if m.texto else '' }}{{ m.detalle }}{% endif %}</li>
                 {% endfor %}
             </ul>
         {% endif %}
@@ -43,7 +82,7 @@
                 <thead>
                 <tr>
                     <th>Línea</th><th>Producto</th><th>Descripción</th><th>Partida</th>
-                    <th>Cantidad</th><th>Precio</th><th>Total previa</th><th>Motivos</th>
+                    <th>Cantidad</th><th>Precio</th><th>Dto %</th><th>Total previa</th><th>Motivos</th>
                 </tr>
                 </thead>
                 <tbody>
@@ -55,10 +94,12 @@
                         <td>{{ l.partida or 'almacén' }}</td>
                         <td>{{ l.cantidad if l.cantidad is not none else '—' }}</td>
                         <td>{{ l.precio if l.precio is not none else '—' }}</td>
+                        {# F-110 R17: el dto pedido y, si la previa devolvió otro, el suyo. #}
+                        <td>{{ l.dto_texto }}{% if l.dto_sigrid_texto is not none %} (Sigrid: {{ l.dto_sigrid_texto }}){% endif %}</td>
                         <td>{{ l.total | importe_eur }}</td>
                         <td>
                             {% for m in l.motivos %}
-                                <div><code>{{ m.codigo }}</code>{% if m.detalle %} · {{ m.detalle }}{% endif %}</div>
+                                <div title="{{ m.codigo }}">{{ m.texto }}{% if m.detalle %}{{ ' · ' if m.texto else '' }}{{ m.detalle }}{% endif %}</div>
                             {% endfor %}
                         </td>
                     </tr>
@@ -71,11 +112,25 @@
                 (con IVA: {{ alta.total_documento | importe_eur }})</div>
         {% endif %}
 
+        {% if alta.avisos_resolucion %}
+            <div class="muted small">Avisos del usuario y el empleado de Sigrid (no impiden el alta):</div>
+            <ul class="alta-sigrid-avisos alta-sigrid-avisos-resolucion">
+                {% for a in alta.avisos_resolucion %}
+                    <li title="{{ a.codigo }}">{{ a.texto }}{% if a.detalle %} · {{ a.detalle }}{% endif %}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+
         {% if alta.avisos %}
             <div class="muted small">Avisos de Sigrid:</div>
             <ul class="alta-sigrid-avisos">
-                {% for a in alta.avisos %}
+                {# F-104 R8 (D2): con texto legible, texto · mensaje y el código en el title; sin él, como antes. #}
+                {% for a in alta.avisos_sigrid %}
+                    {% if a.texto %}
+                    <li title="{{ a.codigo }}">{{ a.texto }}{% if a.mensaje %} · {{ a.mensaje }}{% endif %}{% if a.referencia_linea %} (línea {{ a.referencia_linea }}){% endif %}</li>
+                    {% else %}
                     <li><code>{{ a.codigo }}</code>{% if a.mensaje %} · {{ a.mensaje }}{% endif %}{% if a.referencia_linea %} (línea {{ a.referencia_linea }}){% endif %}</li>
+                    {% endif %}
                 {% endfor %}
             </ul>
         {% endif %}
@@ -101,4 +156,5 @@
             </form>
         {% endif %}
     </div>
+    {% endif %}
 </section>

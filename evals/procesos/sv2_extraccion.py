@@ -23,13 +23,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+from evals.modelos import NO_COMPARAR
 from evals.procesos import canal
 from evals.procesos.errores import avisar, describir_error
-from evals.procesos.sv5_valoracion import (
-    CLAVES_POR_PROVEEDOR,
-    MODELOS_POR_PROVEEDOR,
-    comprobar_claves,
-)
+from evals.procesos.sv5_valoracion import cliente_llm, comprobar_claves
 
 RAIZ_REPO = Path(__file__).resolve().parent.parent.parent
 RAIZ_SV2 = RAIZ_REPO / "services" / "albaranes-api"
@@ -101,6 +98,12 @@ def prompt_de_fase_2(tipologia: str) -> str:
 #: - `unidad` y `descuentos`: sv2 no los extrae hoy (F-024). Se declaran en el
 #:   informe en vez de darlos por malos (R26); el día que sv2 los devuelva,
 #:   entran aquí y el banco los vigila solo.
+#:
+#: (F-075 R27) El pie del albarán (`CAMPOS_PIE`) sí lo devuelve IA1 y entra
+#: aquí; mientras el libro `IA1_extraccion` no traiga sus columnas rellenas,
+#: el informe lo declara «no medido» (`campos_no_medidos`).
+CAMPOS_PIE: tuple[str, ...] = ("base_imponible", "tipo_iva_pct", "cuota_iva", "total_albaran")
+
 OBSERVABLES: dict[str, tuple[str, ...]] = {
     "cabeceras": (
         "proveedor_nombre",
@@ -110,6 +113,7 @@ OBSERVABLES: dict[str, tuple[str, ...]] = {
         "obra_codigo",
         "obra_nombre",
         "forma_pago",
+        *CAMPOS_PIE,
     ),
     "lineas": (
         "num_linea",
@@ -139,6 +143,8 @@ def proyectar_ia1(documento: dict, caso_id: str) -> dict[str, list[dict]]:
                 "obra_codigo": cabecera.get("obra_codigo"),
                 "obra_nombre": cabecera.get("obra_nombre"),
                 "forma_pago": cabecera.get("forma_pago"),
+                # (F-075 R27) El pie, tal como lo devuelve IA1.
+                **{campo: cabecera.get(campo) for campo in CAMPOS_PIE},
             }
         ],
         "lineas": [
@@ -153,6 +159,22 @@ def proyectar_ia1(documento: dict, caso_id: str) -> dict[str, list[dict]]:
             for indice, linea in enumerate(documento.get("lineas") or [], start=1)
         ],
     }
+
+
+def campos_no_medidos(fixtures_ia1: dict[str, dict]) -> list[str]:
+    """(F-075 R27) Los campos del pie que ningún caso del libro IA1 rellena.
+
+    Sin columna, o con «no comparar» en todas las filas, nadie los está
+    midiendo: el informe lo dice en vez de callarlo. Un ``null`` explícito sí
+    es una expectativa («no figura en el papel») y cuenta como medido."""
+    medidos = {
+        campo
+        for fixture in fixtures_ia1.values()
+        for fila in (fixture.get("tablas") or {}).get("cabeceras", [])
+        for campo in CAMPOS_PIE
+        if campo in fila and fila[campo] != NO_COMPARAR
+    }
+    return [campo for campo in CAMPOS_PIE if campo not in medidos]
 
 
 def proyectar_ia2(documento: dict, caso_id: str) -> dict[str, list[dict]]:
@@ -176,25 +198,15 @@ def proyectar_ia2(documento: dict, caso_id: str) -> dict[str, list[dict]]:
 # --- Subproceso: aquí y solo aquí se importa sv2 ----------------------------
 
 
-def _especificacion(proveedor: str):  # pragma: no cover - subproceso
+def _especificacion(
+    proveedor: str, modelo: str | None = None, call_logger=None, forzar_herramienta: bool = True
+):
     """`ProviderClientSpec` de sv2 con el cliente real del proveedor."""
     from application.services.albaran_extraction_service import ProviderClientSpec
-    from ruesma_comun.llm.claude_messages_client import ClaudeMessagesVisionClient
-    from ruesma_comun.llm.gemini_genai_client import GeminiGenAiVisionClient
-    from ruesma_comun.llm.openai_responses_client import OpenAIResponsesVisionClient
 
-    clave = os.environ.get(CLAVES_POR_PROVEEDOR[proveedor], "")
-    variable, por_defecto = MODELOS_POR_PROVEEDOR[proveedor]
-    modelo = os.environ.get(variable, por_defecto)
-
-    if proveedor == "claude":
-        cliente = ClaudeMessagesVisionClient(
-            api_key=clave, tool_name="emit_albaran_extraction"
-        )
-    elif proveedor == "gemini":
-        cliente = GeminiGenAiVisionClient(clave)
-    else:
-        cliente = OpenAIResponsesVisionClient(clave)
+    modelo, cliente = cliente_llm(
+        proveedor, "emit_albaran_extraction", modelo, call_logger, forzar_herramienta
+    )
     return ProviderClientSpec(provider=proveedor, model_name=modelo, client=cliente)
 
 

@@ -5,6 +5,157 @@ Registro append-only. El líder mueve aquí el resumen de cada feature terminada
 
 ---
 
+## F-077 · «Guardar y aprobar» guarda antes las filas, «Alta en curso…», tooltip del ⚠ y motivos de línea (cerrada 2026-11-11)
+
+Rigor `estandar`, solo sv4. Review APPROVED (pasada 2), desplegada desde el sv4 `r20261018-1741`. T14 (líder en Chrome): puntos 1–3 VERDE (18-10); punto 5 aceptado con el uso real (19 aprobaciones con filas guardadas). Punto 4 (partida `zzzz`): el aviso de la spec no puede salir, porque el combo de partida devuelve el valor anterior al salir de la casilla (F-065 O6); repetido el 2026-11-11 con toda escritura bloqueada en la página: ninguna fila enviada, solo el PUT de aprobación (bloqueado). Dado por bueno por el humano el 2026-11-11: una partida no válida nunca se guarda, aunque el texto escrito se pierde sin aviso. Lección: antes de fijar una verificación manual de UI, comprobar que el componente deja llegar al estado que se quiere observar.
+
+## F-112 · Año del albarán mal leído: la IA lee la fecha con la del correo como referencia (cerrada 2026-11-11)
+
+Rigor `estandar`, solo sv2. IA1 recibe el día de recepción del correo (Europe/Madrid) como referencia y los cuatro prompts de fase 2 revisan siempre la fecha con la Regla del año (`patron_aplicado = anio_fecha_recepcion`); una fecha antigua impresa de verdad se respeta. Review APPROVED, cobertura del diff 99,8 %. T10 `comparar_fecha` VERDE con los modelos de producción (`gemini-4-argon`, `gpt-6.1-sol`): juego A con mayoría exacta tras IA2 en 14 de 15 casos de año (base 7), C2–C7 OK. FEC-015 (Anfersa 1788248802) confirmado por el humano como 2026-10-02. **Evals con LLM (T11): ROJO aceptado por el humano** (2026-11-10, «ok a 2»): IA2 VERDE; IA1, IA3, IA4 y E2E ya rojos antes de F-112, y los 4 fallos de fecha de IA1 son de día o mes, no de año (3 ya fallaban el 19-10). Lección: en local hay que fijar `GEMINI_MODEL`/`OPENAI_MODEL`; con el defecto `gemini-2.5-flash`, google-genai 3.0 devuelve 400 en todas las llamadas (con `gemini-4-argon` funciona). Desplegada el 2026-11-10 (sv2 `r20261110-1643`); verificado en el log. Pendiente T13 (solo lectura): SQL de design §8 hacia el 2026-11-24 y otra vez en enero de 2027.
+
+## F-117 · Partida equivalente en la obra (cerrada 2026-11-09)
+
+Rigor `critico`, comun 0.14.0 y sv6. Cuando la partida leída no existe en la obra, sv6 propone la equivalente única por dos reglas deterministas (letra pegada en la hoja de la obra, `CI.03.08` ⇒ `CI.03A.8`; sufijo de 3 o más segmentos, `04.01.07` ⇒ `02.04.01.07`) y la manda a revisión no bloqueante (`partida_equivalente:`); con varias candidatas, revisión sin IA. Interruptor `PARTIDA_EQUIVALENTE_ENABLED` (defecto `true`). D1–D9 = (a). Review APPROVED (pasada 2), mutación 32/32. Desplegada el 2026-11-09 (sv6 `r20261109-0739`). Medición tras el despliegue (solo lectura): las mismas 6 líneas de la spec (0719), todas ya aprobadas con la partida que pondría la app, 0 falsos positivos; D7 sin nada que revalorar. Sin observar todavía una lectura nueva resuelta en producción. **Evals con LLM: renuncia del humano** (2026-11-09, «cierra todo ya»): los fixtures no traen la lista de partidas de la obra y `evals/procesos/sv6_build.py` no aplica la normalización, así que la pasada no observa F-117, y la base ya salía ROJO (06-10 y 19-10).
+
+## F-098 · Selector de partidas por capítulo y partida con su código completo (cerrada 2026-11-08)
+
+Rigor `critico`, comun, sv4, y tests en sv6 y sv9. Chips por capítulo; la partida se guarda con su cod y se enseña completa. Review APPROVED (pasada 2). T18 en producción solo mirando (28-10). T20: reelegir la misma partida no envía nada, porque el valor pintado no cambia; las 2 líneas de la 0686 (3ac58fca) se corrigieron con «Valorar ahora» y quedaron con final `21.02.21` (comprobado en BBDD). No probado en producción: «Dividir» y un alta real con esas líneas.
+
+## F-076 · La partida se normaliza contra las de la obra (cerrada 2026-11-08)
+
+Rigor `critico`, sv6, sv4 y comun. sv6 fija el código exacto de Sigrid cuando la equivalencia es segura. Review APPROVED (pasada 2). T19 el 2026-11-08: 11 documentos revalorados y 3 líneas de `355449d9` corregidas a mano a `CI.4.18`; `medir_f076_partidas` da 0 «normalizable sin normalizar» en pendientes (10 en aprobados, que sv9 ignora) y 11 fuera de lista. No se cotejaron una a una las 6 sin candidata de `progress/spec_F-076.md` §2.2.
+
+## F-085 · Modelos de producción por fase (cerrada 2026-11-08, sin T11)
+
+Rigor `critico`, sv2 y sv5. IA1 `gemini-4-argon`; IA2, IA3 e IA4 `gpt-6.1-sol`, con `infra/create_capps.ps1` al día y sv2 con las credenciales de sigrid-api. Review APPROVED (pasada 2, `progress/review_F-085.md`). Comprobado en producción el 2026-11-08 (solo lectura): variables de sv2 y sv5 y log de sv5 `r20261107-1023` con esos modelos, sin Traceback. La medición de pago (T11) pasa a F-083 por decisión del humano; por tanto el veredicto de design §6 sigue sin darse. Opus 5.5 en IA3: F-086.
+
+## F-064 · IA1 e IA2 ignoran al cliente y la IA2 confirma el proveedor (cerrada 2026-11-08)
+
+Solo sv2 y evals, rigor `critico`. Los prompts dicen que el proveedor es el emisor y que las empresas del cliente (`CIFS_PROPIOS`, Construcciones Ruesma) se ignoran; la IA2 confirma el proveedor. Review APPROVED (`progress/review_F-064.md`, O1). T9: comparador sin CIF del cliente (0/0). T10: IA1 152 (≤ 154), IA2 2 (≤ 4). T12: vigilancia en producción desde el 2026-10-18, medida el 2026-11-08: 170 merges nuevos, 0 con `proveedor_cif_propio:`. Queda abierta, sin bloquear, la propuesta de añadir el albarán real de F-063 al banco. Detalle en `progress/impl_F-064.md`.
+
+## F-116 · Guardado automático de la ficha al salir de cada campo, sin bloquear (cerrada 2026-11-02)
+
+Solo sv4. Cabecera (fecha, número, forma de pago, notas) por un `PATCH /api/documents/{id}/cabecera` parcial; cada fila editable se guarda al salir de una celda con el PATCH de siempre sin `?bloquear=1` (recálculo de F-106, «✋», sin bloquear). Los botones Guardar / Guardar todas / Guardar y aprobar siguen bloqueando, ahora también las filas autoguardadas, y esperan a una Cola en serie que envuelve `fetch`. Fallos sin `alert`, aviso al salir con escrituras en curso, una entrada de deshacer por autoguardado. Review APPROVED (pasada 1, `progress/review_F-116.md`; O1–O3 sin bloqueo). M1 en Chrome (líder, `progress/impl_F-116.md` §8); desplegado el 2026-11-02, sv4 `r20261102-1328`; M2 en producción en solo lectura (líder). Pendiente menor: con la fecha en rojo el `title` sigue diciendo «Guardado automáticamente».
+
+## F-108 · Fecha y número de albarán editables con calendario (cerrada 2026-11-01)
+
+Solo sv4. La fecha se ve `dd/mm/aaaa`, se guarda `AAAA-MM-DD` y admite varios formatos al escribirla; botón «Calendario»; fecha imposible ⇒ rojo, aviso y no se guarda; no se aprueba sin fecha ni número (R11). Review APPROVED (pasada 1, `progress/review_F-108.md`). M1 en Chrome (líder); desplegado el 2026-11-01, sv4 `r20261101-0929`; M2 en producción en solo lectura (líder); Edge y M3 confirmados por el humano. Petición nueva del humano al cerrar: que fecha y número se guarden solos, sin pulsar Guardar (feature aparte).
+
+## F-113 · El MIME real del adjunto manda sobre el que declara Graph (cerrada 2026-11-01)
+
+Las fotos de WhatsApp llegaban como `application/octet-stream` y OpenAI las rechazaba. `ruesma_comun.mime` (comun 0.9.1) detecta el tipo por el contenido y corrige nombre y MIME en sv1 y sv2. Review APPROVED (pasada 1, `progress/review_F-113.md`; O3 y O4 sin bloqueo). T9 (30-10): 6 documentos atascados, todos del 2026-10-30, se recuperan a mano. Desplegado el 2026-10-31: sv1 `r20261031-0052`, sv2 `r20261031-0054`. T11 (2026-11-01, solo lectura): 0 casos nuevos; siguen solo los 6 del 30-10. Pendiente del humano: recuperar esos 6 y publicar `azure-apps` `cff9063`.
+
+## F-115 · Cambiar el proveedor reinicia contrato y valoración, no las líneas (cerrada 2026-10-31)
+
+Una sola regla en comun 0.11.0: el contrato seleccionado tiene que ser del CIF y de la obra del albarán. Se aplica al guardar en sv4, al empezar el enriquecimiento en sv3 y en la ficha; si no cuadra, se retira, se rebusca y se revalora sin regenerar líneas. Al cambiar la obra se conserva el proveedor y cambia el contrato (D2). sv4 pide confirmación antes de cambiar el proveedor y no deja aprobar con una valoración de otro contrato. T0 (producción, solo lectura): 0 casos. Review APPROVED (pasada 1, `progress/review_F-115.md`; O1–O3 sin bloqueo); T13 en Chrome por el líder; desplegado el 2026-10-31: sv3 `r20261031-2046`, sv4 `r20261031-2049`, logs limpios. Pendiente del humano: publicar `azure-apps` `7c6081b`.
+
+## F-106 · Editar una línea recalcula el importe o el precio (cerrada 2026-10-31)
+
+Rigor `critico`. Cantidad, precio o descuento recalculan el importe; el importe despeja el precio; lo editado a mano se conserva al revalorar, al cambiar de obra y al volver a buscar contrato («✋», «Volver a lo calculado»); una fila que no cuadra sale en rojo, no se aprueba y sv9 no la da de alta (`linea_no_cuadra`). comun 0.10.0. Review APPROVED (pasada 2, `progress/review_F-106.md`); mutación de 325 mutantes con 5 equivalentes aceptados por el humano el 31-10 (`progress/mutacion_F-106.md`); T22 en Chrome con el pipeline local en verde y T23 del humano (`progress/pruebas_F-106_T22.md`: 3 altas antiguas descuadradas, se corrigen a mano en Sigrid). Desplegada el 31-10: sv6 `r20261031-1500`, sv9 `r20261031-1503`, sv4 `r20261031-1506`. Detalle en `progress/impl_F-106.md`.
+
+## F-103 · El alta no hereda la facturación de la plantilla (cerrada 2026-10-28, sin código)
+
+Rigor `critico`, cerrada sin código. La causa (la cabecera del alta se clonaba del último albarán del proveedor y
+arrastraba facturación y fechas) la quitó sigrid-api en el origen con su F-015 (cabecera por lista blanca, desplegada
+el 2026-10-24 18:21:18 UTC, `60db955`). El humano decidió el 24-10 no limpiar las altas ya escritas y el 28-10 («todo
+a») dejar fuera el detector y que sv9 mande campos de cabecera explícitos. Verificación en solo lectura del líder
+(`progress/verif_F-103.md`): 17 altas escritas desde F-015 sin `idefac`, `fecent`, `feclim`, `cocide` ni `dcarec`;
+las cinco con `fecfac` las facturaron usuarios a mano después del alta (`dbo.log`, `ope` 5/30). Review APROBADA en la
+pasada 2 (`progress/review_F-103.md`). La spec v1 (rama `feature/F-103-alta-sin-facturacion-heredada`, `563d264`) no
+se fusiona; su Bloque C lo absorbió F-104.
+
+## F-069 · Usuario y empleado de Sigrid de quien aprueba (cerrada 2026-10-26)
+
+Rama `feature/F-069-usuario-empleado-sigrid`, rigor `critico`, sv9, sv4 e infra. El alta en Sigrid lleva el `usu` y el
+`empide` de quien aprueba: Lista de equivalencias → parte local del correo contra `dbo.usu.cod` / `dbo.emp.traele` →
+Respaldo, y `empide` nulo si no se encuentra. Review APROBADA en la pasada 2; superviviente equivalente y E5 (las 65
+altas antiguas con 2425207 se dejan así) aceptados por el humano el 2026-10-24. T16: desplegada el 2026-10-24 (sv9
+`r20261024-0845`, sv4 `r20261024-0848`, Lista vacía). T17 (líder, solo lectura, 2026-10-26): AC26/30675, 30676 y 30770,
+aprobadas por odomingo, llevan `dca.empide` 1363636, el de su correo; el panel de alta de 30675 enseña «Usuario de
+Sigrid: odomingo · Empleado de Sigrid: 1363636» y los avisos de Sigrid. Pendiente fuera de la feature: push de
+`azure-apps` `3119ae3` (lo decide el humano).
+
+## F-084 · El banco de evals valora de verdad (cerrada 2026-10-23)
+
+Rama `feature/F-084-banco-valoracion`, rigor `critico`, solo `evals` (ningún servicio cambia). IA3/IA4 del banco
+producen líneas valoradas con las líneas de contrato reales de Sigrid (T12/T13: 18 contratos, 3159 líneas, versionadas
+en `evals/fixtures/inputs/` por decisión del humano del 2026-10-23) y el documento del contrato cuando existe (R33).
+Tolerancia de 0,05 € en importes y precios (R37). D5: la partida no se mide en IA3 (R38) y E2E recibe la de IA1 (R39).
+Línea base con LLM (T14, `gpt-6.1-sol`): IA3 212 fallos, IA4 27, E2E 312; R28 = 23,5 % sin las 28 sintéticas `?`,
+aceptado por el humano como línea base en lugar del 20 %. Review APROBADA en la pasada 3. Siguientes: F-100 (IA4 casa
+todas las líneas) y la tarea de datos de `rol_linea` en las 28 sintéticas.
+
+## F-075 · El importe del albarán manda (cerrada 2026-10-21)
+
+Rama `feature/F-075-importe-leido`, rigor `critico`, comun, sv2, sv3, sv5, sv6 y sv4. Sin contrato y con importes
+leídos, sv6 valora directo con los importes del albarán (`valoracion_directa_albaran`), se aprueba y sv9 da el alta
+sin vincular; con contrato, lo leído ya mandaba (F-019) y se añade `valorado_distinto_de_albaran`; IA1 lee el pie
+(base, tipo, cuota, total) y `pie_no_cuadra` va a revisión; sv4 enseña una columna «Importe» (albarán · sin IVA o
+valorado). Review APROBADA en la pasada 2; T17 (evals con LLM) en verde; T18 desplegado por el humano el 2026-10-19.
+Pruebas en la app (2026-10-20): bandeja e importes en la ficha, y en `dfdc8aab` (DISCOIN, sin contrato) valoración
+directa 183,74 € y alta `simulado` sin motivos, con previa local aceptada por Sigrid. O3 pasó a F-082.
+
+## F-073 · Proveedor por nombre con similitud y sin elegir en empates (cerrada 2026-10-21)
+
+Rama `feature/F-073-proveedor-por-similitud`, rigor `critico`, solo sv3. Un único criterio de proveedor por nombre
+(similitud de razón social: TEYMACO casa con FEYMACO); en un empate no se elige y la cabecera va a revisión con
+`proveedor_nombre_ambiguo` (incidencia del 0694). Review APROBADA (pasada 1); H3 → ampliación de F-059, H4 → F-080.
+Desplegada en sv3; paso 0 en verde el 2026-10-20 (los tres merges del 0694 con FEYMACO y CTSU24/0466; observación: el
+origen del proveedor queda `deterministic` tras re-buscar, no `manual`).
+
+## F-080 · Proveedor en sv3: tras un empate por nombre, la familia solo elige entre los empatados (cerrada 2026-10-20)
+
+Rama `feature/F-080-empate-solo-entre-empatados`, rigor `critico`, solo sv3 (`header_resolver_service.py`), sin DDL
+ni comun. Nace del H4 de la review de F-073: tras un empate por nombre, los puntos por familia podían elegir a un
+proveedor ajeno al empate con similitud 0. **Arreglo** (P1 = (b) del humano): la carrera por puntos de hoy, pero el
+ganador tiene que ser uno de los empatados; si la familia no separa a ninguno, la cabecera va a revisión con
+`proveedor_nombre_ambiguo`. 36 tests, cobertura de lo cambiado 100 %, mutación 5/5 muertos. Review APROBADA en la
+pasada 1. Desplegada por el humano en sv3 (`r20261019-1114`, 2026-10-19).
+
+## F-078 · La línea valorada guarda lo que se ve (cerrada 2026-10-20)
+
+Rama `feature/F-078-linea-guarda-lo-que-se-ve`, rigor `critico`, comun, sv6 y sv4. Nace del `no_admitido` con
+`falta_descripcion` de `86c13097` (16-10): la ficha pintaba descripciones sacadas de `contrato_lines_derived` que no
+estaban guardadas. **Arreglo**: cada fila de `albaran_line_valuations` guarda descripción, unidad y cantidad de la
+ficha; la ficha pinta solo la fila; sv9 no cambia. Review APROBADA en la pasada 2. MANUAL T12–T14 en verde
+(2026-10-18): relleno `--aplicar` de 94 filas con relectura a 0 y «Solicitar alta» en `86c13097` → `simulado`
+(`COMMIT=false`). Desplegada con F-076/F-077 en sv6 (`r20261019-0949`) y sv4 (`r20261019-0955`).
+
+## F-072 · Arnés: la caché de suites de init.sh tiene en cuenta las dependencias (cerrada 2026-10-16)
+
+Rama `feature/F-072-cache-con-dependencias`, rigor `critico`, arnés (`harness/cache_suites.py`, `init.sh` §7 bis,
+`servicios.json`). **Problema**: la caché por servicio solo miraba la carpeta del servicio; un cambio en la comun no
+invalidaba sv1–sv9. **Arreglo**: la clave de cada suite incluye sus dependencias declaradas (`depende_de`, `importa`,
+`entradas_no_versionadas`), el intérprete y la huella del `.env` por metadatos; `[AVISO]` sin caché si un módulo viene
+de fuera del repo; `ARNES_SIN_CACHE=1` para forzar. Review APROBADA en la pasada 2 (equivalentes 3 y 5 aceptados por el
+humano). Porte a `arnes-base` 1.7.16 (commits locales `78a67aa` y `8f72cdc`, sin push). MANUAL T16 del humano en verde
+(2026-10-16): en `dev`, sv1–sv9 y comun desde caché; con un comentario en la comun, los ocho vuelven a ejecutar su suite.
+
+
+## F-053 · Alta en Sigrid de los albaranes aprobados (cerrada 2026-10-16)
+
+Rama `feature/F-053-alta-sigrid`, rigor `critico`, servicio nuevo **sv9** (`ca-sv9-alta-sigrid`, consume `q-feedback`)
+más sv4 (panel «Alta en Sigrid», bloqueo de lo registrado), sv6, sv3 y comun. Al aprobar, sv9 da de alta el albarán
+en Sigrid vía sigrid-api (previa y commit, idempotente por `referencia_externa`), cuelga el PDF y guarda el
+resultado en `albaran_altas_sigrid`; lo registrado queda bloqueado en la app. v8: `usu` = login de quien aprueba o
+respaldo `pgris`. Fases 1, 2 y v8 APROBADAS. Pruebas: T26–T27c en local (agente, por delegación); T51 y T29 en Azure
+por el humano: primera grabación real `AC26/29714` correcta e idempotencia en verde (2026-10-16). T0 y T28
+descartadas por el humano. Hallazgos que abren features: partida con cero a la izquierda (F-076), líneas cuya
+descripción no estaba guardada (F-078), ficha desfasada tras aprobar y motivos invisibles (F-077), aviso de
+descripción en líneas vinculadas (F-079). **Escritura apagada** (`COMMIT=false`) hasta desplegar F-078, F-076 y F-077.
+
+
+## F-070 · La obra siempre con el 0 inicial, salvo VAR y POSTV2 (cerrada 2026-10-15)
+
+Rama `feature/F-070-obra-con-cero-inicial`, rigor `critico`, comun + sv3 + sv4 + sv9. **Problema**: HERMANOS SAN JUAN con
+obra `686` en el merge; sv4 consultaba Sigrid con `686` y el combo de partidas solo daba «Almacén». **Arreglo**: regla
+única en `ruesma_comun.obras` (`CODIGOS_OBRA_SIN_CERO`, `canonizar_codigo_obra`); sv3 sella la obra canónica, sv4 la
+usa en las tres consultas y al guardar la cabecera, sv9 en el alta. VAR y POSTV2 pasan a ser obras válidas. Review
+APROBADA en la pasada 2 (CR1: campaña a mano sin tests textuales; #17 equivalente aceptado por el humano). Desplegada
+el 2026-10-15 (sv6, sv3, sv9, sv4 r20261015-0947, lanzado por el líder a petición del humano); verificada en pantalla.
+Los merges antiguos con 3 cifras los corrigió el humano a mano en la BBDD. Fuera: filtro por empresa del combo de
+partidas (VAR, POSTV2, 0711 mezclan la empresa 28), sin ficha todavía.
+
 
 ## F-054 · sv1 ingiere los PDF e imágenes de correos adjuntos encadenados (cerrada 2026-10-02)
 
@@ -772,3 +923,15 @@ separado, nadie recorriendo el camino entero—:
 - Decisiones del humano: sin X4; aprobar con todo en almacén; F7 en vez de F6. Reviews APROBADAS en todas las fases;
   mutación a mano en cada pasada (fase 3 bis: 44, 57, 15, 38 y 19 mutantes, 0 supervivientes).
 - Desplegado: sv6 `r20261011-0025`, sv4 `r20261013-1836`. Aplazado a F-068 (F7 y Edge, O8, O9).
+
+## F-111 · Residuos: contenedores de 3/6/9 m³ y partida de gestión de residuos en vez de almacén (done, 2026-11-07)
+- Parte A: sin tamaño en el contrato, el contenedor más pequeño de 3, 6 o 9 m³ que cabe; por encima de 9, ceil(m³/6) de 6.
+- Parte B: línea de residuos sin partida ⇒ capítulo de gestión de residuos de la obra (una candidata sin IA; varias, IA en
+  sv5 `POST /v1/albaranes/partida-residuos`); nunca almacén. Interruptor `PARTIDA_RESIDUOS_ENABLED`. comun 0.13.0.
+- Parte C (2026-11-06): antes del capítulo, las partidas del contrato (1: del capítulo; 2: cualquier hoja de la obra, D1=b);
+  si la IA no elige, cae al capítulo con `partida_residuos_contrato_sin_eleccion` (sin revisión). Excepción a F-051
+  escrita en ARCHITECTURE. Prompt de sv5: solo la frase de candidatas (D-C1=a).
+- Reviews APPROVED (A/B y C); mutación sin supervivientes (3 equivalentes aceptados en A/B). Desplegado sv5 y sv6
+  `r20261103-1633` (A/B) y `r20261107-1023` (C).
+- T13: 0686 1350 B revalorado ⇒ `partida_residuos_contrato:32.01`, `residuos_contenedores=1 (m3=8 / contenedor=9 m3)`.
+  El humano lo da por bueno y cierra; quedan 6 documentos por revalorar como seguimiento (listados en `current.md`).

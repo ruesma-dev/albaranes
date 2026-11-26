@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from urllib.parse import quote
@@ -14,6 +15,7 @@ from pydantic import (
     ValidationError,
     computed_field,
     field_validator,
+    model_validator,
 )
 
 from ruesma_comun.contratos import (
@@ -31,7 +33,24 @@ from ruesma_comun.contratos.origen_datos import (
     MOTIVO_CORREO_FUERA_DE_LISTA,
     normalizar_codigo,
 )
-from ruesma_comun.importes import importe_de_linea
+from ruesma_comun.alta_sigrid import es_linea_a_registrar, linea_a_sigrid
+from ruesma_comun.importes import (
+    ImporteAlbaran,
+    clasificar_descuento,
+    cuadra_linea,
+    difieren,
+    importe_albaran,
+    importe_de_linea,
+    referencia_pie,
+)
+from ruesma_comun.edicion_manual import (
+    CAMPO_IMPORTE,
+    CAMPOS_QUE_MUEVEN_EL_IMPORTE,
+    MENSAJE_PRECIO_E_IMPORTE,
+    EdicionManual,
+    es_fila_manual,
+)
+from ruesma_comun.sigrid import normalizar_partida
 from ruesma_comun.valoracion import esta_valorado
 
 from domain.models.alta_sigrid_models import (
@@ -40,7 +59,6 @@ from domain.models.alta_sigrid_models import (
     ProductoOpcion,
     etiqueta_estado_alta,
 )
-from domain.services.almacen import ACCION_ALMACEN_ELEGIDO
 
 VIEW_MODE_MERGE = "merge"
 KNOWN_PROVIDER_VIEWS = ("openai", "gemini", "claude")
@@ -209,6 +227,8 @@ class DocumentListFilters(BaseModel):
             "numero_albaran",
             "confidence_pct_calc",
             "approved",
+            # (F-075 R21) La columna «Importe» (albarán o, si no, valorado).
+            "importe",
         }
         value = (value or "confidence_pct_calc").strip()
         return value if value in allowed else "confidence_pct_calc"
@@ -257,11 +277,92 @@ class DocumentListItem(BaseModel):
     valorado: bool = False
     # F-053 R31: estado del alta en Sigrid (None = sin alta o DESDE vacía).
     alta_estado: str | None = None
+    # (F-075 R19) El importe del albarán: suma de los ``precio_neto`` leídos
+    # (sin IVA), cuántas líneas tiene y cuántas traen importe. ``total_valorado``
+    # es el de la valoración con filas (sin filas no hay valorado).
+    importe_albaran: float | None = None
+    lineas_albaran: int = 0
+    lineas_con_importe: int = 0
+    # (F-075 R25) La consulta del importe falló: la columna pinta «—».
+    importe_error: bool = False
+    # (F-075 R20) Los motivos del merge, para leer ``pie_no_cuadra`` de sv3.
+    review_reasons_json: str | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def alta_estado_texto(self) -> str | None:
         return etiqueta_estado_alta(self.alta_estado)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def importe_origen(self) -> Literal["albaran", "contrato"] | None:
+        """(F-075 R19) «Manda el albarán»: si trae importes, el suyo; si no,
+        el valorado; ``None`` si ninguno (o si la consulta falló, R25)."""
+        if self.importe_error:
+            return None
+        if self.lineas_con_importe > 0:
+            return "albaran"
+        if self.total_valorado is not None:
+            return "contrato"
+        return None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def importe_mostrado(self) -> float | None:
+        """(F-075 R19) La cifra de la columna «Importe»."""
+        origen = self.importe_origen
+        if origen == "albaran":
+            return self.importe_albaran
+        if origen == "contrato":
+            return self.total_valorado
+        return None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def importe_rotulo(self) -> str | None:
+        return {"albaran": "albarán · sin IVA", "contrato": "contrato"}.get(
+            self.importe_origen or "",
+        )
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def importe_parcial_texto(self) -> str | None:
+        """(F-075 R19, P3) «N de M sin importe» si faltan importes en algunas."""
+        if self.importe_origen != "albaran" or self.lineas_con_importe >= self.lineas_albaran:
+            return None
+        faltan = self.lineas_albaran - self.lineas_con_importe
+        return f"{faltan} de {self.lineas_albaran} sin importe"
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def pie_no_cuadra(self) -> float | None:
+        """(F-075 R20) La cifra del pie si sv3 marcó ``pie_no_cuadra``."""
+        return pie_de_motivos(motivos_de_json(self.review_reasons_json))
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def importe_distinto(self) -> bool:
+        """(F-075 R20) El valorado se aparta del importe del albarán (≥ 0,01 €)
+        o el pie no cuadra (motivo de sv3)."""
+        if self.importe_origen != "albaran":
+            return False
+        return (
+            difieren(self.total_valorado, self.importe_albaran)
+            or self.pie_no_cuadra is not None
+        )
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def importe_distinto_texto(self) -> str | None:
+        """(F-075 R20) «Albarán X · Valorado Y · Pie Z» (lo que haya)."""
+        if not self.importe_distinto:
+            return None
+        partes = [f"Albarán {_euros(self.importe_albaran or 0.0)}"]
+        if self.total_valorado is not None:
+            partes.append(f"Valorado {_euros(self.total_valorado)}")
+        if self.pie_no_cuadra is not None:
+            partes.append(f"Pie {_euros(self.pie_no_cuadra)}")
+        return " · ".join(partes)
 
 
 class ProviderSnapshot(BaseModel):
@@ -301,6 +402,17 @@ class ProveedorOption(BaseModel):
 
     cif: str | None = None
     nombre: str | None = None
+    #: (F-114 R17) Fichas vivas de ``prv`` con ese CIF; solo la búsqueda
+    #: global lo rellena (la lista de la obra lo deja en ``None``).
+    fichas: int | None = None
+
+
+class BusquedaProveedores(BaseModel):
+    """(F-114 R12, R18) Resultado de la búsqueda global de proveedores vivos
+    de Sigrid: como mucho el límite, y ``mas`` si Sigrid tenía más."""
+
+    items: list[ProveedorOption]
+    mas: bool
 
 
 class ObraOption(BaseModel):
@@ -327,11 +439,20 @@ class PartidaOption(BaseModel):
 
     Solo las partidas sin descomposición (sin hijos); nunca capítulos ni
     subcapítulos. ``descripcion_agregada`` es la ruta completa de capítulos
-    hasta la partida (capítulo › subcapítulo › … › partida)."""
+    hasta la partida (capítulo › subcapítulo › … › partida).
+
+    (F-098 R14) ``codigo`` es el cod de Sigrid (lo que se guarda y se manda);
+    ``codigo_completo`` lo que se enseña (``CD.99.01.64``), ``capitulo`` la
+    raíz de su cadena, ``ide`` el ``obrparpar.ide`` y ``cod_repetido`` si otra
+    hoja de la obra tiene el mismo cod."""
 
     codigo: str
     descripcion: str | None = None
     descripcion_agregada: str | None = None
+    ide: int | str | None = None
+    codigo_completo: str | None = None
+    capitulo: str | None = None
+    cod_repetido: bool = False
 
 
 class ContratoPayload(BaseModel):
@@ -456,6 +577,24 @@ class AlbaranAprobadoError(Exception):
         return AVISO_ALBARAN_APROBADO
 
 
+#: (F-106 R28) Aviso de un PATCH sobre una fila que una revaloración ya
+#: reemplazó.
+AVISO_VALORACION_CAMBIADA = "La valoración ha cambiado: recarga la ficha"
+
+
+class ValoracionCambiadaError(Exception):
+    """(F-106 R28) La fila ya no existe: la valoración se rehízo mientras la
+    ficha estaba abierta (409)."""
+
+    def __init__(self, document_id: str) -> None:
+        self.document_id = document_id
+        super().__init__(AVISO_VALORACION_CAMBIADA)
+
+    @property
+    def aviso(self) -> str:
+        return AVISO_VALORACION_CAMBIADA
+
+
 class LineaBloqueadaError(Exception):
     """(R14) La fila está guardada (bloqueada): no se toca hasta desbloquearla."""
 
@@ -482,7 +621,16 @@ class LineasIncompletasError(Exception):
     ``unidad_cambiada`` (CR3, pasada 3 de la review de la fase 2): posiciones
     de las filas con la marca ``MOTIVO_UNIDAD_CAMBIADA`` («Origen ✎» a otra
     unidad sin poder convertir la cantidad). sv9 la mandaría tal cual (8 ud
-    como 8 t): no se aprueba hasta revisar la cantidad."""
+    como 8 t): no se aprueba hasta revisar la cantidad.
+
+    ``sin_descripcion`` (F-078 R17): posiciones de las filas a registrar SIN
+    vincular sin descripción. sv9 no tendría concepto que mandar
+    (``falta_descripcion``): no se aprueba hasta escribirla.
+
+    ``no_cuadran`` (F-106 R16): posiciones de las filas a registrar que no
+    cuadran (``Q × P × (1 − d)`` ≠ importe en más de 0,02 €). sv9 las dejaría
+    en ``no_admitido`` (``linea_no_cuadra``): no se aprueba hasta cuadrarlas.
+    Las no comparables no cuentan."""
 
     def __init__(
         self,
@@ -490,11 +638,16 @@ class LineasIncompletasError(Exception):
         posiciones: list[int],
         huerfanas: int = 0,
         unidad_cambiada: list[int] | None = None,
+        *,
+        sin_descripcion: list[int] | None = None,
+        no_cuadran: list[int] | None = None,
     ) -> None:
         self.document_id = document_id
         self.posiciones = list(posiciones)
         self.huerfanas = huerfanas
         self.unidad_cambiada = list(unidad_cambiada or [])
+        self.sin_descripcion = list(sin_descripcion or [])
+        self.no_cuadran = list(no_cuadran or [])
         super().__init__(self.aviso)
 
     @property
@@ -504,6 +657,15 @@ class LineasIncompletasError(Exception):
             partes.append("Líneas sin cantidad o importe: " + ", ".join(
                 str(posicion) for posicion in self.posiciones
             ))
+        if self.sin_descripcion:
+            partes.append("Líneas sin descripción: " + ", ".join(
+                str(posicion) for posicion in self.sin_descripcion
+            ))
+        if self.no_cuadran:
+            partes.append(
+                "Líneas que no cuadran (cantidad × precio × (1 − dto) ≠ importe): "
+                + ", ".join(str(posicion) for posicion in self.no_cuadran)
+            )
         if self.unidad_cambiada:
             partes.append("Líneas con la unidad cambiada: revisa la cantidad: " + ", ".join(
                 str(posicion) for posicion in self.unidad_cambiada
@@ -515,6 +677,62 @@ class LineasIncompletasError(Exception):
                 "que la ficha no enseña: revalora el albarán"
             )
         return ". ".join(partes)
+
+
+class FechaAlbaranNoValidaError(ValueError):
+    """(F-108 R3, R7) La fecha escrita no está en un formato admitido o no
+    existe: no se guarda nada (422 con el aviso como texto). ``texto`` es lo
+    escrito, recortado. El aviso lo arma ``domain.services.fecha_albaran``."""
+
+    def __init__(self, texto: str, aviso: str) -> None:
+        self.texto = texto
+        self._aviso = aviso
+        super().__init__(aviso)
+
+    @property
+    def aviso(self) -> str:
+        return self._aviso
+
+
+class NumeroAlbaranNoValidoError(ValueError):
+    """(F-108 R9) El número de albarán no cabe en la columna: no se guarda
+    nada (422 con el aviso como texto)."""
+
+    def __init__(self, aviso: str) -> None:
+        self._aviso = aviso
+        super().__init__(aviso)
+
+    @property
+    def aviso(self) -> str:
+        return self._aviso
+
+
+#: (F-108 R11) Lo que falta en la cabecera para aprobar, en el orden del aviso.
+FALTA_FECHA = "fecha"
+FECHA_NO_VALIDA = "fecha_no_valida"
+FALTA_NUMERO = "numero_albaran"
+
+_TEXTO_FALTA = {
+    FALTA_FECHA: "falta la fecha del albarán",
+    FECHA_NO_VALIDA: "la fecha del albarán no es válida: ábrelo y corrígela",
+    FALTA_NUMERO: "falta el número de albarán",
+}
+
+
+class CabeceraIncompletaError(Exception):
+    """(F-108 R11, D4 = a) Sin fecha válida o sin número de albarán no se
+    aprueba (ficha y listado): sv9 lo rechazaría igual (``fecha_ilegible``,
+    ``falta_numero_albaran``) y así el aviso llega antes. ``faltan``:
+    :data:`FALTA_FECHA` o :data:`FECHA_NO_VALIDA`, y :data:`FALTA_NUMERO`."""
+
+    def __init__(self, document_id: str, faltan: list[str]) -> None:
+        self.document_id = document_id
+        self.faltan = list(faltan)
+        super().__init__(self.aviso)
+
+    @property
+    def aviso(self) -> str:
+        return "No se puede aprobar: " + "; ".join(_TEXTO_FALTA[f] for f in self.faltan)
 
 
 def cantidades_tras_editar(
@@ -577,6 +795,254 @@ def cambia_origen(
     )
 
 
+#: (F-106 R4, R9) Botones de una fila que no cuadra: qué se recalcula.
+ModoCuadrar = Literal["importe", "precio"]
+
+
+def recalculo_de_fila(
+    *,
+    cambios: dict[str, Any],
+    cuadrar: ModoCuadrar | None,
+    no_cuadra: bool | None,
+) -> ModoCuadrar | None:
+    """(F-106 R5, R6, R9; tabla de design §4) Qué recalcula el PATCH.
+
+    ``cambios`` son SOLO los campos que de verdad cambian. Devuelve:
+
+    - ``"precio"`` si cambió el importe (se despeja P; el dto se queda);
+    - ``"importe"`` si cambió la cantidad, el precio o el descuento;
+    - sin nada de eso, el ``cuadrar`` pedido, pero solo sobre una fila que no
+      cuadra (``no_cuadra is True``): sobre una que cuadra o no comparable no se
+      escribe lo valorado (F-065 R8);
+    - ``None``: no se toca ni el importe ni el precio.
+
+    Lo tecleado manda sobre el botón.
+    """
+    if CAMPO_IMPORTE in cambios:
+        return "precio"
+    if CAMPOS_QUE_MUEVEN_EL_IMPORTE & set(cambios):
+        return "importe"
+    if cuadrar is not None and no_cuadra is True:
+        return cuadrar
+    return None
+
+
+#: (F-106 R15) Decimales con los que se guarda y se pinta un precio.
+DECIMALES_PRECIO = 6
+
+#: (F-106 R15) Diferencia a partir de la cual el precio a Sigrid es otro.
+TOLERANCIA_PRECIO_SIGRID = 1e-6
+
+
+def _finito(valor: object) -> float | None:
+    try:
+        numero = float(valor)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return numero if math.isfinite(numero) else None
+
+
+def _con_miles(entero: str) -> str:
+    signo, cifras = ("-", entero[1:]) if entero.startswith("-") else ("", entero)
+    return signo + f"{int(cifras):,}".replace(",", ".")
+
+
+def precio_input(valor: object) -> str:
+    """(F-106 R15) El precio para el ``value`` de la celda: hasta 6 decimales,
+    sin ceros finales y al menos 2, con punto y sin miles («2.333333»,
+    «120.00»). Vacío si no hay precio."""
+    numero = _finito(valor)
+    if numero is None:
+        return ""
+    entero, _, decimales = f"{numero:.{DECIMALES_PRECIO}f}".partition(".")
+    if entero == "-0" and not decimales.strip("0"):
+        entero = "0"
+    return f"{entero}.{decimales.rstrip('0').ljust(2, '0')}"
+
+
+def precio_es(valor: object) -> str:
+    """(F-106 R15) El precio que se lee: como :func:`precio_input`, en formato
+    español («1.234,50», «2,333333»). «—» si no hay precio."""
+    texto = precio_input(valor)
+    if not texto:
+        return "—"
+    entero, _, decimales = texto.partition(".")
+    return f"{_con_miles(entero)},{decimales}"
+
+
+def _importe_es(valor: float) -> str:
+    entero, _, decimales = f"{round(valor, 2):.2f}".partition(".")
+    return f"{_con_miles(entero)},{decimales}"
+
+
+def _numero_corto(valor: float) -> str:
+    """Una cantidad o un % sin ceros de más: «48», «2,5», «12,5»."""
+    texto = f"{valor:.{DECIMALES_PRECIO}f}".rstrip("0").rstrip(".")
+    return "0" if texto == "-0" else texto.replace(".", ",")
+
+
+def texto_cuadre(*, cantidad: float, precio: float, descuento: object, importe: float) -> str:
+    """(F-106 R14) La cuenta de una fila que no cuadra, para su ``title``:
+    «48 × 11,20 × (1 − 7 %) = 499,97 ≠ 104,16». Sin descuento aplicable, sin el
+    factor. Solo para filas comparables (las de ``cuadra_linea`` no nulo)."""
+    estado, valor_dto = clasificar_descuento(descuento)
+    factor = f" × (1 − {_numero_corto(valor_dto)} %)" if estado == "aplicable" else ""
+    calculado = importe_de_linea(cantidad=cantidad, precio_unitario=precio, descuento_pct=descuento) or 0.0
+    return (
+        f"{_numero_corto(cantidad)} × {precio_es(precio)}{factor} = "
+        f"{_importe_es(calculado)} ≠ {_importe_es(importe)}"
+    )
+
+
+#: (F-106 R29) Texto de la marca de una fila creada por sv4.
+TEXTO_FILA_ENTERA = "✋ añadida a mano"
+
+#: (F-106 R29) Etiqueta de cada campo de la edición, en su orden.
+_ETIQUETAS_EDICION = {
+    "cantidad": "Cantidad", "precio_unitario": "Precio", "importe": "Importe",
+    "descuento": "Descuento", "codigo_partida": "Partida", "unidad": "Unidad",
+    "descripcion": "Descripción", "codigo_externo": "Código externo",
+    "producto_sigrid": "Producto Sigrid",
+}
+
+
+def _valor_edicion(campo: str, valores: dict[str, Any]) -> str:
+    """El valor de ``campo`` en una edición (o en su ``calculado``)."""
+    def _num(v: object, formato) -> str:
+        numero = _finito(v)
+        return "—" if numero is None else formato(numero)
+
+    if campo == "cantidad":
+        q = valores.get("cantidad_convertida")
+        return _num(q if q is not None else valores.get("cantidad_albaran"), _numero_corto)
+    if campo == "precio_unitario":
+        return precio_es(valores.get("precio_unitario_final"))
+    if campo == "importe":
+        return _num(valores.get("importe_calculado"), _importe_es)
+    if campo == "descuento":
+        return _num(valores.get("descuento_albaran_aplicado"), _numero_corto)
+    if campo == "codigo_partida":
+        partida = (valores.get("codigo_partida_final") or "").strip()
+        return partida or "almacén"
+    columna = {"unidad": "unidad_contrato", "descripcion": "descripcion_linea"}.get(campo, campo)
+    return (str(valores.get(columna) or "")).strip() or "—"
+
+
+def texto_edicion(edicion: EdicionManual) -> str:
+    """(F-106 R29) El ``title`` de «✋»: lo editado campo a campo, con lo que
+    calculó sv6 («Cantidad: 48 (calculado 10)»), una línea por campo; «Guardada»
+    o «Desbloqueada» y el origen («Origen: Nueva», «Origen: línea 501»). Una
+    ``fila_entera``: «✋ añadida a mano»."""
+    if edicion.fila_entera:
+        return TEXTO_FILA_ENTERA
+    lineas: list[str] = []
+    for campo, valores in edicion.campos.items():
+        if campo == "bloqueada":
+            lineas.append("Guardada" if (valores or {}).get("bloqueada") else "Desbloqueada")
+        elif campo == "origen":
+            origen = valores or {}
+            lineas.append(
+                "Origen: Nueva" if origen.get("tipo") != "contrato"
+                else f"Origen: línea {origen.get('linea')}"
+            )
+        elif campo in _ETIQUETAS_EDICION and isinstance(valores, dict):
+            lineas.append(
+                f"{_ETIQUETAS_EDICION[campo]}: {_valor_edicion(campo, valores)} "
+                f"(calculado {_valor_edicion(campo, edicion.calculado)})"
+            )
+    return "\n".join(lineas)
+
+
+def aviso_importe_albaran(importe: float | None, importe_del_albaran: float | None) -> str | None:
+    """(F-106 R13) «≠ albarán: 104,16» si el importe de la fila ya no es el del
+    albarán (``importes.difieren``, 0,01 €); ``None`` si es el mismo o falta
+    alguno. Informativo: no bloquea."""
+    if not difieren(importe, importe_del_albaran):
+        return None
+    return f"≠ albarán: {_importe_es(float(importe_del_albaran))}"  # type: ignore[arg-type]
+
+
+@dataclass(frozen=True)
+class ASigrid:
+    """(F-106 R15) Lo que sv9 mandará de la fila: ``texto`` («A Sigrid: 48 ×
+    2,17 €»), si su precio ``difiere`` del P de la ficha y ``factor`` = cantidad a
+    Sigrid / Q de la ficha (para que el JS lo repinte al teclear)."""
+
+    texto: str
+    difiere: bool
+    factor: float | None
+
+
+def _dto_difiere(dto_sigrid: float | None, descuento: object) -> bool:
+    """(F-110 R15) ¿El ``dto`` a Sigrid no es el d de la ficha? Un d no
+    aplicable cuenta como «sin descuento»."""
+    estado, valor = clasificar_descuento(descuento)
+    d_ficha = valor if estado == "aplicable" else None
+    if dto_sigrid is None or d_ficha is None:
+        return (dto_sigrid is None) != (d_ficha is None)
+    return abs(dto_sigrid - d_ficha) > TOLERANCIA_PRECIO_SIGRID
+
+
+def a_sigrid_de_fila(
+    *,
+    vinculada: bool,
+    cantidad_albaran: float | None,
+    cantidad_convertida: float | None,
+    precio: float | None,
+    importe: float | None,
+    descuento: object = None,
+    con_descuento: bool = False,
+) -> ASigrid | None:
+    """(F-106 R15, F-110 R15) La línea que mandará sv9 (``linea_a_sigrid`` de
+    comun, la misma función y la misma guarda ``con_descuento``) de una fila a
+    registrar; ``None`` si no lo es o no hay línea (sin cantidad o, con
+    ``dto``, sin precio despejable). Con ``dto``, «A Sigrid: 12 × 0,645 € −7 %»;
+    ``difiere`` si el precio no es P o, con la guarda, el ``dto`` no es d."""
+    if not es_linea_a_registrar(importe):
+        return None
+    linea = linea_a_sigrid(
+        vinculada=vinculada, cantidad_albaran=cantidad_albaran,
+        cantidad_convertida=cantidad_convertida, importe=importe,
+        precio=precio, descuento=descuento, con_descuento=con_descuento,
+    )
+    if linea is None:
+        return None
+    cantidad, precio_sigrid, dto = linea.cantidad, linea.precio, linea.dto
+    q_ficha = _finito(cantidad_convertida if cantidad_convertida is not None else cantidad_albaran)
+    p_ficha = _finito(precio)
+    texto_dto = f" −{_numero_corto(dto)} %" if dto is not None else ""
+    difiere = p_ficha is None or abs(precio_sigrid - p_ficha) > TOLERANCIA_PRECIO_SIGRID
+    return ASigrid(
+        texto=f"A Sigrid: {_numero_corto(cantidad)} × {precio_es(precio_sigrid)} €{texto_dto}",
+        difiere=difiere or (con_descuento and _dto_difiere(dto, descuento)),
+        factor=cantidad / q_ficha if q_ficha else None,
+    )
+
+
+def cuadre_de_fila(
+    *,
+    cantidad_albaran: float | None,
+    cantidad_convertida: float | None,
+    precio: float | None,
+    descuento: object,
+    importe: float | None,
+) -> tuple[bool | None, str | None]:
+    """(F-106 R14) ``(cuadra, cuenta)`` de una fila de la ficha, con la Q de la
+    ficha (convertida o, sin ella, la del albarán). Solo las filas a registrar se
+    comparan (como al aprobar, R16): las demás, ``(None, None)``. La cuenta, solo
+    si no cuadra."""
+    if not es_linea_a_registrar(importe):
+        return None, None
+    cantidad = cantidad_convertida if cantidad_convertida is not None else cantidad_albaran
+    cuadra = cuadra_linea(cantidad, precio, descuento, importe)
+    if cuadra is not False:
+        return cuadra, None
+    return False, texto_cuadre(
+        cantidad=float(cantidad), precio=float(precio),  # type: ignore[arg-type]
+        descuento=descuento, importe=float(importe),  # type: ignore[arg-type]
+    )
+
+
 #: (F-065 H2) «Origen ✎» llevó la fila a una línea de contrato de OTRA unidad y
 #: sv4 no sabe convertir la cantidad: se deja, sin bloquear, y se avisa.
 MOTIVO_UNIDAD_CAMBIADA = "front_unidad_cambiada_revisa_cantidad"
@@ -623,43 +1089,8 @@ def motivos_con(valor: Any, motivo: str, presente: bool) -> str:
     return json.dumps(motivos, ensure_ascii=False)
 
 
-def descripcion_para_valoracion(
-    *,
-    descripcion: str | None,
-    sin_blanca: bool,
-    editada: bool,
-    ya_fijada: bool,
-) -> str | None:
-    """(F-065 CR1, H1) Descripción que guarda la VALORACIÓN de una fila Nueva
-    (``albaran_line_valuations.descripcion_linea``), que es la que sv9 manda a
-    Sigrid antes que el concepto leído de la blanca.
-
-    - Sin blanca (traída del contrato, «Añadir línea»): siempre la de la fila;
-      si no, sv9 no tendría ninguna y el albarán saldría ``no_admitido``.
-    - Con blanca: solo si el administrativo la editó (ahora o antes); sin
-      editar, ``None`` y sv9 manda lo leído del albarán (diseño de F-053).
-    """
-    return descripcion if (sin_blanca or editada or ya_fijada) else None
-
-
-def es_fila_manual(
-    *,
-    line_kind: str | None,
-    bloqueada: bool,
-    derivada_origen: str | None,
-    precio_unitario_agreement: str | None,
-    partida_action: str | None,
-) -> bool:
-    """(R22) ¿La tocó el administrativo? (definición de requirements): línea
-    ``manual`` o ``reparto``, bloqueada, con derivada ``manual_override``,
-    con precio fijado a mano o con el almacén elegido. Revalorar la descarta."""
-    return (
-        line_kind in ("manual", "reparto")
-        or bool(bloqueada)
-        or derivada_origen == "manual_override"
-        or precio_unitario_agreement == "manual"
-        or partida_action == ACCION_ALMACEN_ELEGIDO
-    )
+# (F-106 R22) ``es_fila_manual`` vive en comun (``ruesma_comun.edicion_manual``,
+# importada arriba): la usan sv4 (aviso de revalorar) y sv6 (las legadas, R27).
 
 
 def orden_filas_ficha(
@@ -700,6 +1131,28 @@ def orden_filas_ficha(
     return salida
 
 
+#: (F-075 R16, R20) Prefijo del motivo con el que sv3 marca un pie que no cuadra.
+PREFIJO_PIE_NO_CUADRA = "pie_no_cuadra:"
+
+
+def pie_de_motivos(motivos: list[str]) -> float | None:
+    """(F-075 R20) La cifra del pie del motivo ``pie_no_cuadra:<suma>!=<pie>``
+    que deja sv3, o ``None`` si no lo hay o no se lee. sv4 no recalcula."""
+    for motivo in motivos:
+        if not motivo.startswith(PREFIJO_PIE_NO_CUADRA):
+            continue
+        _, separador, pie = motivo[len(PREFIJO_PIE_NO_CUADRA):].partition("!=")
+        if not separador:
+            continue
+        try:
+            valor = float(pie)
+        except ValueError:
+            continue
+        if math.isfinite(valor):
+            return valor
+    return None
+
+
 def _euros(valor: float) -> str:
     entero, _, decimales = f"{valor:,.2f}".partition(".")
     return f"{entero.replace(',', '.')},{decimales} €"
@@ -711,14 +1164,49 @@ def aviso_suma_importes(
     """(R21) Confirmación antes de aprobar si la suma de las filas difiere en
     0,01 € o más de la de lo leído en el albarán; ``None`` si cuadra o falta
     alguna de las dos. No bloquea: una recepción parcial es legítima."""
-    if suma_filas is None or suma_leida is None:
-        return None
-    if round(abs(suma_filas - suma_leida), 2) < 0.01:
+    # (F-075 R24) La regla «difieren» es la de ``ruesma_comun.importes``.
+    if not difieren(suma_filas, suma_leida):
         return None
     return (
         f"La suma de las líneas ({_euros(suma_filas)}) no cuadra con la del "
         f"albarán ({_euros(suma_leida)}). ¿Aprobar igualmente?"
     )
+
+
+def posiciones_filas_ficha(display_lines: list[Any]) -> dict[int, int]:
+    """(F-077 R25) ``valuation_line_id`` => posición (desde 1) de la fila en la
+    tabla de líneas de la ficha: las ``display_lines`` con conciliación, en su
+    orden (las que pinta la plantilla, ``{% if dline.concilia %}``), la misma
+    numeración que dan los avisos de aprobar (F-065 R20)."""
+    posiciones: dict[int, int] = {}
+    numero = 0
+    for linea in display_lines:
+        if linea.concilia is None:
+            continue
+        numero += 1
+        if linea.valuation_line_id is not None:
+            posiciones[linea.valuation_line_id] = numero
+    return posiciones
+
+
+def aviso_partida_texto(
+    agree: bool | None, *, kind: str | None, leida: str | None,
+) -> str | None:
+    """(F-077 R21, R22) El aviso del ⚠ de la partida de una fila, o ``None``.
+
+    Solo en filas de origen Contrato (``kind == "assigned"``) cuya partida
+    leída en el albarán (``leida``, recortada y no vacía) no coincide con la
+    de su línea de contrato (``agree is False``, el cálculo de siempre: F-076
+    lo hace por la clave de comun). Las Nueva ya dicen con la insignia que no
+    coinciden con el contrato; las filas sin línea del albarán no tienen
+    lectura que comparar (el repositorio ni siquiera llama aquí).
+    """
+    if agree is not False or kind != "assigned":
+        return None
+    texto = (leida or "").strip()
+    if not texto:
+        return None
+    return f"No coincide con la partida leída en el albarán ({texto})"
 
 
 def _numero_es(valor: object) -> object:
@@ -932,6 +1420,29 @@ def aviso_reparto(numero_linea: int, suma: float | None, leida: float | None) ->
     )
 
 
+class CabeceraEditBody(BaseModel):
+    """(F-116 R1, R5) Cuerpo del PATCH de autoguardado de la cabecera.
+
+    Solo los cuatro campos que se escriben a mano en la ficha; cualquier otro
+    es un 422 (``extra="forbid"``). Un campo AUSENTE no cambia; uno presente a
+    ``null`` (o vacío) se vacía. Sin validador de fecha (daría un 422 en
+    lista, F-108 §6): la valida y normaliza el repositorio.
+
+    A nivel de módulo, como :class:`ConciliacionEditBody` (ForwardRef)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    fecha: str | None = None
+    numero_albaran: str | None = None
+    forma_pago: str | None = None
+    review_notes: str | None = None
+
+    def campos(self) -> dict[str, str | None]:
+        """Los campos que vinieron en el cuerpo, con su valor tal cual
+        (``None`` = vaciar)."""
+        return {nombre: getattr(self, nombre) for nombre in sorted(self.model_fields_set)}
+
+
 class ConciliacionEditBody(BaseModel):
     """(R8) Cuerpo del PATCH de edición de una fila.
 
@@ -955,11 +1466,34 @@ class ConciliacionEditBody(BaseModel):
     precio_unitario: float | None = None
     descuento: float | None = None
     codigo_externo: str | None = None
+    #: (F-106 R4, R6) El importe tecleado: se guarda y se despeja el precio.
+    importe: float | None = None
+    #: (F-106 R4, R9) Botón de una fila que no cuadra. No es un campo de la fila.
+    cuadrar: ModoCuadrar | None = None
 
-    @field_validator("cantidad", "precio_unitario", "descuento", mode="before")
+    @field_validator("cantidad", "precio_unitario", "descuento", "importe", mode="before")
     @classmethod
     def _numero(cls, valor: object) -> object:
         return _numero_es(valor)
+
+    @field_validator("cuadrar", mode="before")
+    @classmethod
+    def _cuadrar(cls, valor: object) -> object:
+        # Presente a ``null`` (o vacío) no es «sin botón»: es un valor inválido.
+        if valor is None:
+            raise ValueError("cuadrar debe ser 'importe' o 'precio'")
+        return valor
+
+    @model_validator(mode="after")
+    def _importe(self) -> ConciliacionEditBody:
+        """(F-106 R4, R7) Un importe presente no puede quedar vacío; con el
+        precio a la vez, 422 (uno de los dos manda)."""
+        if "importe" in self.model_fields_set:
+            if self.importe is None:
+                raise ValueError("El importe no puede quedar vacío")
+            if "precio_unitario" in self.model_fields_set:
+                raise ValueError(MENSAJE_PRECIO_E_IMPORTE)
+        return self
 
     @field_validator(
         "codigo_partida", "descripcion", "unidad", "codigo_externo", mode="before",
@@ -973,7 +1507,11 @@ class ConciliacionEditBody(BaseModel):
     def campos(self) -> dict[str, Any]:
         """Los campos que vinieron en el cuerpo, con su valor (``None`` =
         vaciar)."""
-        return {nombre: getattr(self, nombre) for nombre in sorted(self.model_fields_set)}
+        return {
+            nombre: getattr(self, nombre)
+            for nombre in sorted(self.model_fields_set)
+            if nombre != "cuadrar"
+        }
 
 
 # ====================================================================== #
@@ -1033,6 +1571,8 @@ class LineValuationPayload(BaseModel):
     partida_action: str | None = None
     # ---- F-065 R13–R17: el administrativo la guardó (guardar = bloquear) ----
     bloqueada: bool = False
+    # ---- F-106 R19–R30: lo editado a mano (JSON de comun, o None) ----
+    edicion_manual_json: str | None = None
 
     match_confidence_pct: float | None = None
     match_method: str | None = None
@@ -1123,6 +1663,36 @@ class ValuationPayload(BaseModel):
 
 
 # ====================================================================== #
+def coincide_partida(declarada: Any, esperada: Any) -> tuple[bool | None, str | None]:
+    """Aviso ✓/⚠ de la partida de una fila (F-076 R23, R24).
+
+    Compara con la clave de comun (``ruesma_comun.sigrid.normalizar_partida``,
+    la misma con la que sv6 normaliza la partida al valorar), sin copia:
+
+    - una de las dos vacía (``None`` o solo espacios) ⇒ ``(None, None)``: sin
+      icono, como siempre;
+    - misma clave ⇒ ``True`` (✓) y, si difieren literalmente (sin espacios
+      exteriores), la declarada recortada como segundo valor: la ficha añade
+      «Normalizada: {declarada} → {final}» al ``title``; iguales ⇒ ``None``;
+    - clave distinta ⇒ ``(False, None)`` (⚠).
+
+    Un texto no vacío sin nada alfanumérico no tiene clave: cuenta él mismo
+    como clave (comparación literal, como antes de F-076; nunca un ✓ por dos
+    claves ``None``). No choca con ninguna clave real: esas siempre llevan
+    alguna letra o cifra.
+    """
+    if declarada is None or esperada is None:
+        return None, None
+    d, e = str(declarada).strip(), str(esperada).strip()
+    if not d or not e:
+        return None, None
+    clave_d, clave_e = normalizar_partida(d) or d, normalizar_partida(e) or e
+    if clave_d != clave_e:
+        return False, None
+    return True, (d if d != e else None)
+
+
+# ====================================================================== #
 class ConciliacionDisplay(BaseModel):
     """Datos de la conciliación que se muestran inline bajo cada línea
     del albarán en sv4. NO contiene lógica — solo lo que el revisor
@@ -1187,6 +1757,33 @@ class ConciliacionDisplay(BaseModel):
     descuento: float | None = None
     codigo_externo: str | None = None
 
+    # (F-106 R13–R15) Lo calcula el repositorio: si la fila cuadra (``None`` =
+    # no comparable o no es a registrar) y su cuenta si no; el importe de su
+    # blanca (solo filas con blanca que no son parte de un reparto) y el aviso
+    # «≠ albarán»; lo que mandará sv9 («A Sigrid: …»), si difiere de P y el
+    # factor cantidad a Sigrid / Q para el JS.
+    cuadra: bool | None = None
+    cuadre_texto: str | None = None
+    importe_albaran: float | None = None
+    aviso_importe: str | None = None
+    a_sigrid: str | None = None
+    a_sigrid_difiere: bool = False
+    factor_alta: float | None = None
+    # ---- F-106 R29–R30: «✋» (``title`` campo a campo) y si la creó sv4 ----
+    edicion_texto: str | None = None
+    fila_entera: bool = False
+
+    @property
+    def unitario_input(self) -> str:
+        """(F-106 R15) El precio aplicado para el ``value`` de la celda."""
+        return precio_input(self.unitario)
+
+    @property
+    def unitario_es(self) -> str:
+        """(F-106 R15) El precio aplicado en solo lectura, con «€»."""
+        texto = precio_es(self.unitario)
+        return texto if self.unitario is None else f"{texto} €"
+
     # (F-051 R10, R11) 'partida' | 'almacen' segun la partida FINAL de la
     # valoracion (vacia = almacen, sin mirar partida_action). En almacen,
     # codigo_partida y descripcion_partida van a None: la ficha pinta
@@ -1200,6 +1797,20 @@ class ConciliacionDisplay(BaseModel):
     # la usan los avisos ✓/⚠ contra el contrato y el aviso «pasará a
     # NUEVA» del navegador (R20: la de la casada no cambia la identidad).
     codigo_partida_casada: str | None = None
+
+    # (F-076 R24) La partida con la que se compara (leída del albarán o, sin
+    # línea del albarán, la final) cuando coincide con la casada por la clave
+    # de comun pero no literalmente (``CI.04.18`` frente a ``CI.4.18``): la
+    # ficha la enseña en el ``title`` («Normalizada: X → Y»). ``None`` si son
+    # iguales, si no coinciden (⚠) o si no hay nada que comparar.
+    partida_normalizada_desde: str | None = None
+
+    # (F-077 R21, R22) Texto del ⚠ de la partida («No coincide con la partida
+    # leída en el albarán (X)»): solo en filas con línea del albarán de origen
+    # Contrato cuya lectura no coincide (``aviso_partida_texto``). ``None`` en
+    # el resto (sintéticas, ``manual``, ``reparto``, Nueva): sin ⚠ aunque
+    # ``agree_partida`` sea false. Excluyente con ``partida_normalizada_desde``.
+    aviso_partida: str | None = None
 
     # Senales para el calculo determinista de CONFIANZA (no se pintan):
     #   match_method / match_confidence_pct -> distinguir match fuerte
@@ -1435,6 +2046,9 @@ class DocumentDetailPayload(BaseModel):
     proveedores_disponibles: list[ProveedorOption] = Field(default_factory=list)
     obras_disponibles: list[ObraOption] = Field(default_factory=list)
     selected_contrato_codigo: str | None = None
+    # (F-115 R9, R11) Solo en la respuesta del PUT de cabecera: el contrato
+    # que ese guardado quitó por no ser del proveedor y la obra guardados.
+    contrato_retirado: str | None = None
     # NUEVO — None mientras no exista valoración en BBDD.
     valuation: ValuationPayload | None = None
     # F-052 R27 — con qué se buscaron los contratos y si sigue valiendo
@@ -1444,24 +2058,103 @@ class DocumentDetailPayload(BaseModel):
     # F-053 — alta en Sigrid (R29-R30) y producto de cada línea (R40). Lo
     # rellena el servicio en la vista merge SOLO con DESDE puesta (R3).
     # F-065 R21: suma de importes de las filas y de lo leído en las blancas
-    # (None si no hay ninguno); R22: filas tocadas a mano (revalorar las
-    # descarta). Los rellena el repositorio en el detalle del merge.
+    # (None si no hay ninguno); R22: filas tocadas a mano (F-106 R30:
+    # revalorar las conserva). Los rellena el repositorio en el detalle del merge.
     suma_filas: float | None = None
     suma_leida: float | None = None
     n_filas_manuales: int = 0
+    # (F-075 R23) El pie impreso (columnas de sv3; nulas si no se leyó o si
+    # sv3 aún no las tiene: el repositorio las lee con SELECT defensivo).
+    pie_base: float | None = None
+    pie_tipo_iva: float | None = None
+    pie_cuota: float | None = None
+    pie_total: float | None = None
     alta_sigrid_activa: bool = False
+    #: F-110 R16: la guarda ``ALTA_SIGRID_ENVIAR_DTO`` (``data-alta-dto``).
+    alta_enviar_dto: bool = False
     alta_sigrid: AltaSigridVista | None = None
     alta_puede_solicitar: bool = False
     #: F-053 v8 (R30, O1 = a): «Reintentar adjunto».
     alta_puede_reintentar_adjunto: bool = False
+    #: F-077 R14: fase del panel del alta (``en_curso`` / ``sin_respuesta`` /
+    #: ``resultado``). Con DESDE vacía, el defecto: el panel ni se pinta (R3).
+    alta_fase: str = "resultado"
+    #: F-077 R24, R25: motivos de línea del alta sin fila en la tabla del panel,
+    #: con «Línea N» (posición en la ficha) o «Línea (ref. X)»; los pone el
+    #: servicio con DESDE puesta.
+    alta_motivos_linea: list[dict[str, Any]] = Field(default_factory=list)
     productos_sigrid: dict[int, ProductoLinea] = Field(default_factory=dict)
     productos_admitidos: list[ProductoOpcion] = Field(default_factory=list)
+    #: (F-098 R23) cod de Sigrid → código completo que se pinta
+    #: (``99.01.64`` → ``CD.99.01.64``), solo para los cod de la ficha cuyo
+    #: completo es otro; lo rellena ``presentar_partidas`` con la lista de la
+    #: obra. Vacío (sin lista) ⇒ la ficha pinta el cod, como antes.
+    partidas_mostradas: dict[str, str] = Field(default_factory=dict)
+
+    def partida_mostrada(self, cod: str | None) -> str | None:
+        """(F-098 R23) Lo que la ficha pinta para el cod ``cod``: su código
+        completo si ``partidas_mostradas`` lo trae; si no, el cod tal cual."""
+        return self.partidas_mostradas.get((cod or "").strip(), cod)
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def aviso_suma(self) -> str | None:
         """(F-065 R21) Confirmación antes de aprobar si las sumas no cuadran."""
         return aviso_suma_importes(self.suma_filas, self.suma_leida)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def importe_leido(self) -> ImporteAlbaran:
+        """(F-075 R23) El importe del albarán: la suma de los ``precio_neto``
+        leídos de sus líneas (sin IVA), con ``ruesma_comun.importes``."""
+        return importe_albaran(linea.precio_neto for linea in self.lines)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def importe_parcial_texto(self) -> str | None:
+        """(F-075 R23, P3) «N de M sin importe» si faltan importes en algunas."""
+        leido = self.importe_leido
+        if not leido.parcial:
+            return None
+        return f"{leido.sin_importe} de {leido.lineas} sin importe"
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def pie_comparacion(self) -> Literal["no_leido", "cuadra", "no_cuadra", "no_comparable"]:
+        """(F-075 R23) Sin recalcular la tolerancia: ``no_cuadra`` es el motivo
+        que deja sv3; sin él, ``no_comparable`` si no hay suma o el pie no da
+        referencia (solo el total; v2-P4) y ``cuadra`` en otro caso."""
+        pie = (self.pie_base, self.pie_tipo_iva, self.pie_cuota, self.pie_total)
+        if all(valor is None for valor in pie):
+            return "no_leido"
+        if pie_de_motivos(self.review_reasons) is not None:
+            return "no_cuadra"
+        referencia = referencia_pie(base=self.pie_base, cuota=self.pie_cuota, total=self.pie_total)
+        if referencia is None or self.importe_leido.total is None:
+            return "no_comparable"
+        return "cuadra"
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def importe_valorado(self) -> float | None:
+        """(F-075 R23) El total valorado; una valoración sin filas (la
+        cabecera ``no_contract`` vacía) no es un valorado."""
+        valoracion = self.valuation
+        if valoracion is None or not (
+            valoracion.lines_by_merge_line_id or valoracion.synthetic_lines
+        ):
+            return None
+        return valoracion.total_valorado
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def importe_diferencia(self) -> float | None:
+        """(F-075 R23) Valorado − albarán, si se apartan en 0,01 € o más."""
+        albaran = self.importe_leido.total
+        valorado = self.importe_valorado
+        if not difieren(valorado, albaran):
+            return None
+        return round(float(valorado) - float(albaran), 2)  # type: ignore[arg-type]
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -1746,7 +2439,8 @@ class ObraResumenItem(BaseModel):
     pendientes: int = 0
     aprobados: int = 0
     revision_requerida: int = 0
-    importe_valorado: float = 0.0
+    # (F-075 R22) Suma del importe de la bandeja (albarán o, si no, valorado).
+    importe: float = 0.0
     ultima_fecha: str | None = None
 
 
@@ -1760,7 +2454,8 @@ class ProveedorResumenItem(BaseModel):
     pendientes: int = 0
     aprobados: int = 0
     revision_requerida: int = 0
-    importe_valorado: float = 0.0
+    # (F-075 R22) Suma del importe de la bandeja (albarán o, si no, valorado).
+    importe: float = 0.0
     ultima_fecha: str | None = None
 
 

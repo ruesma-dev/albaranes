@@ -64,7 +64,14 @@ composición. sv2, sv3 y sv6 tienen doble entrada: `main.py` (HTTP) y
 **Blobs**: `input/{document_id}.pdf` y, si el mensaje trae contexto,
 `input/{document_id}.correo.json` (los deja sv1; regla 15) y
 `envelopes/{document_id}_{fase}.json` (lo deja sv2). Son efímeros; lo durable
-va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
+va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato). Desde F-113
+el `content_type` de `input/{document_id}.pdf` es el MIME **real** por los bytes
+(`ruesma_comun.mime.detectar_mime`), no el `contentType` que declara Graph, y su
+metadata `filename` lleva una extensión coherente con él; la extensión `.pdf` de
+la clave es solo un nombre (puede ser una foto JPEG). Si el real difiere del
+declarado, el `payload_json` de `workflow_runs` guarda además
+`attachment_content_type_declarado`. sv2 vuelve a detectarlo al leer (blobs
+anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
 
 ## Semántica de dominio imprescindible
 
@@ -81,7 +88,9 @@ va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
    (CASCADE) + INSERT completo. Nunca update incremental de una valoración.
 3. **sv5 lee con SQL crudo, sin ORM**: su contrato con el schema es implícito
    por nombre de columna. Renombrar una columna del merge compila en sv3 y
-   revienta sv5 en runtime. Todo cambio de schema lista sus lectores.
+   revienta sv5 en runtime. Todo cambio de schema lista sus lectores. (F-076)
+   sv6 también lee con SQL crudo `albaran_documents_merge.obra_codigo` por `id`
+   (`SQL_OBRA_DEL_DOCUMENTO`, solo lectura).
 4. **`albaran_contrato_lines_merge` la crean sv3 Y sv4** (`IF NOT EXISTS`
    ambos; gana el que arranca primero). Acoplamiento conocido y documentado:
    si se toca ese DDL, se toca en los dos sitios.
@@ -164,6 +173,20 @@ va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
     ha tocado la línea, y eso se decide mirando lo que el revisor **cambió**
     (cantidad, descuento), nunca comparando el importe guardado con el
     recalculado: hay filas en que discrepan a propósito.
+    Desde F-075 (regla 25) `ruesma_comun.importes` también suma el **importe
+    del albarán** (`importe_albaran`), compara dos importes (`difieren`) y
+    controla el pie (`pie_cuadra`).
+    **Cuadrar** (F-106, oct 2026; spec `specs/F-106-precio-al-cambiar-medicion/`;
+    origen AC26/30435 de CECOIS: la fila quedó en Q 48 con el importe leído
+    104,16 y sv9 grabó 48 × 2,17): una fila *cuadra* si
+    `|importe_de_linea(Q, P, d) − I| ≤ TOLERANCIA_CUADRE_EUR` (0,02 €), con
+    `importes.cuadra_linea` (`None` = no comparable: Q, P o I nulos). Es la única
+    regla de cuadre de línea de sv4, sv6 y sv9. Despejar un precio
+    (`importes.unitario_despejado`, 6 decimales) y la regla de editar Q, P, d o I
+    (`edicion_manual.recalcular_fila`) también viven en comun, y lo que sv9 pone en
+    la petición (cantidad con signo y `|I| / |cantidad|` a 6 decimales: la
+    convertida si va vinculada, la del albarán si no) sale SOLO de
+    `alta_sigrid.linea_a_sigrid`, que sv4 enseña como «A Sigrid».
 14. **La familia del albarán la decide IA1; NUNCA una regla determinista**
     (F-043, ago 2026). La clasificación es del **documento** y la devuelve
     IA1 al leerlo, en el bloque `data.clasificacion` —`familia`,
@@ -286,14 +309,20 @@ va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
       hormigón, mortero, combustible, alquiler de maquinaria y residuos) se
       marcan `review_required` con `partida_ausente_familia_destinada`, que
       **no bloquea** la aprobación. Interruptor de vuelta atrás:
-      `ALMACEN_SIN_PARTIDA_ENABLED=false`.
+      `ALMACEN_SIN_PARTIDA_ENABLED=false`. **Excepción: residuos** (F-111,
+      regla 27): una línea de residuos sin partida no va a almacén, y su
+      partida se toma **primero de las líneas del contrato** (parte C): es la
+      **única excepción** a «sv6 no copia la partida del contrato», y solo
+      para líneas de residuos sin lectura; las partidas del contrato se
+      validan contra la lista de la obra (nunca se usan sin validar).
     - **sv4**: «Almacén (sin partida)» es la primera opción fija del combo de
       partida; elegirla, vaciar la partida o el botón «Almacén a todas las
       líneas» (que pisa también las que tienen partida, con confirmación y
       deshacer) escriben partida final NULL + `almacen_elegido` sin tocar
       importes ni la casada: **una fila Sigrid sigue siendo Sigrid** (D4).
       Elegir almacén en una base no arrastra a sus complementarias (D8). Como
-      todo override de sv4, **se pierde al revalorar** (D5; lo arregla F-058).
+      todo lo editado en sv4, **revalorar lo conserva** (F-106 fase B, regla 20;
+      antes se perdía, D5/F-058).
       Fuera de almacén la ficha pinta la partida **final** de la línea, no la
       de su línea de contrato casada, y «Guardar» / «Guardar todas» solo
       envían la partida si el revisor la cambió (vaciarla = almacén; sin
@@ -313,10 +342,11 @@ va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
       obra (la misma consulta agregada de F-052, una vez por pasada):
       **elegible** = identificador fiscal válido (`ruesma_comun.proveedores`:
       CIF/NIF/NIE con su carácter de control) y nombre que casa con el leído
-      (score de F-052 ≥ `RED_PROVEEDOR_CORRECCION_SCORE_MIN`, 1,0: un nombre
-      contiene al otro o todas las palabras de 3+ letras de uno aparecen
-      como subcadena en el otro; **no** exige el nombre completo:
-      «Transportes» casa con «TRANSPORTES PEREZ GARCIA, S.L.»). Aceptado por
+      (similitud de F-073, regla 24, ≥ `RED_PROVEEDOR_CORRECCION_SCORE_MIN`,
+      1,0: el texto de palabras de uno contiene al del otro o todas las
+      palabras de uno casan en el otro; **no** exige el nombre completo:
+      «Transportes» casa con «TRANSPORTES PEREZ GARCIA, S.L.»; una forma
+      jurídica sola, «S.L.», no casa con nadie). Aceptado por
       el humano (2026-10-08): es la red de seguridad; la defensa de fondo es
       F-055 (IA2 elige de los proveedores con contrato en la obra). Uno
       solo ⇒ claro; varios ⇒
@@ -340,6 +370,18 @@ va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
       `manual`. Elegir otro proveedor retira motivo y nota de la corrección
       en la siguiente pasada; los `proveedor_cif_no_casa` de otro CIF
       también caen. `review_required` no baja nunca solo.
+    - **Elegir entre todos los de Sigrid** (F-114, oct 2026): junto al
+      desplegable de sv4, el check «Solo de la obra» (marcado en cada carga,
+      no se recuerda) deja la lista de hoy; desmarcado, el combo busca en
+      `GET /api/sigrid/proveedores/todos?q=` los proveedores **vivos** de
+      Sigrid (`prv` + `con` con `tip = 5`, `emp = 1` y `fecbaj = 0`: la
+      definición con la que sigrid-api resuelve la identidad de un alta sin
+      contrato) por nombre (sin mayúsculas ni acentos) o CIF, mínimo 3
+      caracteres y 50 resultados (`TOP 51` ⇒ «hay más»), uno por CIF con sus
+      fichas vivas («N fichas en Sigrid»: el alta sin contrato puede salir
+      `proveedor_ambiguo`). Sin CIF propios (regla 18). `NO_TOLERA` con
+      `truncated`. Elegir escribe lo mismo que hoy (`proveedor_cif` y nombre,
+      origen intacto); como el CIF existe en `prv`, la red no lo corrige.
 18. **El CIF de Construcciones Ruesma nunca es el proveedor** (F-063, oct
     2026; incidencia de FEYMACO del 2026-10-08). Ruesma es el cliente de
     todos los albaranes y su CIF (A81873903) va impreso en ellos: leído en
@@ -358,6 +400,27 @@ va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
     - Un CIF propio nunca es candidato: se excluye de la lista de la obra,
       de la búsqueda global y de la propuesta/candidato claro de la regla 17.
     - Si el revisor elige a mano un CIF propio (origen `manual`), se respeta.
+    - **Prompts (F-064)**: la IA ya no lo lee como proveedor. sv2 pinta la
+      MISMA lista (`CIFS_PROPIOS_POR_DEFECTO`, con su razón social, ampliada
+      con la `CIFS_PROPIOS` de sv2: mismo nombre, formato y regla que en sv3;
+      si se usa, igual en las dos Container Apps) en el marcador
+      `{empresas_cliente}` del task de IA1 (`application/services/
+      empresas_cliente.py`, sustituido en `_render_task_fase_1` antes del
+      correo). IA1 lee que el proveedor es el EMISOR (membrete, bloque
+      fiscal, pie del Registro Mercantil), devuelve su CIF normalizado y
+      deja `proveedor_cif` null si el único CIF es del cliente. IA2 recibe la
+      lista dentro de `{prompt_fase_1}` y la regla `proveedor_emisor` de
+      `revision_rules.yaml` (los cuatro prompts de fase 2, sin editarlos):
+      confirma SIEMPRE nombre y CIF, los corrige en `documento_revisado.
+      cabecera` (razonamiento `patron_aplicado=proveedor_emisor`, sin campos
+      nuevos; si no lee con seguridad al emisor, conserva lo de fase 1 salvo
+      que sea una empresa del cliente, y entonces CIF null) y prevalece sobre
+      el contexto de Sigrid. sv2 **no filtra** el
+      CIF propio: si la IA falla, llega a sv3 y el descarte de arriba deja
+      su motivo `proveedor_cif_propio:`, que es la métrica de producción.
+      Ningún YAML escribe a mano el nombre ni el CIF del cliente. Para
+      añadir una empresa del grupo: entrada en `CIFS_PROPIOS_POR_DEFECTO`
+      (reconstruir sv2 y sv3). Medición: `python -m evals.comparar_proveedor`.
 19. **Aprobar es registrar en Sigrid** (F-053, oct 2026). Spec:
     `specs/F-053-alta-sigrid/`; decisiones P1–P7 y D1–D4 en
     `progress/spec_F-053.md`.
@@ -377,7 +440,7 @@ va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
       (`QA9999` alquiler de maquinaria, `XA9999` medios auxiliares,
       `MA9999` el resto; `ALTA_SIGRID_PRODUCTO_POR_DEFECTO`), que el
       administrativo cambia en sv4 (`albaran_line_valuations.
-      producto_sigrid`; se pierde al revalorar, F-058).
+      producto_sigrid`; revalorar lo conserva desde F-106, regla 20).
     - **Bloqueo**: con el alta `en_curso`, `incierto` o `registrado`
       (`ruesma_comun.alta_sigrid.ESTADOS_ALTA_BLOQUEANTES`) sv4 rechaza
       desaprobar, guardar, deshacer, borrar, purgar, revalorar, volver a
@@ -387,14 +450,59 @@ va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
       sv3 no borra ni reprocesa un PDF reingresado con alta bloqueante (R45).
       Se desbloquea anulando en Sigrid y pulsando «Ya lo he anulado en
       Sigrid» (sv9 comprueba que el `con.ide` ya no existe ⇒ `anulado`).
-    - **Usuario de Sigrid** (v8): el alta va a nombre de quien aprobó (UPN de
-      Easy Auth, que manda sobre formulario y cuerpo en sv4; parte local
-      casada con `dbo.usu.cod`) o, si no casa, del Respaldo
-      `ALTA_SIGRID_USUARIO_RESPALDO` (`pgris`). El número del proveedor se
+    - **Usuario y empleado de Sigrid** (v8 y F-069, spec
+      `specs/F-069-usuario-empleado-sigrid/`): el alta va a nombre de quien
+      aprobó (UPN de Easy Auth, que manda sobre formulario y cuerpo en sv4).
+      `usu`: la Entrada de la Lista de equivalencias
+      `ALTA_SIGRID_EQUIVALENCIAS_USUARIO` (solo sv9; clave = Login, la parte
+      local del correo de Ruesma), luego el Login casado con `dbo.usu.cod`,
+      luego el Respaldo `ALTA_SIGRID_USUARIO_RESPALDO` (`pgris`); lectura caída
+      o Respaldo vacío ⇒ `usuario_no_resuelto`. `empide`: la Entrada si es un
+      empleado de alta, luego el único empleado de alta de `dbo.emp` con ese
+      correo (`traele`), luego nulo y sigrid-api pone su defecto; nunca
+      bloquea. Los Avisos de resolución quedan en `peticion_json.resolucion`
+      (no viajan a sigrid-api) y el panel de sv4 los enseña como aviso.
+      `ALTA_SIGRID_EMPIDE` se retiró. El número del proveedor se
       compara normalizado con `dca.entref` al buscar altas a mano.
     - **Las reglas compartidas viven en comun** (`ruesma_comun.alta_sigrid`):
       DESDE, Espera, «vinculada», «línea a registrar», producto efectivo y
       estados; sv4 y sv9 deciden con las mismas funciones.
+    - **Precio y descuento a Sigrid (F-110, nov 2026; spec
+      `specs/F-110-descuento-linea-sigrid/`)**. Guarda
+      `ALTA_SIGRID_ENVIAR_DTO` (solo el literal `true`; apagada por defecto; MISMO
+      valor en sv4 y sv9 por `AltaSigridEnvComun`; la enciende el humano tras
+      desplegar). Apagada, todo como F-106: precio neto `|I| / |Q|` sin `dto`.
+      Encendida, cada línea con descuento aplicable (0 < d ≤ 100) va con
+      `dto = round(d, 2)` y el precio **bruto**: P a 6 decimales si
+      `Q × P × (1 − dto)` da el importe al céntimo; si no, el despejado
+      `I / (Q × (1 − dto))` (`ruesma_comun.alta_sigrid.linea_a_sigrid`, única
+      definición para sv9, la ficha de sv4 y su JS). Las vinculadas, igual (sv9
+      no valida el `dto` contra el `ctrpro`: lo hace sigrid-api con avisos
+      informativos `precio_distinto_del_contrato` / `dto_distinto_del_contrato`).
+      Si la línea con `dto` no cuadra a Sigrid o el precio no se despeja (100 %),
+      `linea_no_cuadra` «a Sigrid: …» ⇒ `no_admitido` sin llamar a sigrid-api; si
+      la previa no devuelve el `dto` pedido (± 0,005), `dto_distinto` ⇒ `revisar`.
+      El `dto` solo lo aplica el **modo extendido** de `sigrid/albaran` (contrato
+      v8.4, F-018 de sigrid-api): el clásico y `albaran-directo` lo ignoran sin
+      error, y sv9 nunca los usa. La ficha enseña «A Sigrid: 12 × 0,645 € −7 %» y
+      el panel la columna «Dto %».
+    - **El panel de la ficha** (F-077, spec `specs/F-077-guardar-y-aprobar/`)
+      tiene tres fases (`domain/services/alta_sigrid.fase_alta`): «Alta en
+      curso…» solo mientras sv9 procesa la aprobación vigente (sin fila, fila de
+      una aprobación anterior en estado repetible, o `en_curso` del mismo
+      `approved_at_utc`, comparado como instante) y como mucho **5 minutos**
+      desde la aprobación, sin nada del resultado anterior ni botones; pasados,
+      error de tiempo («Sigrid no ha respondido en 5 minutos…», con «Solicitar
+      alta» solo si `puede_solicitar_alta`); en otro caso, el resultado, con
+      `no_admitido`, `revisar` y `error` pintados como error. Una fila anterior
+      `ya_en_sigrid`, `registrado` o `incierto` es la respuesta (sv9 ignora la
+      aprobación nueva). En «en curso» la ficha consulta cada 3 s `GET
+      /api/documents/{id}/alta-sigrid/fase` (solo lectura: ni escribe el alta ni
+      publica) y recarga una vez al cambiar. Todo motivo del alta se ve con su
+      texto legible (`TEXTOS_MOTIVO_ALTA`, que un test contrasta con las fuentes
+      de sv9) y el código en el `title`; los de una línea sin fila en la tabla
+      del panel (p. ej. un rechazo local sin petición), como «Línea N: …» con N
+      la posición de la fila en la ficha.
 20. **Lo editado en las líneas manda** (F-065 fase 1, oct 2026). Spec:
     `specs/F-065-lineas-editadas-y-reparto/`; decisiones en
     `progress/spec_F-065.md` §v2. Lo aprobado es lo que sv9 da de alta, así
@@ -409,6 +517,28 @@ va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
       vaciar); sin cambios no se escribe importe, su origen, descuento ni
       revisión. El importe solo se recalcula si cambia cantidad, precio o
       descuento (editar la descripción no reetiqueta un importe declarado).
+    - **Cambiar la medición recalcula; teclear el importe despeja el precio**
+      (F-106 R5–R12). Q, P o d cambiados ⇒ `I = Q × P × (1 − d)` y
+      `importe_source = 'calculated'`, sea cual sea el origen del importe (antes
+      un `declared_albaran` se quedaba: CECOIS). El PATCH admite `importe`: se
+      guarda a 2 decimales y P = `unitario_despejado(I, Q, d)` (d no cambia); un P
+      despejado distinto es un precio cambiado (Contrato → Nueva, en una Nueva su
+      derivada). `importe` y `precio_unitario` a la vez, o un importe ≠ 0 con Q 0
+      o d 100 %, son 422 sin escribir. `cuadrar` (`importe` | `precio`) es lo que
+      mandan los botones «Recalcular importe» (como cambiar Q) y «Recalcular
+      precio» (como teclear el I actual) de una fila que no cuadra; sobre una que
+      cuadra no escribe nada. El PATCH escribe solo la fila y su derivada, nunca
+      los originales (grises), y recalcula el total. En la ficha, al teclear el
+      importe se repinta P a 6 decimales (y el importe en rojo si no se puede
+      despejar); viaja `importe` si fue lo último tecleado de precio, importe,
+      cantidad y dto, y si no, P solo si cambió (las tres vías de `enviarFila`).
+    - **La ficha enseña si cuadra** (F-106 R13–R15): una fila a registrar que no
+      cuadra va en rojo con la cuenta en el `title` («48 × 11,20 × (1 − 7 %) =
+      499,97 ≠ 104,16») y sus dos botones (desactivados si está bloqueada o
+      aprobada); una fila con blanca cuyo I ya no es el del albarán lleva «≠
+      albarán: 104,16» (informativo); cada fila a registrar lleva «A Sigrid: 48 ×
+      2,17 €» en el `title` del precio, y visible si difiere de P. El precio se
+      pinta con sus decimales, hasta 6, al menos 2.
     - **Q en la unidad del precio**: la ficha enseña y edita Q =
       `cantidad_convertida ?? cantidad_albaran` e `importe = precio × Q × (1 −
       dto/100)`. Al editar Q, la convertida es Q y la del albarán se deriva
@@ -431,14 +561,49 @@ va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
       pasa a almacén, cambia de producto ni se borra (409 «Línea guardada:
       desbloquéala para editarla») y los masivos se la saltan. «Desbloquear»
       la libera; las dos acciones tienen «Deshacer». Aprobar no exige filas
-      bloqueadas. Revalorar las deja desbloqueadas (F-058).
+      bloqueadas. Revalorar las conserva tal como estaban, bloqueo incluido
+      (F-106 fase B, más abajo; absorbe F-058).
+    - **Guardar y bloquear son independientes** (F-116, nov 2026): la ficha
+      editable guarda sola, sin botón y sin recargar, al salir de CADA celda
+      de una fila (el mismo PATCH de fila sin `?bloquear=1`: aplica con el
+      recálculo de F-106, registra su edición y su «Deshacer», NO bloquea, y
+      revalorar la conserva como cualquier fila editada) y al salir de cada
+      campo de cabecera escrito a mano (fecha, número, forma de pago y notas:
+      `PATCH /api/documents/{id}/cabecera`, solo ese campo, nunca el PUT
+      entero, que pisaría lo que sv3 escribió después de abrir la ficha).
+      Bloquear sigue siendo solo de los botones: «Guardar» de la fila,
+      «Guardar todas», «Guardar» y «Guardar y aprobar», que bloquean las filas
+      con cambios pendientes MÁS las autoguardadas en esa carga. Toda
+      escritura de la ficha pasa por una cola en serie (`fetch` envuelto en
+      `app.js`): los botones esperan a los autoguardados en curso, y salir de
+      la página con escrituras sin terminar pide confirmación. Los fallos del
+      autoguardado se marcan en el campo o la fila, sin `alert`.
+    - **«Guardar» y «Guardar y aprobar» guardan antes las filas** (F-077,
+      sustituye al aviso «Hay N líneas con cambios sin guardar» de F-065 R19):
+      el PATCH de cada fila con cambios, en orden y con la misma validación de
+      partida, y solo si todos van bien el PUT de cabecera. Al primer fallo se
+      para (la fila en rojo con su motivo, sin PUT); las guardadas quedan
+      guardadas y bloqueadas (no es atómico). Con filas guardadas, el aviso de
+      la suma se relee del servidor antes de confirmar. Las tres vías de
+      guardar filas usan la misma función de `app.js` (`enviarFila`).
+    - **El ⚠ de la partida** (F-077) sale solo en filas Contrato con línea del
+      albarán cuya partida leída no coincide con la de su línea de contrato, con
+      el `title` «descripción · [Normalizada: X → Y, F-076] · No coincide con la
+      partida leída en el albarán (X)» (la nota y el ⚠ se excluyen); nunca en
+      Nueva, sintéticas, `manual` ni `reparto`, que no tienen lectura que
+      comparar.
     - **Aprobar valida**: no se aprueba (ficha ni listado) con filas sin
       cantidad o importe («Líneas sin cantidad o importe: 3, 5», posiciones de
       la tabla de la ficha); si la suma de las filas no cuadra con la de lo
-      leído, la ficha pide confirmación (no bloquea). Revalorar, «Guardar y
+      leído, la ficha pide confirmación (no bloquea). Tampoco se aprueba con
+      filas a registrar (importe ≠ 0) que no cuadran («Líneas que no cuadran
+      (cantidad × precio × (1 − dto) ≠ importe): 3»; F-106 R16): las no
+      comparables no cuentan, el «≠ albarán» no bloquea y una fila en almacén es
+      una fila sin partida más (cuadra o bloquea). Revalorar, «Guardar y
       volver a buscar» o elegir otro contrato piden confirmación si hay filas
-      tocadas a mano (`review_models.es_fila_manual`); también «Solo volver a
-      buscar». «Traer líneas contrato» exige la cantidad de cada línea y crea
+      tocadas a mano (`ruesma_comun.edicion_manual.es_fila_manual`, F-106 R22),
+      ahora con «Revalorar conserva N líneas puestas a mano. ¿Continuar?»; también
+      «Solo volver a buscar». «Traer líneas contrato» exige la cantidad de cada línea y crea
       filas válidas para sv9. El almacén (partida final vacía) nunca impide
       aprobar; una fila sin línea de contrato NI derivada sí («revalora»), porque
       la ficha no la pinta y sv9 la mandaría sin vincular.
@@ -459,7 +624,9 @@ va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
       ningún guardado: queda en rojo; el servidor no la valida contra la
       obra). «Origen ✎» es la única vía de reapuntar:
       una línea de contrato deja la fila Contrato con su partida, unidad y
-      precio; «Nueva», Nueva con los valores actuales.
+      precio (y, desde F-078, su descripción en la fila); «Nueva», Nueva con
+      los valores actuales. La descripción de la fila ya no va «solo si se
+      editó» (F-065 CR1/H1): la sustituye la regla 22.
     - **Dividir** (fase 3; absorbe F-016): «Dividir» (o F7; F6 es del
       navegador) reparte una fila en 2–20 partes, cada una con su cantidad y
       su partida (combo de la obra; vacía = almacén); la última se rellena
@@ -477,7 +644,8 @@ va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
       `line_kind = 'reparto'` con `merge_line_id` nulo y `parent_merge_line_id`
       de la blanca de la original, sus campos copiados y en la valoración la
       descripción que enseña la original (la fijada, la de su línea o el concepto
-      de su blanca: sv9 no tiene blanca que leer); `cantidad_convertida
+      de su blanca: sv9 no tiene blanca que leer; desde F-078, la de
+      `fila_a_guardar`, regla 22); `cantidad_convertida
       = qk`, `cantidad_albaran = ca0 × qk / Q` e importe `round(importe0 × qk /
       Q, 2)` (la última absorbe el redondeo: la familia suma lo de antes). El
       origen sigue la regla de editar: con la partida de la original, la de su
@@ -492,6 +660,63 @@ va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
       vincular con producto genérico. El F7 de antes (duplicar) desapareció.
       La columna «Acciones» de la ficha va fija y pegada a la derecha
       (sticky): sus botones no salen nunca de la vista.
+    - **Revalorar conserva lo editado a mano** (F-106 fase B, R19–R30; D8 = c del
+      humano). Cada fila guarda su **edición** en
+      `albaran_line_valuations.edicion_manual_json` (DDL de sv6, defensiva en sv4):
+      `{"v": 1, "campos": {...}, "calculado": {...}, "fila_entera": bool}`, con los
+      campos puestos a mano y sus columnas (`cantidad`, `precio_unitario` o
+      `importe` —el último—, `descuento`, `codigo_partida`, `unidad`,
+      `descripcion`, `codigo_externo`, `producto_sigrid`, `bloqueada`, `origen`) y
+      la fila de sv6 antes de la primera edición (`calculado`: Q, P, d, I, su
+      origen, partida, unidad, descripción y de dónde salió el precio). Las reglas
+      viven en `ruesma_comun.edicion_manual` (`registrar_edicion`,
+      `aplicar_edicion`, `leer_edicion`, `es_fila_manual`). **sv4 la escribe** en la
+      misma transacción de cada vía que escribe una fila: PATCH (los campos
+      cambiados; el importe con un P despejado; el origen si pasa a Nueva),
+      «Origen ✎», almacén y «almacén a todas» (en el mismo UPDATE), producto
+      Sigrid y bloquear/desbloquear; las filas que crea (Añadir, Traer, «+ a
+      Sigrid», partes de Dividir) nacen `fila_entera`, y Dividir registra la Q
+      nueva de la original. **sv6 la reaplica** en `replace_valuation` (toda
+      revaloración): bloquea la cabecera (`FOR UPDATE`), lee las ediciones de la
+      anterior y las aplica a su pareja (`merge_line_id`, o padre y
+      `modifier_source` en una sintética única) con `recalcular_fila`, guardando
+      en `calculado` lo que acaba de calcular; sin pareja la fila se conserva
+      entera si su blanca existe o es una `fila_entera` sin blanca; si su blanca ya
+      no existe se pierde y la cabecera lleva `ediciones_perdidas:N`. Una legada
+      (sin edición y `es_fila_manual`) cuenta como `fila_entera`. Origen Nueva ⇒
+      se recrea su derivada `manual_override` con su P; vinculada a una línea que
+      no es del contrato nuevo ⇒ Nueva con su P y `front_contrato_cambiado`.
+      Total y contadores salen de las filas finales; un PATCH sobre una fila que
+      la revaloración reemplazó es 409 «La valoración ha cambiado: recarga la
+      ficha». La ficha enseña «✋» con el `title` campo a campo («Cantidad: 48
+      (calculado 10)»; una `fila_entera`, «✋ añadida a mano») y **«Volver a lo
+      calculado»** (`POST .../lines/{vid}/volver-a-calculado`): restaura
+      `calculado`, borra la edición, desbloquea y recalcula el total, con
+      «Deshacer»; 409 en aprobado o con alta bloqueante; una `fila_entera` no lo
+      tiene (se quita con «✕»); si la línea calculada ya no existe la fila sigue
+      Nueva. El «✕» de una fila con blanca vuelve al revalorar (como antes).
+    - **Fecha y número de la cabecera** (F-108, oct 2026; spec
+      `specs/F-108-fecha-numero-editables/`). sv4 **guarda la fecha en
+      `AAAA-MM-DD`** (lo que sella sv3 y lo único que admite sv9, `_RE_FECHA`)
+      y **la enseña en `dd/mm/aaaa`**. Admite `d/m/aaaa`, `d-m-aaaa`,
+      `d.m.aaaa` (día y mes de 1 o 2 cifras; año de 2 cifras ⇒ `20aa`) y
+      `aaaa-mm-dd`, siempre día antes que mes; un día que no existe
+      (`31/02/2026`) no se admite. La regla es del dominio de sv4
+      (`domain/services/fecha_albaran.py`, estricta: es entrada humana) y la
+      ficha la repite en `parseFechaEs` (contrastadas en test). El PUT
+      normaliza la fecha (vacía ⇒ `NULL`) y recorta el número; una fecha no
+      admitida o un número de más de 128 caracteres es **422 con `detail` de
+      texto** y no cambia nada. La ficha editable tiene un botón
+      **«Calendario»** que abre el selector nativo (`showPicker`; si no existe,
+      el selector visible y con el foco) sin quitar la escritura a mano; al
+      salir del campo reescribe la fecha en `dd/mm/aaaa` o la marca en rojo
+      con el aviso, y «Guardar» / «Guardar y aprobar» con una fecha mala no
+      envían nada. **No se aprueba** (ficha ni listado, 409) sin fecha
+      `AAAA-MM-DD` real o sin número: «No se puede aprobar: falta la fecha del
+      albarán» / «… falta el número de albarán» / «… la fecha del albarán no
+      es válida: ábrelo y corrígela». El listado y las vistas crudas siguen con
+      la fecha tal cual; las fechas guardadas antes en `dd/mm/aaaa` no se
+      migran (se arreglan al guardar la ficha).
 21. **El código de obra es canónico** (F-070, oct 2026). Spec:
     `specs/F-070-obra-con-cero-inicial/`; decisiones en `progress/spec_F-070.md`.
     Regla del humano: «es crucial que añada el 0 inicial si no es VAR ni
@@ -516,17 +741,338 @@ va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
       esquemas. Los merges ya guardados con 3 cifras **no se migran** (P3):
       los cubren sv4 al consultar y guardar y sv9 al dar de alta.
 
+22. **La fila valorada es la fuente de verdad de la línea** (F-078, oct 2026).
+    Spec: `specs/F-078-linea-guarda-lo-que-se-ve/`; medición y decisiones en
+    `progress/spec_F-078.md`. Principio del humano: «Lo que está en la tabla es lo
+    que debería estar guardado en BBDD, ya que lo ha puesto el humano. No es que
+    sv9 tenga que buscar en muchos sitios, sino que esté bien guardado todo.»
+    - **Cada campo de «Líneas a Sigrid», en su columna de la fila**: concepto →
+      `descripcion_linea`; unidad → `unidad_contrato` (la de Q y del precio); Q →
+      `cantidad_convertida ?? cantidad_albaran`; precio → `precio_unitario_final`;
+      importe → `importe_calculado`; dto → `descuento_albaran_aplicado`; código
+      externo → `codigo_externo`; partida → `codigo_partida_final` (vacía =
+      almacén, regla 16). sv4 pinta cada campo de su columna, sin completarlo con
+      la línea de contrato, la derivada ni la blanca: vacío = vacío (el importe nulo
+      ya no lo calcula la plantilla). Su línea solo da el precio del contrato del
+      `title`, la medición, la descripción de la partida, los avisos ✓/⚠ y la
+      partida casada.
+    - **Una regla, en comun**: `ruesma_comun.linea_valorada.fila_a_guardar`.
+      Concepto: Contrato, el de la fila o el de su línea; Nueva con blanca, el de
+      la fila o el del papel (P1 = (b): no el de su derivada); Nueva sin blanca
+      (manual, reparto, sintética), el de su derivada o el de la fila; si no hay,
+      el de la blanca. Unidad: la de su línea o la de la fila. Precio: el de la
+      fila o el de su línea. Sin conversión (factor = 1): `unidad_albaran` vacía ⇒
+      la unidad y `cantidad_convertida` nula ⇒ Q; con conversión (o factor nulo)
+      no se tocan. La aplican **sv6** a cada registro antes del replace
+      (`completar_registros`: toda rama del pipeline que persista líneas pasa por
+      ahí, lo exige un test), **sv4** en toda vía que crea o reapunta una fila
+      (`_materializar_fila_in_session`: «Origen ✎», «+ a Sigrid», «Traer líneas
+      contrato», «Dividir»; una vía nueva solo tiene que llamarlo; «Añadir línea»
+      nace vacía y así se ve) y el **relleno** de lo anterior
+      (`scripts/rellenar_filas_f078.py` de sv6: solo lectura por defecto;
+      `--aplicar` lo lanza el humano).
+    - **El PATCH de fila** toma el estado actual solo de la fila, guarda la
+      descripción cambiada en `descripcion_linea` en toda fila y la unidad
+      cambiada también en `unidad_albaran` sin conversión. No aplica la regla: lo
+      vaciado se ve vacío.
+    - **Aprobar** (ficha o listado) no deja con filas a registrar sin vincular
+      (`es_linea_vinculada`) sin descripción: «Líneas sin descripción: 3, 5».
+    - **sv9 no busca en otras tablas**. El producto por defecto sigue
+      sin guardarse (regla 19: sv4 y sv9 lo calculan igual). Fuera de F-078: la
+      descripción editada de una Contrato vinculada no llega a Sigrid (F-079).
+    - **sv9 solo da de alta lo que cuadra** (F-106 R17): lee también P y d de la
+      fila (`SQL_LINEAS`); si una línea a registrar no cuadra (regla 13), el alta
+      queda `no_admitido` con el motivo `linea_no_cuadra` (detalle con la cuenta y
+      la referencia de la línea) sin llamar a sigrid-api; si cuadran, la petición
+      es la de siempre, con cantidad y precio de `linea_a_sigrid`. Las altas ya
+      grabadas se listan con `scripts/listar_altas_descuadradas_f106.py` (solo
+      lectura; lo lanza el humano, que decide qué hacer con ellas).
+    - **La edición también es de la fila** (F-106 fase B, regla 20): lo puesto a
+      mano vive en `edicion_manual_json` de la propia fila y sv6 lo vuelve a
+      aplicar al revalorar; ninguna otra tabla guarda overrides.
+
+23. **La partida final es un código de la obra** (F-076, oct 2026). Spec:
+    `specs/F-076-normalizar-partidas/`; medición y decisiones en
+    `progress/spec_F-076.md`. Origen: sigrid-api rechazó con
+    `partida_no_encontrada` los albaranes de T51 (leída `CI.04.18`, la obra tiene
+    `CI.4.18`); sigrid-api compara sin mayúsculas ni espacios, pero no quita ceros.
+    - **Dónde**: en **sv6, al valorar**, antes de IA4, de la rama `no_contract` y
+      de las reglas (también al revalorar con `force`): lo que enseña la ficha es
+      lo que manda sv9. `NormalizadorPartidas` resuelve la partida leída de cada
+      línea contra las partidas HOJA de la obra con
+      `ruesma_comun.sigrid.resolver_partida_obra`: exacta o normalizada con la
+      clave `normalizar_partida` (NFKC, mayúsculas, separadores, sin ceros a la
+      izquierda en segmentos numéricos) ⇒ el código TAL COMO FIGURA EN LA LISTA;
+      si la clave es la de un código NO hoja (`03.02` capítulo), compuesta, sin
+      candidata o con más de una ⇒ no se toca y la línea va a revisión
+      (`partida_fuera_de_lista` / `partida_ambigua_en_obra`, no bloquea aprobar).
+      Nunca por parecido, sufijo ni distancia (H1 de F-049), salvo la excepción
+      de F-117 (siguiente punto).
+    - **Partida equivalente en la obra** (F-117, nov 2026; spec
+      `specs/F-117-partida-equivalente-en-obra/`, medición en
+      `progress/spec_F-117.md`). Excepción a H1 aprobada por el humano el
+      2026-11-05: para una lectura `fuera_de_lista` (no compuesta, no capítulo),
+      `ruesma_comun.sigrid.equivalentes_partida` PROPONE las hojas equivalentes
+      por dos reglas cerradas, sobre los segmentos de `normalizar_partida` del cod
+      y del código completo de cada hoja: **letra** (la lectura no tiene ningún
+      segmento con letra, la hoja sí, y cambiando `03A` por `3` coinciden:
+      `CI.03.08` ⇒ `CI.03A.8`; nunca al revés, `01.03A.02` no va a `01.03.02`) y
+      **sufijo** (lectura de 3 o más segmentos y la hoja termina en ellos:
+      `04.01.07` ⇒ `02.04.01.07`; `01.07` no). Ni prefijo, ni distancia, ni
+      descripción. sv6 la aplica SOLO si es única: valora con ese cod y la línea
+      va a revisión no bloqueante con `partida_equivalente:<leída>><cod>` (en vez
+      de `partida_fuera_de_lista`); con dos o más (0459: `CI.03A.n` y `CI.03P.n`)
+      no toca nada, deja `partida_fuera_de_lista` y añade
+      `partida_equivalente_ambigua:<c1>,<c2>…` (a lo sumo 5, `,+N`).
+      `PARTIDA_EQUIVALENTE_ENABLED=false` (sv6) lo apaga sin redesplegar; necesita
+      la lista de F-076 (`PARTIDAS_OBRA_NORMALIZAR_ENABLED`).
+    - **Rastro** (regla 6): `codigo_partida_albaran` de la valoración conserva la
+      leída; `codigo_partida_final` es la de la lista; motivo
+      `partida_normalizada:<leída>><lista>` sin revisión.
+    - **Una lista, en comun**: `ruesma_comun.sigrid.partidas` (subconjunto
+      aprobado de F-049: SQL de sv4 + `con_obr.emp = 1`, hojas, clave, casado) y
+      `CachePartidasObra` (por réplica: 6 h, 64 obras, fallo recordado 300 s).
+      sv4 lee el combo de partidas de ahí (sin copia; truncada ⇒ `ok=false`) y su
+      aviso ✓/⚠ de partida compara por la misma clave (`coincide_partida`: ✓ con
+      nota «Normalizada: X → Y» si solo difieren en la forma).
+    - **Sin lista** (sin `SIGRID_API_*`, obra vacía, sigrid-api caído, truncado, 0
+      hojas): se valora como antes, WARNING y `partidas_obra_no_disponibles` en la
+      cabecera sin revisión. `PARTIDAS_OBRA_NORMALIZAR_ENABLED=false` lo apaga sin
+      redesplegar. sv9 no cambia: manda `codigo_partida_final`. Lo existente se
+      corrige revalorando desde sv4 (lo editado a mano se conserva, F-106).
+    - **Capítulo y código completo** (F-098, oct 2026; spec
+      `specs/F-098-partidas-por-capitulo/`, T0 en `progress/explore_F-098_T0.md`).
+      Una partida tiene DOS códigos: el **cod** (`obrparpar.cod`, `99.01.64`), que
+      es lo que se guarda en `codigo_partida_final` y lo que sv9 manda a Sigrid, y
+      el **código completo** (`CD.99.01.64`), que es lo que se enseña. El
+      **capítulo** de una hoja es la raíz de su cadena (`CD`, `CI`, `CP`, `ANT.`,
+      `CI.F2`…); el completo es el cod si ya empieza por el capítulo con límite
+      (`CI.4.18`, `CD2.01`) o por la raíz alfabética del capítulo (`CI.01.01` en
+      `CI.F2`), y si no, capítulo + cod con un `.` en medio salvo que el capítulo ya
+      acabe en un signo (`CD.99.01.64`, `ANT.98.01`) (R3, P9). `casar_partida` casa
+      también por el completo (motivo `completa`, que `resolver_partida_obra`
+      trata como `normalizada` con el cod: `CD.99.01.64` ⇒ `99.01.64`); la guarda
+      de no hoja mira también los completos de los no hoja (`CD.99.01` ⇒ fuera de
+      lista). `misma_partida` (✓ de la ficha) y `mostrar_partida` (lo pintado)
+      viven en comun.
+    - **sv4 con F-098**: lee la lista por `CachePartidasObra` propia
+      (`PARTIDAS_OBRA_TTL_S` 600 s, `PARTIDAS_OBRA_MAX_OBRAS` 64,
+      `PARTIDAS_OBRA_FALLO_TTL_S` 60 s; con fallo, la caducada si la hay). La
+      ficha pinta el completo (`partida_mostrada`) y guarda el cod: el combo filtra
+      por chips de capítulo («Todas» por defecto, recordado por obra en el
+      navegador, tope 100), manda el cod al guardar y al dividir, y `ReviewService`
+      traduce a cod un completo tecleado antes de escribir (`traducir_partida`):
+      sin eso, `CD.01.01` ≠ `01.01` pasaba la fila Contrato a Nueva. Lo guardado
+      es siempre el cod.
+
+24. **Proveedor por nombre: un solo criterio y nunca se elige en un empate**
+    (F-073, oct 2026; incidencia 0694 del 2026-10-15: «FEYMACO, S.A.» y
+    «TEYMACO, S.A.» empataban a 0,50 con HIERROS RODRIGO, S.A. y ganaba el
+    primero). Spec: `specs/F-073-proveedor-por-similitud/`; decisiones P0–P7 en
+    `progress/spec_F-073.md`.
+    - **Criterio único** de sv3, `application/services/similitud_proveedor.py`
+      (`similitud_razon_social`): lo usan el atajo por nombre del paso 1, el
+      fallback global del paso 2, la propuesta de F-052, el candidato claro de
+      F-062 (regla 17) y el script de verificación de F-052. Palabras sin
+      acentos, con la puntuación como separador y sin palabras de una letra,
+      formas jurídicas (lista cerrada) ni palabras vacías. Sin palabras, 0
+      («S.A.» sola no casa). Contención del texto de palabras, 1. Si no, el
+      máximo de las dos direcciones (fracción de palabras que casan): por
+      subcadena con 3+ letras, a una edición (Levenshtein, la misma de F-062)
+      con 5+ letras en las dos palabras, o por igualdad con 2. Es simétrico.
+      La obra (`_resolve_obra`) sigue con `_match_score`.
+    - **Elegir por nombre** (`elegir_por_nombre`, atajo del paso 1 y paso 2):
+      agrupa por CIF normalizado y elige solo si el mejor llega a
+      `HEADER_RESOLVER_MIN_SCORE` (0,5) Y saca al segundo CIF el margen
+      (`margen_nombre` del constructor, 0,25, sin variable de entorno; los dos
+      inclusivos). No depende del orden de llegada.
+    - **Empate** en el paso 1: siguen los puntos de nombre y familia sin
+      cambios, sobre todos los de la obra, pero el ganador solo se acepta si
+      es uno de los empatados, por CIF normalizado (F-080, H4 de F-073): si la
+      familia lo separa, `det_familia_obra` con aviso. Si gana un ajeno al
+      empate o los puntos no deciden, va a revisión con el motivo
+      `proveedor_nombre_ambiguo` (sin
+      sufijo; la red no lo retira) y la nota `[AVISO] Proveedor sin CIF: el
+      nombre leído '…' casa por igual con N proveedores…`, con hasta
+      `HEADER_RESOLVER_NOTA_MAX_CANDIDATOS` en orden de puntos y CIF. En el
+      paso 2 un empate no fija CIF ni deja nota (no pisa la del paso 1): solo
+      se registra en el log, como la similitud del mejor y del segundo.
+    - La red por CIF conserva sus reglas (la propuesta de F-052 sigue siendo
+      el primero en empate). La propuesta de sv4 (`_proposeBest`) no está
+      aquí: X4 de F-067.
+25. **El importe del albarán manda; el pie es un control** (F-075, oct 2026;
+    DISCOIN, obra 0686: un albarán con precios y sin contrato salía «Importe
+    valorado —» y no se podía aprobar). Spec: `specs/F-075-importe-leido/`;
+    decisiones del humano en `progress/spec_F-075.md` (PARADA 1 v2) y en
+    `progress/impl_F-075.md` (opción A y M1, 2026-10-18).
+    - **Importe del albarán** = suma con signo de los `precio_neto` leídos
+      (sin IVA, regla 13); nulo si ninguna línea lo trae; **parcial** si
+      faltan algunos (esas líneas no suman y nada las completa: ni el
+      contrato ni `cantidad × precio`). Una sola definición:
+      `ruesma_comun.importes.importe_albaran`, que usan sv3, sv4 y sv6.
+    - **Sin contrato y con importes ⇒ valoración directa.** sv3 publica
+      `q-valoracion` con `codigo_contrato` nulo solo si **no hay contrato
+      seleccionado** (con contrato seleccionado sin líneas, nada, como antes);
+      con el re-fetch de sv4 (`force`) y sin contrato se publica **aunque no
+      haya importes** (F-115 R7, regla 26), para que sv6 sustituya la
+      valoración anterior (`no_contract` si no los trae);
+      el sobre `no_contract` de sv5 lleva `precio_neto_albaran` y
+      `descuento_albaran`; sv6 (`ValoracionDirectaBuilder`) guarda una cabecera
+      `no_contract` con `prompt_key` y motivo `valoracion_directa_albaran` y una
+      línea por línea del albarán: sin IA, sin contrato, sin sintéticas,
+      importe = el leído, factor 1, partida impresa o almacén y una derivada
+      `nueva_no_match` con `codigo_contrato=""`; pasa por `completar_registros`
+      (regla 22) y por la normalización de partidas (regla 23). Completa, es
+      «valorada» (`esta_valorado` no cambia) y la aprueba una persona; sv9 la
+      da de alta sin vincular sin código nuevo. Con alguna línea sin importe
+      (`sin_importe_en_albaran`), no se aprueba hasta completarla. sv4 deja
+      «Valorar ahora» sin contrato si el albarán trae importes.
+    - **Con contrato, como siempre** (lo leído ya manda línea a línea): la
+      valoración vincula la línea a su `ctrpro`. Si el `total_valorado` se
+      aparta del importe del albarán (≥ 0,01 €: sintéticas o líneas sin
+      importe), la cabecera va a revisión con
+      `valorado_distinto_de_albaran:<valorado>!=<albarán>`; no se toca ningún
+      importe.
+    - **El pie** (`base_imponible`, `tipo_iva_pct`, `cuota_iva`,
+      `total_albaran`) lo lee IA1 tal como está impreso, sv2 conserva el de la
+      fase 1 si la fase 2 lo devuelve nulo y sv3 lo guarda en
+      `albaran_documents` y en el merge. **Es un control, nunca una fuente de
+      importes**: `PieGuardService` compara la suma de las líneas con la base o
+      `total − cuota` (`PIE_TOLERANCIA_EUR`, 0,02) y, si no cuadra, motivo
+      `pie_no_cuadra:<suma>!=<pie>` y nota; con solo el total no se compara
+      (nunca se supone el tipo de IVA). No bloquea la aprobación.
+    - **sv4 enseña una sola cifra**, «Importe»: la del albarán si trae importes
+      (rótulo «albarán · sin IVA») y, si no, el valorado (rótulo «contrato»),
+      con la marca ≠ si el valorado se aparta o el pie no cuadra.
+    - **Lo leído manda hasta que el revisor cambia la medición** (F-106): el
+      importe leído de una línea es el de la fila mientras nadie toque Q, P o d;
+      cambiarlos lo recalcula (`calculated`) y la fila enseña «≠ albarán» con el
+      leído, que nunca se modifica (las blancas son de solo lectura). Una fila que
+      no cuadra no se aprueba (regla 20) ni se da de alta (regla 22). La misma
+      expresión SQL portable ordena, filtra y suma en la tarjeta «Importe
+      pendiente» y en las vistas Obras y Proveedores; una valoración sin
+      filas no es un valorado.
+
+26. **Cambiar el proveedor o la obra reinicia contrato y valoración** (F-115,
+    oct 2026; regla del humano: «al cambiar proveedor debe reiniciarse el
+    proceso de busqueda de contrato y valoracion pero no la generacion de
+    nuevas lineas»). Spec: `specs/F-115-cambio-proveedor-reinicia-contrato/`.
+    - **El contrato elegido es del albarán**: sus filas de
+      `albaran_contratos_merge` tienen el CIF y la obra del merge, comparados con
+      `ruesma_comun.contratos.contrato_es_del_albaran` (`normalizar_cif` y
+      `canonizar_codigo_obra`; una fila legada sin CIF u obra no descalifica, un
+      albarán sin CIF u obra no tiene contratos). Sin ninguna fila de ese código
+      no se sabe y no se toca.
+    - **Dónde se quita** (D1): sv4 al guardar la cabecera (el PUT solo acepta un
+      contrato del albarán con el CIF y la obra de ese PUT; si no, NULL, origen
+      NULL y fuera la nota «[AVISO] Contrato X elegido AUTOMATICAMENTE…», y el
+      aviso dice «Proveedor cambiado: …» u «Obra cambiada: …») y sv3 al empezar
+      cada enriquecimiento de contratos (también si faltan datos o Sigrid falla).
+      Al cambiar la obra se conserva el proveedor y se buscan sus contratos en
+      la obra nueva (D2).
+    - **Se rebusca y se revalora, sin regenerar líneas**: el guardado relanza la
+      búsqueda (F-052 D4-A, `force`); `reenrich_by_merge_id` no toca
+      `albaran_lines_merge` ni llama a IA1/IA2; con `force` y sin contrato se
+      revalora sin contrato (regla 25) y sv6 conserva lo editado a mano (F-106).
+    - **Las filas del proveedor anterior no se borran** (D6): sv4 las oculta del
+      bloque y del desplegable, y no carga líneas de una selección ajena.
+    - **La ficha pregunta** antes del auto-guardado del combo si hay contrato o
+      valoración (D3), y **no se aprueba** (ficha ni listado) si
+      `albaran_valuations.contrato_codigo` no es el seleccionado (409, D4).
+    - Aprobado o con alta bloqueante, el cambio se rechaza como siempre
+      (F-065 R4, F-053 R25/R26).
+
+27. **Residuos: contenedores de 3, 6 o 9 m³ y partida del capítulo de gestión
+    de residuos** (F-111, nov 2026; reglas del humano del 2026-10-29; spec
+    `specs/F-111-residuos-contenedores-y-partida/`).
+    - **Tamaño del contenedor** (sv6 `residuos_container_calc.py`, prioridad 2
+      de F-036 R22, que no cambia de orden). Fuentes: los m³ de las líneas
+      «contenedor» de la tabla del contrato > `contenedor_m3` de IA3 > m³ de la
+      descripción de la casada > estándar. **Si el contrato da tamaños, manda el
+      contrato**: el más pequeño en el que caben los m³ (1 contenedor); si no
+      caben en ninguno, paquetes de 6 si el contrato tiene el de 6 y, si no, del
+      mayor. **Si no da ninguno**, los contenedores son de **3, 6 o 9 m³**: el
+      más pequeño en el que caben (≤ 3 → 3, ≤ 6 → 6, ≤ 9 → 9, uno) y con más de
+      9 m³, `ceil(m³ / 6)` de 6, **sin mezclar tamaños** (motivo
+      `residuos_tamano_estandar=<t>m3`; el «6 por defecto» ya no existe). El
+      **precio** es siempre el de la línea casada (el precio general del
+      contrato): cambia la cantidad, no el precio. Si el tamaño elegido no es
+      el que dice la descripción de la casada, la línea va a revisión con
+      `residuos_tamano_distinto_de_casada=<elegido>/<casada>` sin tocar la
+      casada. IA3 (`valuation_residuos`, paso 4) deja `contenedor_m3 = null`
+      cuando el contrato no da el tamaño.
+    - **Partida** (sv6 `partida_residuos.py`, tras la normalización de F-076 y
+      antes de la valoración directa, IA4 y el build): una línea de familia
+      efectiva `residuos` **sin partida leída** (vacía; `ALM` es una lectura)
+      **no va a almacén**: se le busca partida en tres pasos, decididos una vez
+      por documento (parte C, regla del humano del 2026-11-05: «que mire primero
+      en las líneas del contrato si tiene partida; si es de gestión de residuos
+      que coja esa, y si no que busque»). Las **partidas del contrato** son los
+      `codigo_partida` de TODAS las líneas de contrato del sobre que casan con
+      UNA hoja de la obra (`resolver_partida_obra` exacta o normalizada, sin
+      cod repetido; nada de parecidos). **Paso 1**: las del contrato que son del
+      capítulo de gestión de residuos (`ruesma_comun.sigrid.candidatas_residuos`:
+      hojas con un ANTECESOR «GESTIÓN … RESIDUO…», sin las de ajuste; reconoce,
+      no elige) ⇒ rastro `partida_residuos_contrato:<cod>`. **Paso 2**: si
+      ninguna lo es, todas las del contrato (p. ej. `CI.03A.7`, MAQUINARIA
+      AJENA › CONTENEDORES) ⇒ `partida_residuos_contrato_hoja:<cod>`. **Paso
+      3**: si el contrato no aporta ninguna, las hojas del capítulo ⇒
+      `partida_residuos:<cod>`. En cada paso, con **una**, esa, sin IA; con
+      **dos o más**, la IA de sv5 elige por significado SOLO entre esas, en UNA
+      llamada por documento (`POST /v1/albaranes/partida-residuos`, proveedor y
+      modelo de IA4; solo vale un código del conjunto, `null` si duda). Si en el
+      paso 1 o 2 la IA no elige (o falla), la línea **cae al paso 3** con el
+      rastro sin revisión `partida_residuos_contrato_sin_eleccion:<cods>`: como
+      mucho dos llamadas a la IA por documento. Los rastros de asignación van
+      sin revisión y `codigo_partida_albaran` vuelve a la lectura (vacía). Sin
+      capítulo, sin candidata, con la IA caída o sin lista de la obra: a
+      revisión con `partida_residuos_sin_capitulo` / `_sin_candidata` /
+      `_ia_fallo` / `_sin_lista` y **nunca** `almacen_sin_partida` (la partida
+      queda vacía y el revisor elige a sabiendas). La obra se lee una vez por
+      valoración y la lista sale de la misma caché que F-076.
+      `PARTIDA_RESIDUOS_ENABLED=false` (sv6) apaga la parte de la partida; la del
+      tamaño no tiene interruptor. Lo ya valorado cambia solo al revalorar.
+
+28. **La recepción del correo es la referencia del AÑO; la fecha la lee la IA y
+    nadie la corrige** (F-112, nov 2026; decisión del humano: «la fecha la lee
+    la IA», y «ia2 revisara tambien la fecha [...] el problema vendra cuando
+    estemos en un cambio de año»). Spec: `specs/F-112-anio-fecha-albaran/`.
+    - **La referencia**: el día de `ContextoCorreo.recibido_utc` (el
+      `receivedDateTime` de Graph que sv1 deja en el blob del correo desde
+      F-048) pasado a **Europe/Madrid** (un correo de las 23:30 UTC del 31-12 es
+      del 01-01). La calcula el worker de sv2 UNA vez
+      (`application/services/fecha_recepcion.py`, `fecha_recepcion_de`) y la da
+      igual a las dos fases. Sin correo o sin `recibido_utc` válido, sin
+      referencia (nota fija), nunca «hoy». Al prompt solo llega la fecha ISO.
+    - **IA1** la lee en `{fecha_recepcion}`, tras la regla de `fecha` del task de
+      `albaran_factura_es`; **IA2** la revisa SIEMPRE en su sección «Fecha del
+      albarán (revisión obligatoria)» (`{revision_fecha}` en los cuatro
+      `albaran_revision_fase2_*`), con razonamiento `anio_fecha_recepcion` si
+      corrige el año. Las dos con la misma **Regla del año** (una constante): la
+      fecha es igual o algo anterior a la recepción; día y mes del papel
+      posteriores a los de la recepción ⇒ año anterior (28-12 con correo del
+      03-01); un año legible y plausible del papel manda; el año nunca sale de
+      una norma impresa (R.D. 553/2020).
+    - **Nadie corrige la fecha en código**: sv2 pasa la `cabecera.fecha` de la
+      IA tal cual. Las redes siguen como estaban: sv3
+      `fecha_albaran_fuera_de_rango` y sv9 `fecha_no_plausible`; la corrección
+      a mano es de sv4 (F-108). Lo mide `python -m evals.comparar_fecha`.
+
 ## Acceso a datos y sistemas externos
 
 - **PostgreSQL `albaranes`** (Azure Flexible Server compartido
   `psql-albaranes-rs9k2`): sv3 dueño del schema (también del DDL de
   `albaran_altas_sigrid`, F-053); sv4 lectura+escritura de revisión (lee el
   alta, nunca la escribe); sv5 SOLO lectura; sv6 dueño de las 3 tablas de
-  valoración (columna `producto_sigrid`, que escribe sv4); sv9 lee merge y
+  valoración (columnas `producto_sigrid` y, desde F-106, `edicion_manual_json`,
+  que escribe sv4) y lee `obra_codigo`
+  del merge (F-076, regla 23); sv9 lee merge y
   valoración y escribe SOLO `albaran_altas_sigrid`; sv1 solo `workflow_runs`. Cambios a nivel de servidor afectan a otros
   proyectos: prohibidos desde aquí.
 - **Sigrid (ERP)**: SOLO vía `sigrid-api` (function key), nunca SQL directo.
-  Leer: cualquier servicio. **Escribir: SOLO sv9** (F-053), con el alta de
+  Leer: cualquier servicio (sv3, sv4, sv9; desde F-076, sv6: solo `sql/read`
+  de las partidas de la obra, con caché; y sv2, la lista de obras activas del
+  prompt de IA1 por `sql/read`, con credenciales en Azure desde F-085). **Escribir: SOLO sv9** (F-053), con el alta de
   albarán (`sigrid/albaran`, modo extendido) y `concepto-grafico`, nunca
   `sql/write`, y solo con `ALTA_SIGRID_COMMIT=true`, que activa el humano;
   desde local, nunca (en local `ALTA_SIGRID_COMMIT` no se pone).
@@ -550,6 +1096,27 @@ va a SharePoint (PDF del albarán, JSONs de IA, PDF del contrato).
   `GRAPH_KEY`. SharePoint es el almacén durable de documentos.
 - **APIs LLM**: Anthropic/OpenAI/Gemini (sv2 y sv5, flags `ENABLE_*`).
   Las claves llegan por entorno/Key Vault, jamás en código ni en specs.
+  Qué gobierna cada fase (F-085; valores vigentes, cuota y vuelta atrás en
+  `azure-apps/albaranes.md`, «Modelos de IA por fase»):
+
+  | Fase | Servicio | Proveedor | Modelo |
+  |---|---|---|---|
+  | IA1 | sv2 | `IA_PRIMERA_FASE` | el `*_MODEL` de ese proveedor (hoy `GEMINI_MODEL`) |
+  | IA2 | sv2 | `IA_SEGUNDA_FASE` (defecto `openai`) | ídem (hoy `OPENAI_MODEL`) |
+  | IA3 | sv5 | `IA3_PROVIDER` (vacía: TODOS los habilitados, primario claude > gemini > openai) | ídem (hoy `OPENAI_MODEL`) |
+  | IA4 | sv5 | `IA4_PROVIDER` (vacía: el primero habilitado) | ídem (hoy `OPENAI_MODEL`) |
+
+  IA2 corre **siempre**: el worker de sv2 hace fase 1 + fase 2 sin condición
+  (`WORKER_CON_FASE2` no la lee nadie: se quitó de `create_capps.ps1`, pero en
+  Azure sigue declarada con `false`, sin efecto, hasta P2). sv5 habilita OpenAI desde
+  F-085 (`ENABLE_OPENAI=true`, misma clave de Key Vault que sv2: la cuota de
+  OpenAI es compartida) y no arranca si `IA3_PROVIDER`/`IA4_PROVIDER` nombran un
+  proveedor desconocido o apagado; al arrancar escribe
+  `[svc5][wiring] IA3=<proveedor>/<modelo> IA4=<proveedor>/<modelo> forzar_herramienta=<bool>`.
+  sv5 lee `ANTHROPIC_FORZAR_HERRAMIENTA` (F-086; defecto `true`, la herramienta
+  forzada de siempre): un Claude 5.5 en sv5 necesita `ANTHROPIC_FORZAR_HERRAMIENTA=false`,
+  porque su API rechaza con 400 el `tool_choice` forzado. sv2 no la lee y sigue
+  forzando la herramienta.
 - **Colas y blobs**: Azure Storage en la nube; **Azurite en local**
   (`COLAS_CONNECTION_STRING`) — desde local nunca contra las colas reales.
 - Los unit tests no tocan NINGUNO de estos sistemas: mocks y fixtures.
@@ -568,7 +1135,13 @@ rollback: `docs/referencia/dominio_negocio_albaranes.md` §6–§7.
   imagen**: tocar `ruesma_comun` obliga a reconstruir sv2, sv3, sv5 y sv6
   — un fix en comun sin rebuild no existe en Azure. Excepción conocida:
   `ruesma_comun.sigrid` y `ruesma_comun.obras` (F-052, F-070) solo los
-  importan sv3, sv4 y sv9. En F-052 se reconstruyeron en orden **sv3 → sv4**
+  importan sv3, sv4, sv9 y, desde F-076 (comun 0.8.0, `sigrid.partidas`), sv6.
+  F-076 despliega en orden `set_partidas_sv6.ps1` → sv6 → sv4 (sin DDL ni
+  cambio de mensajes). F-098 (comun 0.9.0: capítulo, código completo, motivo
+  `completa`) despliega **sv6 → sv4**, sin DDL, sin cambio de mensajes ni de
+  sigrid-api y sin script de configuración (las variables `PARTIDAS_OBRA_*` de
+  sv4 tienen defecto); sv9 no se redespliega (manda la final tal cual, R30).
+  En F-052 se reconstruyeron en orden **sv3 → sv4**
   (sv3 aplica el DDL de `contratos_busqueda_*` que el ORM de sv4 lee); el
   cambio de `obras` de F-070 no lleva DDL ni contrato de mensajes y vale en
   cualquier orden: recomendado **sv4 → sv3**, y sv9 sale con F-053 desde un

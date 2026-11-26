@@ -1,117 +1,400 @@
 <!-- progress/current.md -->
 # Trabajo en curso
 
-**F-074 · `spec_ready` (2026-10-15), prioridad 1 (pedida «alta» por el humano), rigor `critico`** — un albarán de
-varias páginas es UN albarán (DISCOIN 2613570, obra 0686: un PDF de 2 páginas salió como dos albaranes). Spec en
-`specs/F-074-albaran-varias-paginas/`, informe en `progress/spec_F-074.md`; rama `feature/F-074-albaran-varias-paginas`,
-worktree `../albaranes-F-074`. Propuesta: sv1 pide a la IA (Gemini, una llamada por PDF de 2+ páginas) dónde empieza cada
-albarán y entrega un documento por grupo; el código solo separa; apagada por defecto; solo se despliega sv1.
-**Para validar por el humano (PARADA 1)**: P1 dónde (recomendado sv1 con IA; descartado juntar en sv3), P2 redes que
-solo separan (80 / 10 / 30), P3 no tocar el prompt de IA1 en F-074, P4 sin backfill (reenviar el correo y papelera a
-mano), P5 encendido con `set_segmentacion_sv1.ps1`, P6 fotos sueltas fuera. T0 opcional (SQL de solo lectura, Anexo A).
+**F-111 · CERRADA (`done`, 2026-11-07).** Resumen en `history.md`. Seguimiento (humano): revalorar los 6 documentos de residuos que faltan (0686 1909 B y 2910 B, 0697 462044, 0459 460978, 0669 29900001672005, 0687 SS-0000168); el líder puede repetir `scripts/medicion_F-111/run.ps1 m1_residuos.py` para verlos. Worktree `../albaranes-F-111` retirado.
 
-**F-070 · `blocked` (2026-10-15): review APPROVED (pasada 2), equivalente #17 aceptado por el humano, fusionada en `dev`.** Espera la MANUAL T13 del humano (desplegar sv4 y luego sv3; comando en el bloque «F-070 · MANUAL T13»). Al verificarla en pantalla, pasa a `done`.
+**Punto de reanudación (2026-11-11):** F-112, F-117, F-098 y F-076 cerradas y desplegadas; dev y azure-apps subidos (push del humano el 2026-11-11). Siguiente fijo: T13 de F-112 hacia el 2026-11-24. **2026-11-11:** F-077 cerrada; F-100 relanzada (T8, libro IA4). **2026-11-12/13:** arnés 1.10.0 en `dev` (`progress/arnes_1.10.0.md`), push del humano el 2026-11-13 (dev y azure-apps). **F-100 T8**: propuesta rellenada (66 SI, 28 NO, 16 `?`; `progress/explore_F-100_T8.md`), espera la validación del humano (las 16 `?`, «bolsa» por descripción o por código, HOR-004·2); después T9 y fusionar `dev` en la rama (arnés nuevo). Opcional: retirar worktrees viejos (22 en `PycharmProjects`, 28 de mutación de F-047 en `Temp`), siempre quitando antes las *junctions*.
+- **`.venv` de la raíz rehecho (2026-11-07)** tras vaciarlo `git worktree remove` (ver memoria «worktree-remove-junctions»): requirements de los servicios + comun[llm,azure,markdown] + pytest, coverage, ruff y **openpyxl** (lo piden los tests de la raíz y no está en ningún requirements). `init.sh` verde. Desde PowerShell, `bash` es el de WSL (no instalado): usar `& "C:\Program Files\Git\bin\bash.exe" harness/init.sh`.
+- **F-112** `done` (2026-11-11): desplegada el 2026-11-10 (sv2 `r20261110-1643`), verificada en el log. Resumen en `history.md`. **T13 (líder, solo lectura)**: hacia el **2026-11-24**, la SQL de design §8 sobre lo creado desde `2026-11-10T15:46` (línea base 12 %, 21 de 158), anotada en `progress/impl_F-112.md`; se repite en enero de 2027.
+- **F-118** (incremento sin tarifa ⇒ importe 0 y aprobable) y **F-119** (unidad desde el contrato o UD por defecto): `pending`, dadas de alta el 2026-11-06; falta spec.
+- **Traiber 0707** (1261029152341 y 1261029123045): pregunta abierta al humano sobre el precio (HA-25 a 96,20 frente al HA-30 a 102,20 de la partida 02.02.04, y si los 11 €/m³ «INCREMENTO SUMINISTRO» son la revisión anual de 2026). Contorno dado: importe 0 en las filas 2 y 4.
+- **sigrid-api**: contrato **v8.5** publicado el 2026-11-09 (enmienda 1 de su F-008, `7b7a2e1`): la naturaleza de las líneas sin vincular sale de la ficha del producto; en la empresa 1 `MA9999` pasa a `MA1501` / `CDMA15`. Sin cambios de código en albaranes; documentado en `azure-apps/albaranes.md` §10 y en notas de F-053 (2026-11-09). La vieja `SIGRID_ALBARAN_NATURALEZA_POR_PRODUCTO` se borró de Azure el 2026-11-11 (aviso de sigrid-api; previa sigue en `MA1501` / `0404.CDMA15`; `azure-apps` actualizado, sin push).
+- **F-110**: T21 HECHA (2026-11-08): sv9 y sv4 en `r20261108-1033`; `ALTA_SIGRID_ENVIAR_DTO=true` en las dos. **OJO: `infra/00_capps_vars.ps1` sigue versionado en `"false"` (lo exige `test_f110_r20`): relanzar `set_alta_sigrid.ps1` apagaría el dto; al cerrar F-110, fichero a `"true"` y ese test actualizado juntos.** Espera T22 del líder tras la primera alta con dto (0 de 146 a 08-11).
+- **Limpieza de bloqueadas, comprobaciones en solo lectura del 2026-11-08:** F-064 T12 VERDE (170 merges desde el despliegue, 0 con `proveedor_cif_propio:`). F-104 M3 sigue a la espera (0 altas con `retencion_del_contrato`). F-085: log de sv5 `IA3=openai/gpt-6.1-sol IA4=openai/gpt-6.1-sol`, sin Traceback. F-076 T19 aún NO verde: `medir_f076_partidas` da 3 pendientes «normalizable sin normalizar» y los 11 documentos de T19 siguen sin aprobar. F-098: siguen las 2 líneas `CD.21.02.21` de 3ac58fca; su commit 8fc47ef (T18 hecha) está solo en la rama. Orden acordado por medir: F-076 T19 antes de desplegar F-117; F-117/F-118/F-119 antes de T11 de F-100 o después de T21; IA3/IA4 de F-083 tras F-100 y desde `dev`, no desde su worktree. A revisar por el humano: alta `incierto` bb25c874 (`tiempo_agotado`, 23-10).
+- **Chrome del 2026-11-08 (líder, pedido por el humano):** 14 «Valorar ahora» hechos (9 de T19 de F-076 y 5 de residuos de F-111, 10:57–11:00 UTC). `89e463a7`, `bef66bce` y `a848c4cf` no se pudieron: botón deshabilitado (con contrato; por `app.js`, la ficha cree que hay una valoración en curso). Tras revalorar, `medir_f076_partidas` sigue en 3 «normalizable sin normalizar» pendientes: T19 NO verde. **F-098 T20 no se puede hacer como dice la spec:** reelegir la misma partida no envía nada (`partidaParaEnviar` da null si el valor pintado no cambia), así que 901 y 902 de 3ac58fca siguen con `CD.21.02.21` y solo quedaron `bloqueada=TRUE` por el «Guardar» de fila. **Resuelto el mismo día (humano: «inténtalo»):** «Valorar ahora» en 3ac58fca (12:05 UTC) deja las 2 líneas (ids nuevos 1442 y 1443) con final `21.02.21`, siguen bloqueadas. La T20 debe decir «revalorar», no «reelegir». `89e463a7`, `bef66bce` y `a848c4cf` también tienen valoración de hoy (10:58–10:59 UTC, status ok) aunque el botón no se pulsó: causa sin averiguar. Las 3 líneas «normalizable sin normalizar» de T19 son las 3 `CI.04.18` ⇒ `CI.4.18` de `355449d9`: corregidas a mano el 2026-11-08 y medición en 0. El humano descarta la corrección de 10802b4f.
+- **Del humano**: corregir 4839 B en Sigrid; push de `azure-apps`.
 
-**F-070 · `in_progress` (2026-10-14), urgente, prioridad 1, rigor `critico`** — la obra siempre con el 0 inicial
-salvo VAR y POSTV2 (HERMANOS SAN JUAN: merge con `686`, combos de sv4 vacíos). Spec en
-`specs/F-070-obra-con-cero-inicial/`, informe en `progress/spec_F-070.md` (PARADA 1 APROBADA: P1 regla tal cual, `900`
-⇒ `0900`; P2 solo VAR y POSTV2; P3 sin corregir merges guardados). Rama `feature/F-070-obra-con-cero-inicial`, worktree
-`../albaranes-F-070` (*junction* `.venv` de sv4; quitarla con `cmd /c rmdir` antes de `git worktree remove`). `dev`
-(`4f1e802`, F-053 v8) fusionado en la rama. **Pasada 2 hecha (2026-10-15, CR1 de `progress/review_F-070.md`), pendiente de review**: campaña a mano rehecha, 17/18 muertos y el #17 superviviente equivalente **pendiente de la aceptación escrita del humano**; O2, O3 y O4 aplicadas (O1 no). Pasada 1: T1–T12 y T14 hechas
-(informe `progress/impl_F-070.md`; mutación 4/4 de la herramienta y 18/18 a mano; cobertura 100 % de 28 líneas;
-`azure-apps` `0136e1a`, sin push). `init.sh` tal cual en el worktree sale KO solo porque sv3/sv4/sv9 importan la comun
-del árbol principal (`dev`); con la comun de la rama, `ENTORNO LISTO` (detalle en el informe, T14). Pendientes del
-humano: T0 (opcional) y T13 (despliegue sv4 → sv3 tras fusionar).
-Orden de despliegue: sv4 → sv3; sv9 con F-053.
+**F-116 · CERRADA (`done`, 2026-11-02).** Resumen en `history.md`.
 
-### F-070 · MANUAL T13 del humano (tras el APPROVED, la fusión en `dev` e `init.sh` en verde en el árbol principal)
+- **Implementer, hecho:** T1–T12 y T15 (un commit por tarea). Informe `progress/impl_F-116.md`, mutación `progress/mutacion_F-116.md`, `azure-apps` `ec9ed4d` local sin push. Pendientes MANUAL: T13 (M1, líder, Chrome y Edge con sv4 local) y T14 (humano despliega sv4 sola; líder M2 de solo lectura).
+- **Desviaciones justificadas** (detalle en el informe §3): (1) `test_f098_r21` cuenta lo mismo que el declarado `test_f106_r12` (3 ⇒ 4) y no estaba en la lista de R30; (2) cinco listas de funciones extraídas de tests viejos de JS añaden `_estadoCola`, `encolar` y `filasParaGuardar` (ninguna aserción tocada); (3) el `blur` de las celdas se engancha en `wireAutoguardadoFilas()` (llamada justo después de `wireConciliaEdit()`), no dentro de esta; (4) el autoguardado de cabecera compara con lo último encolado si lo hay (si no, cambiar y volver atrás con la petición en vuelo dejaba guardado el valor intermedio); (5) `filasParaGuardar(filas, conCambios)` recibe las de `filasConCambios`.
+- **Entorno del worktree:** suites con `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-116\services\albaranes-comun` y `ARNES_SIN_CACHE=1`. *Junction* `.venv` de sv4 creada (a la del árbol principal): quitarla con `cmd /c rmdir` antes de `git worktree remove`.
 
-Desplegar sv4 y después sv3 (design §6; sin DDL, cualquier orden vale). sv9 NO: sale con F-053 desde un `dev` con F-070.
+- **Respuestas leídas en código (design §1):** «bloquear» = `bloqueada = TRUE` + quitar el aviso «revisa la cantidad» + `bloqueada` en la edición; el PATCH de fila sin `?bloquear=1` ya existe, escribe `edicion_manual_json` y su deshacer, y sv6 reaplica toda fila con edición, bloqueada o no ⇒ **un autoguardado sí sobrevive a revalorar** y enseña «✋» al recargar. Campos de cabecera escritos a mano: fecha, número, forma de pago y notas (proveedor/CIF/obra son `readonly` y sus combos ya guardan solos).
+- **Decisiones para el humano (design §8), todas con (a) recomendada:** D1 endpoint propio `PATCH /api/documents/{id}/cabecera` (el PUT entero pisaría lo que sv3 escribe después, p. ej. el contrato auto-seleccionado); D2 «Guardar todas»/«Guardar»/«Guardar y aprobar» bloquean también las filas autoguardadas en esta carga (si no, casi nunca bloquearían nada); D3 una cola única en serie para toda escritura de la ficha (envolviendo `fetch`); D4 sin repintar ✋/total hasta recargar; D5 partida no válida ⇒ nada de esa fila; D6 aviso al salir solo con guardados en vuelo; D7 una entrada de «Deshacer» por autoguardado; D8 fallos sin `alert`, con marca.
+- **Tests viejos que cambian (R30):** `test_f077_r12_una_sola_peticion_patch_de_fila` y `test_f106_r12_las_tres_vias...` (3 ⇒ 4).
+
+**F-110 · `blocked` (2026-11-02): review APPROVED (`progress/review_F-110.md`), T1/T17/T18/T20 hechas (`progress/manual_F-110.md`), equivalentes 6, 15 y 16 aceptados por el humano; altas en neto se quedan así. Espera T21 (humano): `.\deploy.ps1 -Only sv9,sv4` → `.\check_deploy.ps1` con la guarda apagada; después `ALTA_SIGRID_ENVIAR_DTO = "true"` en `infra/00_capps_vars.ps1` y `.\set_alta_sigrid.ps1`. Luego T22 (líder, solo lectura: primera alta real con dto).**
+
+- **Implementer, hecho (2026-11-01):** T0, T2–T16, T19, T23 (un commit por tarea; último `1b11ab4`). Mutación completa `progress/mutacion_F-110.md` (108 mutantes; 15 supervivientes cubiertos con tests nuevos, 3 equivalentes). init.sh verde. Pendientes MANUAL: T1, T17, T18 (incluye el aviso 2), T20, T21 (humano), T22. Siguiente paso: reviewer.
+
+**F-108 · CERRADA (`done`, 2026-11-01).** Resumen en `history.md`.
+
+- **Implementer (2026-10-31), hecho:** T1–T10 (un commit por tarea). Informe `progress/impl_F-108.md`, mutación `progress/mutacion_F-108.md`. Pendientes MANUAL: M1 (líder, Chrome/Edge con sv4 local), M-D (humano, despliegue de sv4 sola), M2 (líder, solo lectura en producción), M3 (humano, las 2 fechas `dd/mm/aaaa`), T11.
+- **Desviaciones justificadas** (detalle en el informe §3): (1) R11 se comprueba lo ÚLTIMO al pasar a aprobado (tras líneas y contrato), para que los avisos de F-065/F-078/F-106/F-115 sigan saliendo igual; (2) los fixtures compartidos `f053_sv4_bbdd` y `f065_bbdd` ganan fecha y número, y 3 tests ajustan su payload (ninguna aserción relajada); (3) tres tests de JS viejos añaden las funciones nuevas a su lista de funciones extraídas; (4) la `<dd>` de solo lectura que cita design §3 es la de las vistas crudas: sigue sin filtro (R23, §4.4).
+- **Entorno del worktree:** suites con `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-108\services\albaranes-comun` y `ARNES_SIN_CACHE=1`. *Junction* `.venv` de sv4 creada (a la del árbol principal): quitarla con `cmd /c rmdir` antes de `git worktree remove`.
+
+**F-114 · CERRADA (`done`, 2026-10-31).** Check «Solo de la obra» o todos los proveedores de Sigrid. Review APPROVED (pasada 3), T8 en verde, desplegada con el sv4 `r20261031-1506`. Pendiente sin bloqueo: O1 de la review (R10 por el texto del error; propuesta `!currentObra()`).
+
+**F-113 · CERRADA (`done`, 2026-11-01).** Resumen en `history.md`.
+
+**F-106 · CERRADA (`done`, 2026-10-31).** Resumen en `history.md`.
+
+**F-100 · `blocked` (2026-10-28): parte A (T1–T7, banco VAL) con review APPROVED** (`progress/review_F-100.md` en su rama, pasada 1). Espera a F-106 en `dev` para la medición ANTES (T8–T11; T10 y T11 de pago, las lanza el humano). Antes de T11: (O1) que el humano acepte los 6 mutantes equivalentes; (O2) corregir la fila «valoración» de `evals/README.md:257` (mide importe, precio y su fuente, no la cantidad); (O3) fusionar `dev` antes de T11, nunca entre T11 y T21; (O4) decidir si el banco normaliza las partidas como producción (F-076) antes de IA4.
+
+**F-086 · `blocked` (2026-10-25): parte A (código) con review APPROVED (`progress/review_F-086.md`), fusionada en `dev`; espera a F-100 en `dev` (D1 = a) para B y C.** Pendientes, con su comando exacto en design §6: T9/M1 (humano: desplegar sv5 con A sin cambiar variables; puede ir con la T10 de F-085), T10/M2 (humano, de pago: medición de IA3 con `--repeticiones 3`, tras F-100), T11/M3 (veredicto con el criterio de D2 y coste mensual), T12 (`$ANTHROPIC_MODEL_SV5` en `create_capps.ps1`, D5), T13/M4–M5 (variables de sv5 en Azure y verificación en el log; M6 vuelta atrás), T14 (cierre). Antes de `git worktree remove`: quitar la *junction* `.venv` de sv4 con `cmd /c rmdir` — Opus 5.5 en IA3. Spec en `specs/F-086-opus-ia3/`, rama `feature/F-086-opus-ia3`, worktree `../albaranes-F-086`. Rigor `critico`. **PARADA 1 cerrada por el humano el 2026-10-24 («ok a f86»): D1–D6 = (a)** (design §9). Alcance de esta pasada: solo A (T1–T8); B (medición de pago) y C (producción) esperan a F-100 en `dev` (D1): tras APPROVED de A, F-086 queda `blocked`.
+
+- **Implementer (2026-10-25), hecho:** T1–T7 de la parte A (un commit por tarea) y T8 salvo la review: informe `progress/impl_F-086.md`, mutación `progress/mutacion_F-086.md` (4/4 de la herramienta + 24/24 a mano, 0 supervivientes), `azure-apps` `b9b6564` local sin push. Lista para la review de A.
+- **Entorno del worktree:** suites con `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-086\services\albaranes-comun` (forma Windows; la `/c/...` no surte efecto): sin él, sv5 y comun prueban la comun del árbol principal y `init.sh` sale en rojo (R12). *Junction* `.venv` de sv4 creada para que `init.sh` no dé KO: quitarla con `cmd /c rmdir` antes de `git worktree remove`.
+- **Desviaciones justificadas** (detalle en `progress/impl_F-086.md`): (a) una aserción de `test_f085_wiring.py` gana `forzar_herramienta: True` (R3); (b) la fixture de `test_f083_fases.py` carga la herramienta de sv5 y su expectativa de sv5 añade `tool_description` (R13); (c) `infra/README_capps.md` también corregido; (d) *junction*; (e) dos tests intermitentes por `duration_ms` arreglados (`53baed8`). `$ANTHROPIC_MODEL_SV5` queda en la parte C (T12), como dice la spec.
+
+**F-098 · CERRADA (`done`, 2026-11-08). Resumen en `history.md`. Lo de abajo queda como referencia** — selector de partidas por capítulo (como partes) y partida con su código completo. Rama `feature/F-098-partidas-por-capitulo`, worktree `../albaranes-F-098`. Spec en `specs/F-098-partidas-por-capitulo/` (v2; T0 de lectura en `progress/explore_F-098_T0.md`). Servicios: comun, sv4; sv6 y sv9 solo tests; sin DDL ni cambios en sigrid-api.
+
+- **Decidido (design §8):** P1 = a (se guarda el cod, se enseña el completo); P2 = a (`paride` fuera); P3 = a (chip compartido, recordado por obra, «Todas»); P4 = b (las 2 líneas con prefijo de la 0686 se corrigen a mano; R32 retirada); P5 = a (caché 600 s); P6 (capítulo = raíz, sin bajar de nivel; búsqueda en toda la lista; se manda el cod de la lista, nunca la lectura recortada); P7 y P8 fuera; P9 = a (cod con la raíz alfabética de su capítulo ⇒ tal cual: `CI.01.01` en `CI.F2`).
+- **Para el humano al revisar la v2 (sin bloquear):** la regla de P9 se ha concretado como «raíz alfabética del capítulo» (`CI.F2` ⇒ `CI`), no como «cualquier cod que empiece por letra»: así no cambia nada en CD/CI/CP y `P4.01.01` de la 0696 sigue pintándose `CD.P4.01.01` (design §7 R-2). Consecuencia aceptada: en la 0692 una lectura `CI.F2.01.01` queda `fuera_de_lista` (design §7 R-3).
+- **Despliegue** (humano): comun 0.9.0 ⇒ sv6 → sv4, con la secuencia pendiente de F-076 (T18) hecha antes o a la vez.
+- **Implementer (2026-10-25), hecho:** T1–T17 y T19 (un commit por tarea; T12 y T13 juntas en `410b13f`). Informe `progress/impl_F-098.md`, mutación `progress/mutacion_F-098.md` (118 mutantes, 117 muertos, el superviviente matado por un test nuevo), `azure-apps` `ddbe825` local sin push. `init.sh` tal cual en rojo solo por el entorno del worktree (sv4/sv6 importan la comun 0.8.0 del árbol principal); con `PYTHONPATH` a la comun del worktree, verde (cobertura 100 % de 243 líneas). Entorno: suites con `PYTHONPATH` a la comun del worktree (si no, sv4/sv6/sv9 prueban la comun 0.8.0 del árbol principal); *junction* `.venv` de sv4 creada (quitarla con `cmd /c rmdir` antes de `git worktree remove`).
+- **Review pasada 1 (REJECTED) atendida (implementer, 2026-10-25):** cambios 1–6 de su §7 (los 5 mutantes de plantilla de su §4 mueren, tabla en `progress/impl_F-098.md` §6) y (a)/(b) de su §8 por decisión del líder (`codigoParaEnviar` sin cods repetidos; «Traer líneas contrato» busca por `partMostrada`). `init.sh` con `PYTHONPATH` y `ARNES_SIN_CACHE=1` en verde sobre `a19b78c`; tal cual, rojo solo por el entorno del worktree. Lista para la pasada 2.
+- **Desviaciones justificadas (implementer):** (1) R5 dice «tests de F-076 sin tocarlos», pero la spec cambia lo que tres de ellos fijan literalmente: `test_f076_r4_motivos_declarados` (design §5.1 mete `completa` en `MOTIVOS_PARTIDA`), `test_f076_t4_version_080` (R33: 0.9.0; pasa a «desde 0.8.0», como hizo F-076 con el de F-052) y, en sv4, `test_f076_r15_el_endpoint_sirve_los_items_de_hoy` (R14 añade campos y `capitulos`; ahora compara los tres campos de siempre). Se tocó solo esa aserción en cada uno. (2) Los campos nuevos de `PartidaObra` van con `compare=False`: sin eso, los tests de hojas de F-076 (igualdad con 3 campos) caerían. (3) `PartidasObraPort` de sv4 se crea en T8, no en T9 (lo pide la firma de `ReviewService`). (4) `consultar` sin obra da `(None, False)`. (5) Tests viejos de JS: añaden `codigoParaEnviar` a su lista de funciones sacadas y aceptan la forma nueva de `partidasDeRespuesta`/`opcionesPartida` (design §5.3); ninguna aserción de comportamiento relajada (detalle en `progress/impl_F-098.md` §2).
+
+**F-104 · `blocked` (2026-10-24): review APPROVED (pasada 2), fusionada en `dev` (`3ae37eb`) y DESPLEGADA por el humano: sv9 `r20261024-1838` (escala a cero, despierta con `q-feedback`), sv4 `r20261024-1841` (una revisión activa, 100 %, arranque limpio). M1 en verde (sv9 sin `ALTA_SIGRID_AVISOS_BLOQUEANTES`: defecto `producto_sin_historico`). F-015 de sigrid-api desplegada el 24-10. M2 en verde el 28-10 (recuentos en `progress/impl_F-104.md`); T8 y T9 hechas, review pasada 4 APPROVED y fusionadas en `dev` el 28-10 (`f9dcaa6`); desplegadas con el sv9 `r20261108-1033` (imagen comprobada en Azure el 2026-11-11). M3 (panel de un alta con retención) cuando pase la primera** — sv9 y sv4 entienden los códigos del contrato v8.3 de sigrid-api (`871cc0c`). Spec en `specs/F-104-codigos-contrato-v83/` (rama `feature/F-104-codigos-contrato-v83`, worktree `../albaranes-F-104`, *junction* `.venv` de sv4: quitarla con `cmd /c rmdir` antes de `git worktree remove`). **PARADA 1 cerrada por el humano el 2026-10-24 («sí, apruebo 104»): D1 = opción 1, D2 = opción 1** (anotado en `design.md` §8).
+
+- **Alcance de esta pasada: T1–T7.** M1, M-D, M2 y T8–T9 dependen del despliegue de la F-015 de sigrid-api: M1/M2 las hace el líder, el despliegue el humano. Tras APPROVED de T1–T7, F-104 queda `blocked` («espera al despliegue de F-015 de sigrid-api») hasta M2 en verde y T8.
+- **T1–T7 hechas (implementer, 2026-10-24)**, `init.sh` en verde; review APPROVED en la pasada 2 (`progress/review_F-104.md`). Informe `progress/impl_F-104.md`, mutación `progress/mutacion_F-104.md`, `azure-apps` `8f6f243` local sin push.
+- **T8 y T9 hechas (implementer, 2026-10-27/28)** en la rama, commits locales: `proveedor_sin_albaran_previo` fuera de `CODIGOS_CABECERA` (va a `error`, H25), texto de sv4 intacto, `sv9.md` y `azure-apps` `ac1f414` (sin push). Mutación de `clasificador.py` entero: 13/13 muertos, 0 supervivientes (`progress/mutacion_F-104.md` § T8). `dev` (`7af0762`) fusionado sin conflictos. `bash harness/init.sh` tal cual en el worktree: verde, exit 0 (sv9 1027, sv4 1933 passed). Lista para la review de T8–T9; F-104 sigue `blocked` en `features.json`.
+- **Despliegue**: sv9 y sv4, desde `infra/`: `Set-DeployTag; .\deploy.ps1 -Only sv9,sv4`, antes o a la vez que la F-015 de sigrid-api; lo lanza el humano. M1 (antes) y M2/M3 (después de F-015) son de solo lectura, del líder.
+
+
+**F-084 · CERRADA (`done`, 2026-10-23).** El banco de evals valora de verdad. Review APROBADA en la pasada 3; línea base de R28 del 23,5 % aceptada por el humano (D5). Resumen en `history.md`; detalle en `progress/impl_F-084.md`, `progress/impl_F-084_T14.md` y `progress/review_F-084.md`. Pendiente anotado: afirmar `rol_linea` en las 28 líneas sintéticas `?` del libro IA3 (tarea de datos del banco).
+
+**F-092 · `blocked` (2026-10-22, al darla de alta): gestión de almacén.** Bloqueada por la regla LÍMITE DE SERVICIO antes de la spec: el humano decide qué es (vista de lo que entró a almacén desde albaranes o gestión de existencias con salidas a partida/obra), si va en este monorepo como servicio nuevo o en un proyecto aparte, y si escribe en Sigrid. Ficha en `harness/features.json`.
+
+**F-085 · CERRADA (`done`, 2026-11-08), sin T11: la medición de pago pasa a F-083 por decisión del humano. T10 de hecho: sv5 `r20261107-1023`, log `IA3=openai/gpt-6.1-sol IA4=openai/gpt-6.1-sol`, sin Traceback. Resumen en `history.md`. Lo de abajo queda como referencia** · T6, T7 y T12 FUERA → F-086 — — modelos de producción por fase. Spec en `specs/F-085-modelos-produccion/` (corregida por O3 de la review de F-083). Rama `feature/F-085-modelos-produccion`, worktree `../albaranes-F-085` (*junction* `.venv` de sv4: quitarla con `cmd /c rmdir` antes de `git worktree remove`), `dev` (`17ccef7`) fusionado. Rigor `critico`. Informe: `progress/impl_F-085.md`; mutación: `progress/mutacion_F-085.md`; `azure-apps` `0416ce3` sin push.
+
+- **Punto de partida:** el paso 1 que el humano aplicó a mano el 2026-10-20 (sv2 `ca-sv2-extraccion--0000004`: `GEMINI_MODEL=gemini-4-argon`, `OPENAI_MODEL=gpt-6.1-sol`; sv5 `ca-sv5-valuation--0000005`: secreto `openai-key` → KV `OPENAI-API-KEY`, `ENABLE_OPENAI=true`, `IA3_PROVIDER=openai`, `IA4_PROVIDER=openai`, `OPENAI_MODEL=gpt-6.1-sol`). `infra/create_capps.ps1` lo deja igual. IA3/IA4 **provisionales** hasta medir con el banco de F-084 (R24).
+- **Ampliación del líder (2026-10-21, T2b):** sv2 con las credenciales de sigrid-api en `create_capps.ps1` (secreto `sigrid-key` → KV `SIGRID-API-FUNCTION-KEY`, `SIGRID_API_BASE_URL`, `SIGRID_API_FUNCTION_KEY`, `SIGRID_API_DATABASE`): sv2 arrancaba sin ellas e IA1 recibía `obras_activas=NO DISPONIBLE`. **M-S HECHA**: aplicado por el humano el 2026-10-21 (`ca-sv2-extraccion--0000006`), verificado en el log («Obras activas CABLEADAS», 277 obras); `azure-apps` `81164ab`.
+- **D4 (O1 de `progress/review_F-083.md`), hecho aquí:** `evals/precios_modelos.json` con referencias IA1 `gemini-4-argon` e IA2–IA4 `gpt-6.1-sol` (los de antes, candidatos de vuelta atrás); el test R3 de F-083 lee `IA3_PROVIDER`/`IA4_PROVIDER` de sv5; los tests del comparador fijan sus propias referencias. Consecuencia para las MANUAL T13–T15 de F-083: la referencia que añade el comparador ya es la de producción (O1 resuelto).
+- **Desviaciones (justificadas en el informe):** los tests de `build_app` importan `app.py` con un sustituto de `fastapi` (el `.venv` de la raíz no lo trae); `forzar_herramienta` de la línea de wiring es la constante `FORZAR_HERRAMIENTA_CLAUDE = True` hasta F-086.
+
+#### F-085 · MANUAL del humano, comandos para PowerShell
+
+Todo desde `C:\Users\pgris\PycharmProjects\albaranes\infra`. Lo marcado **[ESCRIBE EN PRODUCCIÓN · humano]** necesita el sí expreso del humano; ningún agente lo lanza. Si un paso no da su VERDE, para ahí.
+
 ```powershell
 cd C:\Users\pgris\PycharmProjects\albaranes\infra
 . .\00_vars.ps1
 . .\00_capps_vars.ps1
+```
+
+**T0 · M0, solo lectura** (el paso 1 coincide con `create_capps.ps1`, R7):
+
+```powershell
+az containerapp show -n ca-sv2-extraccion -g $RG --query "properties.template.containers[0].env[?ends_with(name,'_MODEL') || starts_with(name,'IA_') || starts_with(name,'SIGRID_') || name=='WORKER_CON_FASE2'].{n:name,v:value,s:secretRef}" -o table
+az containerapp show -n ca-sv5-valuation -g $RG --query "properties.template.containers[0].env[?ends_with(name,'_MODEL') || starts_with(name,'IA') || starts_with(name,'ENABLE_') || name=='OPENAI_API_KEY'].{n:name,v:value,s:secretRef}" -o table
+az containerapp show -n ca-sv5-valuation -g $RG --query "properties.configuration.secrets[].name" -o tsv
+az containerapp revision list -n ca-sv5-valuation -g $RG --query "[?properties.active].name" -o tsv
+```
+
+VERDE: sv2 `GEMINI_MODEL=gemini-4-argon`, `OPENAI_MODEL=gpt-6.1-sol`; sv5 `ENABLE_OPENAI=true`, `IA3_PROVIDER=openai`, `IA4_PROVIDER=openai`, `OPENAI_MODEL=gpt-6.1-sol`, `OPENAI_API_KEY` con `s=openai-key`, y `openai-key` en los secretos. Pegar la salida y la revisión activa en `progress/impl_F-085.md` (T0).
+
+**M-S · sigrid-api en sv2 (ampliación) — HECHA el 2026-10-21** (rev. `--0000006`, «Obras activas CABLEADAS», 277 obras). Comandos que se usaron, como referencia:
+
+```powershell
+az containerapp secret set -n ca-sv2-extraccion -g $RG --secrets "sigrid-key=keyvaultref:$KV_URI/secrets/SIGRID-API-FUNCTION-KEY,identityref:$MI_ID"
+az containerapp update -n ca-sv2-extraccion -g $RG --set-env-vars "SIGRID_API_BASE_URL=$SIGRID_BASE_URL" SIGRID_API_FUNCTION_KEY=secretref:sigrid-key "SIGRID_API_DATABASE=$SIGRID_DB"
+az containerapp logs show -n ca-sv2-extraccion -g $RG --tail 300 | Select-String "Obras activas|faltan credenciales"
+```
+
+VERDE: «Obras activas CABLEADAS» y ningún «faltan credenciales SIGRID_API_*» en la revisión nueva (sv2 escala a cero: puede hacer falta un albarán para ver el log). Vuelta atrás: `--remove-env-vars SIGRID_API_BASE_URL SIGRID_API_FUNCTION_KEY SIGRID_API_DATABASE`.
+
+**P2/P5 en sv2 (opcional, sin efecto en el comportamiento) — [ESCRIBE EN PRODUCCIÓN · humano]:**
+
+```powershell
+az containerapp update -n ca-sv2-extraccion -g $RG --remove-env-vars WORKER_CON_FASE2
+az containerapp update -n ca-sv2-extraccion -g $RG --set-env-vars IA_SEGUNDA_FASE=openai
+```
+
+**T10 · M4, desplegar solo sv5 — [ESCRIBE EN PRODUCCIÓN · humano].** Tras APPROVED, fusión en `dev` e `init.sh` en verde en el árbol principal; **antes, T0 en verde** (con R8/R9, sv5 no arranca con una combinación incoherente).
+
+```powershell
+az containerapp show -n ca-sv5-valuation -g $RG --query "properties.template.containers[0].image" -o tsv
 Set-DeployTag
+.\deploy.ps1 -Only sv5
+.\check_deploy.ps1 -ConModelos
+az containerapp logs show -n ca-sv5-valuation -g $RG --tail 300 | Select-String "wiring|proveedor=|IA4 proveedor|HTTPException|Traceback"
+```
+
+VERDE: sv5 en el tag nuevo y `[svc5][wiring] IA3=openai/gpt-6.1-sol IA4=openai/gpt-6.1-sol forzar_herramienta=True`, sin WARNING de «IA3 llamará a TODOS», sin `Traceback`. Vuelta atrás: `az containerapp update -n ca-sv5-valuation -g $RG --image <la imagen apuntada>`. Después, M1 de design §5 (Log Analytics: modelos servidos y volumen de 30 días).
+
+**T11 · M2, medición (cuesta dinero; humano):** con F-083 T13–T15, comandos en design §5 M2 y en el bloque de F-083 de abajo. IA1 e IA2 ya; IA3 e IA4 solo con F-084 `done`. Veredicto de design §6 por fase (consolidar o M3) y coste mensual con Argon a 4/20, anotados aquí.
+
+**F-083 · `blocked` (2026-10-21): review APPROVED (pasada 2), fusionada en `dev`; espera las MANUAL T13–T15 del humano (pago). O6 de la review (campo de uso opcional ausente = 0 sin `uso_incompleto`) ACEPTADO por el humano el 2026-10-21. Antes: PARADA 1 resuelta el 2026-10-19 (tanda 1 de 8 modelos, P5 = (a)); T1–T12 y T16 hechas, review pasada 1 CHANGES_REQUESTED solo documental (aplicada); pendientes T13–T15 del humano, que antes debe decidir O1 y O2** — comparar modelos de IA por fase (IA1–IA4) con acierto y coste por albarán. Spec en `specs/F-083-comparar-modelos/`; inventario de modelos con precio, fuente y fecha en `progress/spec_F-083.md`. Rama `feature/F-083-comparar-modelos`, worktree `../albaranes-F-083` (creado desde `dev` `7facc86`; *junction* `.venv` de sv4 puesta: quitarla con `cmd /c rmdir` antes de `git worktree remove`). Rigor `critico`. Toca `evals/` y, solo con P5 = (a), un parámetro opcional del cliente de Claude en comun; ningún servicio cambia en producción.
+
+Estado del implementer (2026-10-21): **T1–T12 y T16 hechas** (un commit por tarea); fase RED, decisiones, riesgos y evidencias en `progress/impl_F-083.md`. `bash harness/init.sh` en verde en el worktree (cobertura de lo cambiado 99,4 %). **T16, mutación VÁLIDA**: la campaña completa del reviewer sobre `96a59a3`, 3 workers, **366 mutantes, 366 muertos, 0 supervivientes**, 0 timeouts, 21.907 s (`progress/mutacion_F-083.md`, con su fila en el inventario de F-039). Las dos campañas anteriores del implementer quedaron «NO VÁLIDA» por la base de cierre con la máquina cargada (`progress/impl_F-083_mutacion.md`). Desviaciones (justificadas en el informe): T9 y T10 antes que T8; `procesar` y `lanzar` viven en `medidor.py`, compartidos por los dos subprocesos. T13–T15 son MANUAL del humano, comandos abajo.
+
+#### F-083 · MANUAL T13–T15 (humano), comandos para PowerShell
+
+**Cuesta dinero: solo el humano.** Todo en el worktree, sobre la rama (trae la comun con `forzar_herramienta`). `--estimar` no pide claves ni llama a nada: hacerlo siempre antes. Las claves se piden con `Read-Host -AsSecureString` y se borran al final. Nada escribe en producción: solo llamadas a las API de los tres proveedores.
+
+Preparación de la consola (una vez):
+
+```powershell
+cd C:\Users\pgris\PycharmProjects\albaranes-F-083
+if (-not (Test-Path .\evals\inputs)) { Copy-Item -Recurse C:\Users\pgris\PycharmProjects\albaranes\evals\inputs .\evals\inputs }
+$env:PYTHONPATH = "C:\Users\pgris\PycharmProjects\albaranes-F-083\services\albaranes-comun"
+$py = "C:\Users\pgris\PycharmProjects\albaranes\.venv\Scripts\python.exe"
+$m = "gemini-3.7-flash,gemini-4-argon,claude-opus-5-5,gpt-5.4,gpt-5.5,gpt-6.1-sol,gpt-6-luna,gpt-5.6-luna"
+$s = Read-Host "ANTHROPIC_API_KEY" -AsSecureString
+$env:ANTHROPIC_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
+$s = Read-Host "GEMINI_API_KEY" -AsSecureString
+$env:GEMINI_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
+$s = Read-Host "OPENAI_API_KEY" -AsSecureString
+$env:OPENAI_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
+```
+
+**Antes de T13, lo decide el humano (review de F-083, `progress/review_F-083.md`):**
+
+- **O1 · Producción ya no usa las referencias de la tabla.** Según el líder, desde el 20-10 producción usa `gemini-4-argon` en IA1 y `gpt-6.1-sol` en IA2–IA4. La tabla sigue a `infra/create_capps.ps1` (IA1 `gemini-3.7-flash`, IA2 `gpt-5.4`, IA3/IA4 `claude-opus-4-8`), así que R3 pasa hoy, pero T13–T15 compararían contra modelos retirados y prepararían IA2 con 3.7-flash e IA4 con Opus 4.8. **Recomendación: F-085 antes de pagar T13**; después, quien se fusione segunda ajusta `referencias` y `papel` de la tabla y hace que R3 lea el proveedor de sv5 (`IA3_PROVIDER`/`IA4_PROVIDER`).
+- **O2 · No pagar IA3 ni IA4 hasta F-084.** El banco de IA3/IA4 no discrimina (52 de los 59 casos de INPUTS sin líneas de contrato, R-1 del informe): con los mismos fallos en todos los modelos, R33 podría decir «cambiar» al más barato sin que el banco lo sostenga.
+
+**T13 · humo** (≈ 2–4 USD). Dice qué modelos fallan por formato (PDF en las Luna, `max_tokens` con pensamiento, Opus 5.5 con `tool_choice` auto), qué modelo sirve Google a `gemini-3.7-flash` y deja tokens medidos para la estimación siguiente.
+
+```powershell
+& $py -m evals.comparar_modelos --fase IA1 --modelos $m --casos GEN-001,HOR-001 --estimar
+& $py -m evals.comparar_modelos --fase IA1 --modelos $m --casos GEN-001,HOR-001
+& $py -m evals.comparar_modelos --fase IA3 --modelos $m --casos GEN-001 --estimar
+& $py -m evals.comparar_modelos --fase IA3 --modelos $m --casos GEN-001
+```
+
+VERDE: dos secciones nuevas en `progress/comparar_modelos_F-083.md`, con la columna «Modelo servido» y «Parada» rellenas, y sus líneas `GASTO:`. Si un modelo sale con todo `ERROR`, el líder lo revisa y decide si pasa a `excluido` en la tabla.
+
+**T14 · tanda 1**: las cuatro fases, una invocación por fase, siempre `--estimar` antes. Estimación sin medir (×1,5, 2026-10-20): IA1 ≈ 37 USD, IA2 ≈ 8, IA3 ≈ 64, IA4 ≈ 9 (≈ 118 en total). Tras el humo bajan: usan los tokens medidos. **IA3 necesita `--tope-usd 70`** (con 60 para antes de gastar, código 2).
+
+```powershell
+& $py -m evals.comparar_modelos --fase IA1 --modelos $m --estimar
+& $py -m evals.comparar_modelos --fase IA1 --modelos $m --tope-usd 60
+& $py -m evals.comparar_modelos --fase IA2 --modelos $m --estimar
+& $py -m evals.comparar_modelos --fase IA2 --modelos $m
+& $py -m evals.comparar_modelos --fase IA3 --modelos $m --estimar
+& $py -m evals.comparar_modelos --fase IA3 --modelos $m --tope-usd 70
+& $py -m evals.comparar_modelos --fase IA4 --modelos $m --estimar
+& $py -m evals.comparar_modelos --fase IA4 --modelos $m
+```
+
+**IA3 e IA4, no hasta F-084 (O2)**: 52 de los 59 casos de INPUTS no traen líneas de contrato y hoy esas dos fases apenas miden el modelo (R-1 de `progress/impl_F-083.md`). Lo mismo vale para el humo de IA3 de T13.
+
+VERDE: una sección por fase con su recomendación (marcada «provisional (1 repetición)») y la suma de `GASTO:` dentro de los 200 USD de P3.
+
+**T15 · finalistas**: por fase, la referencia y los dos primeros de la banda de T14, con 3 repeticiones. Ejemplo para IA1 (cambiar `<a>,<b>` por los de la banda):
+
+```powershell
+& $py -m evals.comparar_modelos --fase IA1 --modelos <a>,<b> --repeticiones 3 --estimar
+& $py -m evals.comparar_modelos --fase IA1 --modelos <a>,<b> --repeticiones 3 --tope-usd 60
+```
+
+VERDE: recomendación sin marca de provisional por fase; es la base de la feature que cambie el modelo de producción.
+
+Al terminar, siempre:
+
+```powershell
+Remove-Item env:ANTHROPIC_API_KEY, env:GEMINI_API_KEY, env:OPENAI_API_KEY, env:PYTHONPATH
+Remove-Variable s, py, m
+```
+
+Códigos de salida: 0 hecho, 1 ningún candidato dio resultado, 2 parada antes de gastar, 3 cortado por `--tope-usd` (el informe se escribe con lo hecho). Tras cada corrida, versionar `progress/comparar_modelos_F-083.md` (no lleva valores); `evals/salidas/` no se versiona.
+
+Hallazgos que el humano debe conocer:
+- `gemini-3.7-flash` (IA1 en producción según `infra/create_capps.ps1`; ver O1) está descontinuado y Google lo redirige a `gemini-3.8-flash` (página oficial del modelo, 2026-10-12). Renombrarlo en `infra/` queda fuera.
+- La línea base de F-075 (IA1 141, IA2 2, IA3/IA4/E2E 408/27/537) probablemente se midió con los defectos del runner (`gemini-2.5-flash`, `gpt-5`, e IA3/IA4 con gemini), no con los modelos de producción: el informe no registra el modelo.
+- El cliente de Claude fuerza la herramienta, y `claude-opus-5-5`, `claude-sonnet-5-5` y `claude-fable-5-1` lo rechazan con 400.
+- «Luna» es la gama Luna de OpenAI: existen `gpt-6-luna` y `gpt-5.6-luna`. No existe `gpt-6.1-luna`.
+
+Las llamadas de pago son T13–T15, MANUAL del humano, con los comandos de design §8. Ningún agente gasta.
+
+**F-080 · CERRADA (`done`, 2026-10-20).** Desplegada en sv3 (`r20261019-1114`); validación: su suite (36 tests) y el log de sv3 del Bloque E del plan de pruebas. Resumen en `history.md`.
+
+**F-075 · CERRADA (`done`, 2026-10-21).** Desplegada (sv5 → sv6 → sv3 → sv4 → sv2, r20261019); B1–B4 en verde el 2026-10-20 (dfdc8aab: valoración directa y alta `simulado`). El pie (B5) se observará en el próximo albarán que lo traiga. Resumen en `history.md`.
+
+**F-073 · CERRADA (`done`, 2026-10-21).** Desplegada en sv3 (r20261019-0952, y con F-080 en r20261019-1114); paso 0 en verde el 2026-10-20 (54b82479, dedf011a, 53337da7 → FEYMACO, CTSU24/0466). El log del próximo albarán sin CIF se observa sin bloquear. Resumen en `history.md`.
+
+**F-077 · CERRADA (`done`, 2026-11-11).** Resumen en `history.md`; T14 en `progress/impl_F-077.md` §6.
+
+**F-076 · CERRADA (`done`, 2026-11-08). Resumen en `history.md`. Lo de abajo queda como referencia** — rama `feature/F-076-normalizar-partidas`
+(worktree `../albaranes-F-076`), `dev` fusionado (F-078 incluida). T1–T17 y T5b hechas; T18–T20 son MANUAL del humano
+(abajo). Informe: `progress/impl_F-076.md`; mutación: `progress/mutacion_F-076.md`. `azure-apps` `8a6f63c` (sin
+push). *Junction* `.venv` de sv4 en el worktree (quitarla con `cmd /c rmdir` antes de `git worktree remove`).
+
+#### F-076 · MANUAL del humano (T18–T20), comandos para PowerShell
+
+Cuándo: tras el APPROVED del reviewer, la fusión de `feature/F-076-normalizar-partidas` en `dev` y `init.sh` en
+verde en el árbol principal.
+
+**Secuencia combinada F-078 + F-076 (úsala mientras las MANUAL T12–T14 de F-078 sigan pendientes).** El despliegue
+de sv6 y sv4 de F-076 lleva también F-078 (está en `dev`), así que va todo en este orden, en UNA consola de
+PowerShell 5.1 (cada paso con su `cd`; sin `&&`). Si un paso no da su VERDE, para ahí.
+
+> **Conexión a producción (corregido el 2026-10-17).** El `.env` de sv6 apunta a `localhost` (la BBDD local): los
+> scripts `rellenar_filas_f078` y `medir_f076_partidas` leen la de Azure solo si la consola lleva las `PG_*` de Azure,
+> que mandan sobre el `.env` (pydantic-settings). La contraseña sale de Key Vault a la variable, nunca a un fichero, y
+> se borra al terminar. Pega estas dos funciones al abrir la consola y llama a `Usar-PgAzure` antes de cada script
+> (los pasos ya lo hacen) y a `Quitar-PgAzure` al acabar. Sin ellas, el script lee (y con `--aplicar`, escribiría) la
+> BBDD local: así salió la primera T12 del 17-10 (46 filas, ids 973–1052).
+
+```powershell
+function Usar-PgAzure {
+  $env:PG_HOST = "psql-albaranes-rs9k2.postgres.database.azure.com"
+  $env:PG_USER = "ruesmaadmin"
+  $env:PGSSLMODE = "require"
+  $env:PG_PASSWORD = az keyvault secret show --vault-name kv-albaranes-rs9k2 --name PG-PASSWORD --query value -o tsv
+}
+function Quitar-PgAzure { Remove-Item env:PG_HOST, env:PG_USER, env:PG_PASSWORD, env:PGSSLMODE -ErrorAction SilentlyContinue }
+```
+
+```powershell
+# 1. sv6 local: tenacity (F-076) y lectura de F-078 T12 (solo lectura, BBDD de Azure)
+cd C:\Users\pgris\PycharmProjects\albaranes\services\albaran-valoracion-persist
+.\.venv\Scripts\python.exe -m pip install "tenacity>=8.2"
+Usar-PgAzure
+.\.venv\Scripts\python.exe -m scripts.rellenar_filas_f078
+Quitar-PgAzure
+#    VERDE: ids entre 362 y 545 (Azure) y cuadra con la medición del líder del 17-10 (102 filas revisadas, 94 que
+#    cambiarían: 91 descripcion_linea, 27 unidad_albaran, 21 cantidad_convertida, 385 y 386 dentro; 0
+#    unidad_contrato, 0 precio). Frente a spec §3 (93/7/6), lo de más son vinculadas a las que se pone la unidad del
+#    contrato y sin vincular con la convertida = cantidad (factor 1): no cambia lo que manda sv9. Ids ≥ 900 ⇒ local.
+
+# 2. variables de F-076 en sv6 y despliegue de sv6
+cd C:\Users\pgris\PycharmProjects\albaranes\infra
+. .\00_vars.ps1
+. .\00_capps_vars.ps1
+.\set_partidas_sv6.ps1
+.\deploy.ps1 -Only sv6
+#    VERDE: set_partidas_sv6.ps1 dice OK en las 8 variables y en «secreto sigrid-key» y termina en «Ajustes de
+#    F-076 aplicados a ca-sv6-valorador»; deploy.ps1 termina sin error.
+
+# 3. relleno de F-078 con --aplicar (autorización expresa del humano) y su relectura
+cd C:\Users\pgris\PycharmProjects\albaranes\services\albaran-valoracion-persist
+Usar-PgAzure
+.\.venv\Scripts\python.exe -m scripts.rellenar_filas_f078 --aplicar
+.\.venv\Scripts\python.exe -m scripts.rellenar_filas_f078
+Quitar-PgAzure
+#    VERDE: la primera acaba en «Escritas N filas. Releído: 0 pendientes.» (si no, ROLLBACK y código 2);
+#    la segunda, en «Filas que cambiarían: 0».
+
+# 4. despliegue de sv4 y comprobación
+cd C:\Users\pgris\PycharmProjects\albaranes\infra
 .\deploy.ps1 -Only sv4
 .\check_deploy.ps1
-.\deploy.ps1 -Only sv3
-.\check_deploy.ps1
+#    VERDE: check_deploy con sv6 y sv4 en el tag nuevo.
+#    Si F-077 ya está en dev, este sv4 la lleva: su T14 (bloque «F-077 · MANUAL T14») va justo después, y su
+#    punto 1 (86c13097 en no_admitido, solo lectura) siempre antes del paso 6.
+
+# 5. relectura de F-078 tras sv4 (cierra la ventana entre el relleno y sv4)
+cd C:\Users\pgris\PycharmProjects\albaranes\services\albaran-valoracion-persist
+Usar-PgAzure
+.\.venv\Scripts\python.exe -m scripts.rellenar_filas_f078
+Quitar-PgAzure
+#    VERDE: «Filas que cambiarían: 0». Si da más: repite el paso 3 (misma autorización) y este.
 ```
-VERDE si `check_deploy.ps1` muestra sv4 y sv3 con el tag recién construido y réplicas arriba, y en `https://<sv4>` un
-albarán pendiente de HERMANOS SAN JUAN (merge con `686`) ofrece en el combo de partida las partidas de la 0686 (no
-solo «Almacén») y «Solo volver a buscar» encuentra CTSU24/0524. ROJO si el combo sigue con solo «Almacén».
 
-### F-070 · MANUAL T0 del humano (opcional, SOLO LECTURA, no bloquea)
+6. **F-078 T14** (con F-077 desplegada, después de su punto 1 de T14): «Solicitar alta en Sigrid» en `86c13097-98f8-4e4b-91af-6a378c28d9cf` desde la ficha y, en solo
+   lectura, `SET default_transaction_read_only = on; SELECT estado, historial_json FROM albaran_altas_sigrid WHERE
+   document_id = '86c13097-98f8-4e4b-91af-6a378c28d9cf';`. VERDE: ya no termina en `no_admitido` con
+   `falta_descripcion` (con `ALTA_SIGRID_COMMIT=false`, `simulado`). Comprobación en la ficha, la del bloque de F-078.
+7. **F-076 T19** (abajo, tal cual) y, tras la primera revaloración, la comprobación del log de T18 (abajo). VERDE: los
+   de cada uno.
 
-Medir en la BBDD `albaranes` de Azure los merges activos con obra de 3 cifras y de dónde salió su obra. Sesión con
-`default_transaction_read_only=on` (como `diag_f062.py`, que aborta si `SHOW transaction_read_only` no da `on`):
-```sql
-SELECT m.id, m.obra_codigo, m.obra_codigo_origen, m.approved, m.created_at_utc,
-       COALESCE(j #>> '{data,origen_datos,obra,motivo}',      j #>> '{origen_datos,obra,motivo}')      AS motivo,
-       COALESCE(j #>> '{data,origen_datos,obra,validada}',    j #>> '{origen_datos,obra,validada}')    AS validada,
-       COALESCE(j #>> '{data,origen_datos,obra,valor_correo}', j #>> '{origen_datos,obra,valor_correo}') AS valor_correo,
-       COALESCE(j #>> '{data,origen_datos,obra,valor_papel}', j #>> '{origen_datos,obra,valor_papel}') AS valor_papel
-FROM albaran_documents_merge m
-CROSS JOIN LATERAL (SELECT m.raw_extraction_json::jsonb AS j) x
-WHERE m.is_active AND m.obra_codigo ~ '^[0-9]{3}$'
-ORDER BY m.created_at_utc DESC;
-```
-Anotar los recuentos en `progress/spec_F-070.md` §2 (criterio en su Anexo A). El arreglo no depende del resultado.
+Con eso cierran F-078 (T12–T14) y F-076 (T18–T19); queda T20.
 
-**F-053 · `blocked` (2026-10-14) — v8 APROBADA (review pasada 2) y fusionada en `dev` (`4f1e802`); espera la MANUAL
-T51 del humano** (despliegue sv6, sv3 → sv9 con `ALTA_SIGRID_COMMIT=false` → sv4, y aprobaciones de prueba; comandos
-abajo). Pasada a `blocked` para dejar paso a F-070 (máximo una `in_progress`); el párrafo siguiente es el estado de la
-v8 antes de la review.
+**T18 · si F-078 ya está cerrada: variables de sv6 → sv6 → sv4** (misma consola; con F-078 pendiente, usa la
+secuencia combinada de arriba en su lugar):
 
-**F-053 · `in_progress` · v8 (Bloque H) IMPLEMENTADA (2026-10-14), pendiente de review.** T41–T50 y T52 hechas en
-`feature/F-053-alta-sigrid` (`usu` del alta = login de quien aprobó o respaldo `pgris`; R49 la cabecera de Easy Auth
-manda; «Reintentar adjunto»; R14 normalizado). Informe: `progress/impl_F-053_v8.md`; mutación:
-`progress/mutacion_F-053_v8.md` (64 mutantes, 62 muertos, 2 equivalentes). `azure-apps` `77c6bf6` (sin push).
-Para el líder: review; propuesta de filas de consumo del contrato para la sesión de sigrid-api en
-`progress/propuestas_a_sigrid_api_F-053.md` §C (en sigrid-api no se ha tocado nada). Falta la MANUAL **T51** (abajo),
-tras APPROVED y fusión. El bloque «F-053 · `blocked`» de más abajo es anterior a la v8.
-
-### F-053 v8 · MANUAL T51 del humano (comandos exactos, PowerShell)
-
-Cuándo: tras el APPROVED del reviewer, la fusión de `feature/F-053-alta-sigrid` en `dev` y `init.sh` en verde en el
-árbol principal. Orden de design §8: sv6 y sv3 → sv9 → sv4, **con DESDE vacía**; DESDE solo después (R6 ignora lo
-aprobado antes de DESDE, U3). Nadie toca `ALTA_SIGRID_COMMIT` (sigue `false`: simulación).
-
-1. Desplegar (misma consola; `Set-DeployTag` fija el tag por fecha):
 ```powershell
 cd C:\Users\pgris\PycharmProjects\albaranes\infra
 . .\00_vars.ps1
 . .\00_capps_vars.ps1
-Set-DeployTag
-.\deploy.ps1 -Only sv6,sv3
-.\deploy.ps1 -Only sv9
+.\set_partidas_sv6.ps1
+.\deploy.ps1 -Only sv6
 .\deploy.ps1 -Only sv4
 .\check_deploy.ps1
 ```
-   `ca-sv9-alta-sigrid` ya existe (T0c); si no existiera, en vez de `.\deploy.ps1 -Only sv9`:
-   `.\build_images.ps1 -Only sv9` y `.\create_capps_sv9.ps1`. `deploy.ps1` enseña `ALTA_SIGRID_COMMIT` de sv9: debe
-   decir `simulacion`.
-2. Encender en simulación: en `infra\00_capps_vars.ps1` pon `$Global:ALTA_SIGRID_DESDE_UTC` a la hora UTC de ahora
-   (p. ej. `"2026-10-20T08:00:00Z"`; `$Global:ALTA_SIGRID_USUARIO_RESPALDO` ya es `"pgris"`) y, en la misma consola:
+
+VERDE si `set_partidas_sv6.ps1` dice `OK` en las 8 variables (7 valores + `SIGRID_API_FUNCTION_KEY` con
+`secretref:'sigrid-key'`) y en `secreto sigrid-key`, y termina en «Ajustes de F-076 aplicados a ca-sv6-valorador»;
+`check_deploy.ps1` con sv6 y sv4 en el tag nuevo. Tras la primera valoración (T19), el log de sv6 no debe decir
+`partidas_obra_no_disponibles`:
+
 ```powershell
-. .\00_capps_vars.ps1
-.\set_alta_sigrid.ps1
+az containerapp logs show -n ca-sv6-valorador -g $RG --tail 300 | Select-String "partidas-obra|partidas_obra_no_disponibles"
 ```
-   VERDE si la comprobación final dice `OK` en las tres variables comunes, `ALTA_SIGRID_USUARIO_RESPALDO (sv9):
-   'pgris'`, `ALTA_SIGRID_COMMIT (sv9, no se toca): 'false'` y termina en «Ajustes del alta aplicados a sv9 y sv4.».
-3. En `https://<sv4>` con tu usuario: aprueba UN albarán valorado desde la ficha («Guardar y aprobar») y OTRO desde
-   el listado («Aprobar»). Espera unos segundos y refresca las dos fichas.
-4. Lectura (solo lectura, BBDD `albaranes` de Azure, con la URL que uses para `psql`):
+
+Debe salir `[partidas-obra] obra=… hojas=… segundos=…` y ninguna línea con `partidas_obra_no_disponibles`. Vuelta
+atrás sin redesplegar: `az containerapp update -n ca-sv6-valorador -g $RG --set-env-vars PARTIDAS_OBRA_NORMALIZAR_ENABLED=false`.
+
+**T19 · revalorar los pendientes y medir (solo lectura).** *Antes, el paso 0 de F-073 (`54b82479` y los otros dos merges con «Elegir proveedor» → FEYMACO).* En la ficha de sv4 de cada uno, «Valorar ahora»:
+`2792cf3b`, `53337da7`, `54b82479`, `dedf011a` (0694); `41ab0dc1` (0711); `09643c2b`, `89e463a7`, `bef66bce`,
+`f96c6dbe` (0720); `ca609aee` (0723); `25c5d647` (0724). **`355449d9` NO se revalora** (6 filas guardadas: se
+perderían, F-058): su partida se corrige a mano en la ficha (`CI.04.18` ⇒ `CI.4.18`, `CI.03A.02` ⇒ `CI.03A.2`).
+Después, la medición (sv6 del árbol principal; PostgreSQL de **Azure** con `Usar-PgAzure` —el `.env` de sv6 apunta a
+local—, en solo lectura; las tres `SIGRID_API_*` se toman del `.env` de sv3 SOLO para esta consola, sin imprimirlas):
+
 ```powershell
-psql "$env:ALBARANES_DB_URL" -c "SET default_transaction_read_only = on; SELECT document_id, estado, modo, approved_by, peticion_json::json->>'usu' AS usu FROM albaran_altas_sigrid ORDER BY creado_at_utc DESC LIMIT 5;"
+cd C:\Users\pgris\PycharmProjects\albaranes\services\albaran-valoracion-persist
+.\.venv\Scripts\python.exe -m pip install "tenacity>=8.2"
+Get-Content ..\albaranes-persistencia\.env | Where-Object { $_ -match '^(SIGRID_API_(BASE_URL|FUNCTION_KEY|DATABASE))=(.*)$' } | ForEach-Object { Set-Item -Path "env:$($Matches[1])" -Value $Matches[3].Trim('"') }
+Usar-PgAzure
+.\.venv\Scripts\python.exe -m scripts.medir_f076_partidas
+Quitar-PgAzure
+Remove-Item env:SIGRID_API_BASE_URL, env:SIGRID_API_FUNCTION_KEY, env:SIGRID_API_DATABASE
 ```
-   VERDE si en las dos filas `approved_by` = tu correo (`pgris@ruesma.es`), `usu` = `pgris`, `modo` = `simulacion`,
-   y el panel «Alta en Sigrid» de las dos fichas dice «Usuario de Sigrid: pgris» **sin** «(respaldo)». ROJO si
-   `approved_by` sale vacío o con `DEFAULT_REVIEWER` (la ficha no leyó la cabecera, R49), si `usu` no es `pgris`, o
-   si el estado es `error` con `usuario_no_resuelto` (lectura de `dbo.usu` caída o respaldo sin poner).
-5. Opcional (riesgo 1 de la v8): `SELECT approved_by, COUNT(*) FROM albaran_documents_merge WHERE approved GROUP BY 1;`
-   (misma forma, solo lectura) y mirar si la parte antes de la @ de cada uno es un login de Sigrid; los que no, caen al
-   respaldo hasta F-069.
+
+VERDE si «normalizable sin normalizar» da **0** en pendientes y las 6 sin candidata de `progress/spec_F-076.md`
+§2.2 cuentan en «fuera de lista» con el motivo `partida_fuera_de_lista` (pendientes). Los aprobados antes de DESDE
+(12 líneas `CI.4.18`) pueden seguir en «normalizable sin normalizar / aprobado»: sv9 los ignora (R6 de F-053).
+
+**T20**: `bash harness/init.sh` en verde en el árbol principal tras T18–T19; con eso, F-076 `done`.
+
+> **Notas para quien fusione después de F-076:**
+> - **F-077** (mismas líneas de `review_repository.py`, `review_models.py` y `document_detail.html`): el
+>   `agree_partida` de F-077 ya no es literal: lo da `coincide_partida` (clave de comun) en los dos sitios. El `title`
+>   de la casilla de partida debe quedar «descripción ⏎ [nota F-076] ⏎ [aviso F-077]»: la descripción de la partida;
+>   si ✓ normalizada, «Normalizada: X → Y» (F-076, `_nota_normalizada`); si ⚠, el aviso de F-077 («No coincide con
+>   la partida leída en el albarán (X)»). Las dos notas no coinciden nunca (✓ y ⚠ se excluyen). Hoy F-076 une
+>   descripción y nota con « · » (design §5.4); quien fusione F-077 compone el `_title_partida` de la plantilla con
+>   el separador que elija para los tres y ajusta R22 de F-077 («el cálculo de `agree_partida` no cambia» ya no es
+>   cierto).
+> - **F-075**: su `ValoracionDirectaBuilder` recibe ya el sobre normalizado (el pipeline rebinda `envelope` antes de
+>   la rama `no_contract`); debe llamar a `NormalizadorPartidas.anotar(header, lines, normalizacion)` tras
+>   `completar_registros` (F-078) en su rama.
+> - **F-049**: `ruesma_comun/sigrid/partidas.py` (add/add): se queda el suyo conservando `resolver_partida_obra`,
+>   `CachePartidasObra`, la guarda de no hoja y `leer_partidas_obra` con F-070; comun pasa a 0.9.0; sv4 ya hace su R11.
+
+**F-078 · CERRADA (`done`, 2026-10-20).** Desplegada en sv6 (`r20261019-0949`) y sv4 (`r20261019-0955`); MANUAL T12–T14 en verde el 2026-10-18. Resumen en `history.md`.
+
+**F-064 · CERRADA (`done`, 2026-11-08).** T12 en verde: 170 merges nuevos desde el despliegue de sv2, 0 con `proveedor_cif_propio:`. Resumen en `history.md`. Sin hacer (decisión abierta, no bloquea): añadir el albarán real de F-063 al banco del comparador. Worktree `../albaranes-F-064` sin retirar (*junction* `serviceslbaranes-front\.venv`: quitarla con `cmd /c rmdir` antes de `git worktree remove`).
+
+**F-072 · CERRADA (`done`, 2026-10-16).** MANUAL T16 en verde. Resumen en `history.md`.
+
+**Siguiente (orden del humano, 2026-10-18):** F-075 → F-071 → F-074 (la última, decisión del humano). Mientras, los
+despliegues pendientes de F-078, F-076, F-077 y F-073. Después: F-080, F-079, F-081, F-058, F-059, F-049. Specs de F-076, F-077 y F-078 APROBADAS en sus ramas. Escritura en Sigrid apagada (`COMMIT=false`)
+hasta desplegar F-078, F-076 y F-077.
+
+> **Nota para quien fusione después de F-078:**
+> - **F-075**: su `ValoracionDirectaBuilder` persiste por otra rama del pipeline de sv6; debe llamar a
+>   `completar_registros` antes de cada `replace_valuation` con líneas (lo exige
+>   `test_f078_pipeline_todo_replace_valuation_con_lineas_va_tras_completar_registros`).
+> - **F-077**: su R11 (validación del PUT de «Guardar y aprobar») incluye ahora la R17 de F-078 («Líneas sin
+>   descripción: …»), y la fila 13 de `tests/f065_bbdd.py` lleva `descripcion_linea = 'PORTES'`.
+> - **Conflictos de texto**: F-076 en `run_valuation_pipeline.py` (sv6); F-075 y F-077 en `review_repository.py`, y
+>   F-077 también en `document_detail.html` (sv4). Sin interacción de reglas (`progress/spec_F-078.md` §5).
+
+**F-070 · CERRADA (`done`, 2026-10-15).** Desplegada en sv3, sv4 y sv9 (r20261015-0947) y verificada en pantalla por el
+humano (T13). Los merges antiguos con obra de 3 cifras los corrigió el humano a mano en la BBDD. Resumen en `history.md`.
+
+**F-053 · CERRADA (`done`, 2026-10-16).** Alta en Sigrid de lo aprobado (sv9). Código APROBADO (v8, pasada 2) y en
+`dev` con `init.sh` en verde; T51 y T29 hechas por el humano en Azure: primera grabación real `AC26/29714` (A27239,
+obra 0678) correcta en Sigrid e idempotencia en verde. **sv9 vuelve a SIMULACIÓN** (`ALTA_SIGRID_COMMIT=false`,
+revisión `--0000003`) por orden del humano hasta que estén desplegadas F-078, F-076 y F-077; reabrir solo con su
+autorización. Resumen en `history.md`.
 
 **F-065 · CERRADA (`done`, 2026-10-13)**: fases 1, 2, 3 y 3 bis (pasadas 1–5) APROBADAS, en `dev` (`53515de`) con
 `init.sh` en verde (raíz 1083, sv4 1287) y sv4 desplegado (`r20261013-1836`). MANUAL T19, T27 y T35 hechas por el
@@ -157,25 +440,6 @@ comando que T0b: su bloque `==== A.3 correcciones F-062` lista cada merge activo
 Revisar en sv4 cada documento listado: CIF aplicado = proveedor real y `contratos_busqueda_resultado` =
 `encontrados`. Un caso mal aplicado ⇒ `RED_PROVEEDOR_CORRECCION_ENABLED=false` en la Container App de sv3 (la
 decide y la aplica el humano) y volver a la spec. No bloquea el `done`.
-
-**F-053 · `blocked` (2026-10-09) — esperando al humano, código terminado y en `dev`.** Fases 1 y 2 APROBADAS
-(`progress/review_F-053_fase2.md`), fusionada en `dev` (`039a118`, `cb125af`) con `init.sh` en verde (T0d, T30).
-O1, los equivalentes, T0b y T0c quedaron resueltos el 2026-10-13 (abajo, v8). Falta: aprobar la v8 e implementarla
-(Bloque H), despliegue en simulación (sv6, sv3 → sv9 con `ALTA_SIGRID_COMMIT=false` → sv4 → DESDE), T26–T28, T51 y,
-con autorización, T29. F-065 fase 1 ya está desplegada (2026-10-11). Se bloqueó para dejar paso a F-065 (máximo una
-`in_progress`).
-- **2026-10-13 · spec v8 escrita (spec-author), PARADA 1 pendiente** (`progress/spec_F-053.md` §«v8»; rama
-  `feature/F-053-alta-sigrid` con `dev` fusionado, `53515de`). El humano resolvió: `usu` = usuario del correo de
-  Ruesma de quien usa la app (respaldo, el suyo), O1 = a (botón «Reintentar adjunto»), 10 equivalentes aceptados,
-  permiso para T0b/T0c. **Hechas T0b y T0c** (solo lectura): `pgris` existe en `dbo.usu` y `pgros` no; App Settings
-  de sigrid-api conformes; `entref` sí es el número del proveedor pero con formato libre (U6: normalizar en R14).
-  Hallazgo: la ficha de sv4 nunca guarda quién aprueba (el PUT no lee la cabecera de Easy Auth); el listado sí.
-  Propuesta: cambian R12, R14, R22, R23, R29, R30; nuevas R47–R49; Bloque H (T41–T50), MANUAL T51, T52.
-  **Decisiones del humano U1–U7** en esa sección. Sin código tocado; F-053 sigue `blocked` en `features.json`.
-- MANUAL pendientes y comandos: `specs/F-053-alta-sigrid/tasks.md` (T0, T22, T26, T27, T27b, T27c, T28, T29, T51).
-- Para el líder: Parte B de `progress/propuestas_a_sigrid_api_F-053.md` con sigrid-api; propuesta de `CLAUDE.md` de
-  design §9 sin aplicar; el hallazgo R23/R30 (adjunto en error sin botón) lo cierra la v8 (O1 = a, T47).
-  (Podado el 2026-10-11 el bloque viejo «`in_progress`» de F-053, O7 de `progress/review_F-065_fase1.md`.)
 
 **F-051 · CERRADA (`done`, 2026-10-09): T22–T24 hechas por el humano (`progress/impl_F-051.md` §6 bis).** Antes: `blocked` (2026-10-06) y FUSIONADA en `dev`. Implementación APROBADA por el reviewer (pasada 2) e `init.sh`
 en verde. **T21 hecha** (evals con LLM, 2026-10-06 11:07 UTC, informe local `progress/evals_F-051.md`): frente a F-048,
@@ -347,3 +611,9 @@ No bloquea el `done`. Procedimiento (design §10 y `tasks.md` T12):
 6. Los mixtos que están en `Procesados` con el interior perdido **no** se mueven en bloque (re-ingerirían los
    PDF directos con otra `correlation_key`): uno a uno, si el humano lo decide.
 7. Anotar aquí el resultado.
+
+## F-115 · implementer (2026-10-31)
+
+- Hechas T1–T10 (un commit por tarea). T0 la hizo el líder (0 y 0 %). Siguen T11–T12 (JS), T14 (mutación), T15 (docs), T17.
+- Desviaciones (detalle en `progress/impl_F-115.md`): (a) `test_f106_t2_version_0100` pasa a «≥ 0.10.0» (comun 0.11.0), como hicieron F-098 y F-113; (b) R13 obliga a datos coherentes en los fixtures `f053_sv4_bbdd` y `f065_bbdd` (el merge tiene seleccionado el contrato de su valoración) y a que 6 llamadas de «guardar y aprobar» de tests anteriores manden la cabecera (`CABECERA`: CIF, obra y contrato) como hace la ficha; ninguna aserción cambia; (c) aviso de R11 con variante «Obra cambiada…» (R15: el proveedor se conserva).
+- Entorno: *junction* `.venv` de sv4 en el worktree (quitarla con `cmd /c rmdir` antes de `git worktree remove`); suites con `PYTHONPATH` a la comun del worktree.
