@@ -22,3 +22,13 @@ E   ModuleNotFoundError: No module named 'application.services'
 1 error in 1.38s
 ```
 Tras el código: `12 passed` (con T1: `63 passed in 3.46s`).
+
+### T3 · `tests/test_f074_troceo.py` (antes de `split_por_rangos`/`contar_paginas`)
+```
+      6 E       AttributeError: 'PdfPageSplitter' object has no attribute 'split_por_rangos'
+      5 E       AttributeError: 'PdfPageSplitter' object has no attribute 'contar_paginas'
+      4 E           AttributeError: 'PdfPageSplitter' object has no attribute 'split_por_rangos'
+      1 E       AttributeError: 'PreparedDocument' object has no attribute 'page_hasta'
+      1 16 failed in 8.44s
+```
+Tras el código: `16 passed`; suite de sv1 entera `315 passed in 20.44s` (sin tocar ningún test previo).
