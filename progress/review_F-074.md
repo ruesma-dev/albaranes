@@ -124,9 +124,7 @@ Revisión completa (pasada 1), bloque A (T1–T11), `dev` c4c9f31 .. HEAD `9942d
 | R25, R26 | `test_f074_script::test_f074_r25_*` (10), `test_f074_r26_*` (8) |
 | R27, R28 | `test_f074_agrupar::test_f074_r27_*` (8), `test_f074_r28_*` (6); `test_f074_pipeline::test_f074_r27_*` |
 
-## Cambios requeridos
-
-Ninguno.
+## Cambios requeridos: ninguno
 
 ## Observaciones (no bloquean el bloque A)
 
