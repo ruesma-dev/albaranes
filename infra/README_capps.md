@@ -101,6 +101,16 @@ Desde **Opus 4.7** los modelos rechazan `temperature`/`top_p`/`top_k` (error
 400) y solo admiten *adaptive thinking*; el cliente de `comun` no envía ninguno
 de esos parámetros, así que el cambio es seguro.
 
+### sv1 · un albarán de varias páginas (F-074) — solo el humano
+
+sv1 sale con la segmentación **apagada** (`SEGMENTACION_ENABLED=false`, R11): trocea los PDF por
+páginas como siempre. `.\set_segmentacion_sv1.ps1` la enciende en caliente: secreto `gemini-key` de la
+app apuntando al `GEMINI-API-KEY` de Key Vault que ya usan sv2 y sv5, `GEMINI_API_KEY=secretref:gemini-key`,
+`SEGMENTACION_ENABLED=true` y `SEGMENTACION_MODELO` (defecto `gemini-4-argon`, D7; `-Modelo` para otro).
+Relee y enseña los valores, nunca la clave. `-Apagar` la apaga. Después, en el log de sv1:
+`segmentacion=ACTIVA modelo=…` al arrancar y, por cada PDF de 2+ páginas, `segmentacion=ia … rangos=…
+cortes=…`. La cuota de Gemini es la de IA1 (sv2). Antes de encender: la prueba local (T12 y T13, D9).
+
 ## Creación desde cero (solo la primera vez)
 
 ### Orden

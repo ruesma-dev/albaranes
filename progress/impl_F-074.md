@@ -97,3 +97,14 @@ Tras el código: `19 passed`; suite de sv1 `409 passed in 27.28s`. Las funciones
 pasan del pipeline a `segmentacion_service.py` para que el log de R17 y el script escriban igual. La guarda
 de R26 comprueba además `BLOBS_CONNECTION_STRING`, porque `construir_almacen_desde_entorno` la prefiere a la
 de colas.
+
+### T8 · infra (sin fase RED: no es código con tests)
+- `create_sv1.ps1`: secreto `gemini-key=$(KvRef 'GEMINI-API-KEY')`, el mismo par que sv2 en `create_capps.ps1:137`;
+  además `GEMINI_API_KEY=secretref:gemini-key` y `SEGMENTACION_ENABLED=false`.
+- `set_segmentacion_sv1.ps1`, nuevo, en UTF-8 con BOM y CRLF. Pone el secreto en la app, `SEGMENTACION_ENABLED=true`
+  y `SEGMENTACION_MODELO` (`-Modelo`, defecto `gemini-4-argon`); `-Apagar` la apaga. Relee la app y enseña los
+  valores; de la clave solo dice a qué secreto apunta. Un párrafo nuevo en `README_capps.md`.
+- Comprobación del parser de PowerShell: `set_segmentacion_sv1.ps1 errores=0` y `create_sv1.ps1 errores=0`.
+- En tasks.md, T8 dice ahora que `gemini-key` es el secreto **de la app** y apunta al de Key Vault. Es una
+  aclaración, no una desviación.
+- No tocado: `-Apagar` solo apaga el bloque A; el apagado del bloque B es de T20.

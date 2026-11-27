@@ -19,8 +19,12 @@ $MAILBOX = "albaranes@ruesma.es"
 
 function KvRef($n) { "keyvaultref:$KV_URI/secrets/$n,identityref:$MI_ID" }
 
+# F-074: gemini-key apunta al secreto YA existente GEMINI-API-KEY de Key Vault
+# (el mismo de sv2 y sv5); la segmentacion sale APAGADA. La enciende el humano
+# con set_segmentacion_sv1.ps1.
 $secrets = @("pg-password=$(KvRef 'PG-PASSWORD')",
-             "graph-key=$(KvRef 'GRAPH-KEY')")
+             "graph-key=$(KvRef 'GRAPH-KEY')",
+             "gemini-key=$(KvRef 'GEMINI-API-KEY')")
 
 $envv = @(
     "AZURE_CLIENT_ID=$MI_CLIENTID",
@@ -32,7 +36,8 @@ $envv = @(
     "MAILBOX_ADDRESS=$MAILBOX",
     "SOURCE_FOLDER=inbox", "FOLDER_PROCESADOS=Procesados", "FOLDER_ERRORES=Errores",
     "POLL_INTERVAL_S=60", "MAX_EMAILS=10", "MAX_ATTACHMENT_MB=25", "GRAPH_TIMEOUT_S=60",
-    "LOG_DIR=/tmp/logs"
+    "LOG_DIR=/tmp/logs",
+    "GEMINI_API_KEY=secretref:gemini-key", "SEGMENTACION_ENABLED=false"
 )
 
 Write-Host "=== sv1 (intake correo, daemon) ===" -ForegroundColor Green
