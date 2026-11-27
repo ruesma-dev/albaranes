@@ -1200,7 +1200,7 @@
       "id": "F-100",
       "title": "IA3 solo valora e IA4 casa TODAS las líneas valoradas: candidatas del contrato con el mismo precio unitario (±0,02 €) y la misma partida, y entre ellas por significado de la descripción",
       "description": "ORIGEN: el humano, 2026-10-23, tras la T14 de F-084: «la que casa líneas es solo la IA4. IA3 valora. Con las líneas valoradas, se casa con el siguiente criterio: de las líneas que hay en Sigrid de ese contrato, se filtra que tengan igual unitario (2 céntimos de margen) y código de partida; de esas se casa por significado de la línea en la descripción». ESTADO HOY (verificado en código, 2026-10-23): IA3 (sv5 `valuation_es`, config/prompts.yaml) valora Y empareja (emite codigo_producto_contrato y match_method); IA4 (`conciliacion_es`, prompts.yaml:1135-1237) solo concilia en lote las líneas que quedaron sin match, por concepto, sin prefiltro de precio ni de partida. Síntomas en la T14 de F-084 (gpt-6.1-sol, 59 casos): ALQ-001 toma 115 (contrato) donde el libro espera 157 (oferta); GEN-002 casa con MA1512 líneas que el libro deja sin pareja; COM-001 casa con SM370001 una línea `no_match`. A DECIDIR EN LA SPEC: el prefiltro determinista (precio unitario ±0,02 € y partida; qué partida —la final de sv6/F-076/F-098— y qué hacer sin partida, almacén); qué hace IA4 con 0 o con varias candidatas; quién fija el precio cuando IA3 lo lee del papel y no hay candidata; IA3 deja de emitir el emparejamiento; impacto en sv6 (casa_con_contrato, modificadores, sintéticas) y en F-047/F-055. MEDIR: el banco solo tiene IA4 en 13 de 59 casos (46 OMITIDO): completar el libro IA4 antes o como parte de la feature. RELACIONADAS: F-084 (banco que valora), F-083 (comparador), F-049/F-098 (partida antes de IA4), F-076, F-102 (esfuerzo de los modelos).",
-      "status": "in_progress",
+      "status": "blocked",
       "sdd": true,
       "rigor": "critico",
       "priority": 7,
@@ -1489,7 +1489,7 @@
       "id": "F-074",
       "title": "Un albarán de varias páginas es UN albarán: sv1 pide a la IA dónde empieza cada albarán de un PDF multipágina y entrega un documento por grupo de páginas",
       "description": "RESCATADA A DEV (2026-11-17): la ficha y la spec solo vivían en su rama (commits bf86747, 2ce9f93 y 5270e01, PARADA 1 aprobada el 2026-10-15, prioridad 12 el 2026-10-20) y nunca llegaron a dev, así que no salía en BACKLOG.md. El humano la marca como importante el 2026-11-17 («también es importante») y pasa a prioridad 1. La spec está en la rama feature/F-074-albaran-varias-paginas; es del 2026-10-15 y, antes de implementar, el spec-author la contrasta con sv1 de hoy.\n\nORIGEN (incidencia real, 2026-10-15, correo de Lourdes, obra 0686): doc01930920261015121724.pdf (2 páginas, un único albarán DISCOIN DISTRIBUCIONES Y SUMINISTROS n.º 2613570) se trocea por páginas en sv1 (directos=1 paginas_aceptadas=2) y la bandeja enseña dos albaranes con el mismo número, proveedor y fecha (merges dfdc8aab-08e1-49f0-978d-bb906515e748 y 5dea6509-4a81-4192-b8b0-3a21041931ca). El 2026-10-14 pasó lo mismo con «ALBARAN DISCOIN» (2 páginas, enviado tres veces). El troceo por páginas existe a propósito (el escáner junta albaranes distintos en un PDF): falta reconocer las páginas de CONTINUACIÓN. EVIDENCIA (spec 2026-10-15, progress/spec_F-074.md): logs de sv1 de 30 días, 12 de 33 correos traen PDF multipágina (2, 3, 6 y 23 páginas); el banco de evals tiene 8 PDF de 2 páginas (HOR-005..011, MOR-003, todos B04685541) cuya página 2 son las condiciones generales de venta, que en producción salen como documento aparte. ALCANCE: antes de extraer, en sv1 (ingesta), UNA llamada de IA (Gemini, puerto LlmVisionClient de comun) por PDF de 2+ páginas devuelve por página si inicia albarán; la IA decide qué se junta y el código solo separa (confianza < 80, número distinto, grupo > 10 páginas) o vuelve al troceo por páginas si la IA falla o responde mal. Un documento por grupo (`__pages_desde-hasta_of_N`, page_number = desde), bytes deterministas para que la dedup de sv1 y sv3 siga funcionando. Apagada por defecto (SEGMENTACION_ENABLED); infra añade a ca-sv1-intake el secreto gemini-key y un script para encenderla. NO cambian sv2, sv3, sv4, sv5, sv6, sv9 ni comun. Sin backfill: los documentos ya creados no se tocan. Descartado juntar después en sv3 (detalle en el informe §3).",
-      "status": "spec_ready",
+      "status": "in_progress",
       "sdd": true,
       "rigor": "critico",
       "priority": 1,
@@ -1497,7 +1497,8 @@
         "sv1-email",
         "infra"
       ],
-      "branch": "feature/F-074-albaran-varias-paginas"
+      "branch": "feature/F-074-albaran-varias-paginas",
+      "spec_aprobada": "2026-11-27"
     },
     {
       "id": "F-121",

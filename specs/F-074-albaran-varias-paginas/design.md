@@ -242,8 +242,8 @@ D6, D10 y D11 las reabre o decide el humano el 2026-11-26; D12–D16 son nuevas 
 | D9 · Prueba local antes de desplegar | (a) `--encolar` con Azurite y PG local y bandeja de sv4 local; (b) solo el script sin colas | (a) | (a) · humano 2026-11-26 |
 | D10 · Ámbito de una unión | (a) mismo PDF o mismo correo, nunca entre correos; (b) solo mismo PDF; (c) también entre correos | (a) | (a) · humano 2026-11-26 |
 | D11 · Continuación sin número legible | (a) estricta: abre grupo (R6); (b) se une si la IA lo dice | (a) | (a) · humano 2026-11-26 (se revisa con las cifras de R25) |
-| D12 · Imagen a página PDF (B) | (a) Pillow ≥ 10 con fechas fijas (recodifica el JPEG; medido 13.0.0); (b) img2pdf (JPEG tal cual; trae Pillow y pikepdf); (c) sin imágenes: en B solo se unen PDF | (a) | |
-| D13 · «Mismo correo» con correos adjuntos (F-054) | (a) los directos del exterior entre sí; cada correo adjunto, sus documentos de nivel 1 entre sí; nunca exterior con interior; nivel ≥ 2, solos; (b) exterior y nivel 1 de sus correos adjuntos, una unidad; (c) además cada correo anidado (toca el extractor de F-054) | (a) | |
-| D14 · Imágenes que entran en una unidad | (a) JPEG y PNG; HEIC, WebP, GIF y TIFF salen solas como hoy; (b) también HEIC (`pillow-heif`) | (a) | |
-| D15 · Un candidato falla al descargar o extraer | (a) ese falla como hoy y los demás van por el bloque A; (b) los demás forman la unidad | (a) | |
-| D16 · Cuándo se enciende el bloque B | (a) tras ver el A en producción (D8) y las cifras de T22; (b) a la vez que el A | (a) | |
+| D12 · Imagen a página PDF (B) | (a) Pillow ≥ 10 con fechas fijas (recodifica el JPEG; medido 13.0.0); (b) img2pdf (JPEG tal cual; trae Pillow y pikepdf); (c) sin imágenes: en B solo se unen PDF | (a) | (a) · humano 2026-11-27 |
+| D13 · «Mismo correo» con correos adjuntos (F-054) | (a) los directos del exterior entre sí; cada correo adjunto, sus documentos de nivel 1 entre sí; nunca exterior con interior; nivel ≥ 2, solos; (b) exterior y nivel 1 de sus correos adjuntos, una unidad; (c) además cada correo anidado (toca el extractor de F-054) | (a) | (a) · humano 2026-11-27 |
+| D14 · Imágenes que entran en una unidad | (a) JPEG y PNG; HEIC, WebP, GIF y TIFF salen solas como hoy; (b) también HEIC (`pillow-heif`) | (a) | (a) · humano 2026-11-27 |
+| D15 · Un candidato falla al descargar o extraer | (a) ese falla como hoy y los demás van por el bloque A; (b) los demás forman la unidad | (a) | (a) · humano 2026-11-27 |
+| D16 · Cuándo se enciende el bloque B | (a) tras ver el A en producción (D8) y las cifras de T22; (b) a la vez que el A | (a) | (a) · humano 2026-11-27 |
