@@ -60,6 +60,16 @@ class SegmentacionPdf(BaseModel):
 
 
 @dataclass(frozen=True)
+class FicheroUnidad:
+    """Bloque B: qué páginas ``desde``–``hasta`` (en 1..T) son de un mismo
+    fichero y de qué tipo (``pdf`` o ``imagen``). Nunca lleva nombres."""
+
+    desde: int
+    hasta: int
+    tipo: str
+
+
+@dataclass(frozen=True)
 class Agrupacion:
     """Rangos ``(desde, hasta)`` en orden, cortes y copias.
 

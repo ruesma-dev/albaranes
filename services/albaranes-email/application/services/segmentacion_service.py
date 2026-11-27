@@ -1,0 +1,95 @@
+# application/services/segmentacion_service.py
+"""F-074 · decide en qué rangos se entrega un PDF multipágina.
+
+Pide la propuesta a la IA (UNA llamada por PDF, R2) y la agrupa con las
+reglas del dominio. Nunca lanza: si hay demasiadas páginas (R10), la IA falla
+(R9) o la respuesta no cubre 1..N (R8), la decisión es el troceo por páginas
+de hoy, con el motivo en ``origen``.
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+
+from domain.models.segmentacion import FicheroUnidad, agrupar_paginas
+from domain.ports.segmentador_paginas import SegmentadorPaginas
+
+logger = logging.getLogger(__name__)
+
+ORIGEN_IA = "ia"
+_POR_PAGINAS = "por_paginas:"
+
+
+@dataclass(frozen=True)
+class DecisionSegmentacion:
+    """Rangos ``(desde, hasta)`` y su origen: ``ia`` o ``por_paginas:<motivo>``.
+
+    ``cortes`` y ``copias`` como en ``Agrupacion``; vacíos si no es ``ia``.
+    """
+
+    rangos: tuple[tuple[int, int], ...]
+    origen: str
+    cortes: tuple[tuple[int, str], ...] = ()
+    copias: tuple[tuple[int, int], ...] = ()
+
+
+def por_paginas(total_paginas: int, motivo: str) -> DecisionSegmentacion:
+    """El troceo de hoy: una página por rango."""
+    return DecisionSegmentacion(
+        rangos=tuple((k, k) for k in range(1, total_paginas + 1)),
+        origen=f"{_POR_PAGINAS}{motivo}",
+    )
+
+
+class SegmentacionService:
+    def __init__(
+        self,
+        *,
+        segmentador: SegmentadorPaginas,
+        confianza_min: int,
+        max_paginas: int,
+        max_paginas_grupo: int,
+    ) -> None:
+        self._segmentador = segmentador
+        self._confianza_min = confianza_min
+        self._max_paginas = max_paginas
+        self._max_paginas_grupo = max_paginas_grupo
+
+    def decidir(
+        self,
+        *,
+        pdf_bytes: bytes,
+        total_paginas: int,
+        ficheros: tuple[FicheroUnidad, ...] | None = None,
+    ) -> DecisionSegmentacion:
+        if total_paginas > self._max_paginas:
+            return por_paginas(total_paginas, "demasiadas_paginas")
+        try:
+            respuesta = self._segmentador.segmentar(
+                pdf_bytes=pdf_bytes, total_paginas=total_paginas, ficheros=ficheros
+            )
+        except Exception as exc:  # noqa: BLE001 — R9: cualquier fallo de la IA
+            # Solo el tipo: el mensaje de un SDK puede citar la petición.
+            motivo = f"error_ia:{type(exc).__name__}"
+            logger.warning("segmentacion=por_paginas motivo=%s paginas=%d", motivo, total_paginas)
+            return por_paginas(total_paginas, motivo)
+
+        agrupacion = agrupar_paginas(
+            respuesta,
+            total_paginas=total_paginas,
+            confianza_min=self._confianza_min,
+            max_paginas_grupo=self._max_paginas_grupo,
+        )
+        if agrupacion is None:
+            logger.warning(
+                "segmentacion=por_paginas motivo=respuesta_invalida paginas=%d entradas=%d",
+                total_paginas,
+                len(respuesta.paginas),
+            )
+            return por_paginas(total_paginas, "respuesta_invalida")
+        return DecisionSegmentacion(
+            rangos=agrupacion.rangos,
+            origen=ORIGEN_IA,
+            cortes=agrupacion.cortes,
+            copias=agrupacion.copias,
+        )

@@ -14,3 +14,11 @@ E   ModuleNotFoundError: No module named 'domain.models.segmentacion'
 1 error in 0.95s
 ```
 Tras el código: `51 passed in 2.60s`.
+
+### T2 · `tests/test_f074_servicio.py` (antes del puerto y del servicio)
+```
+E   ModuleNotFoundError: No module named 'application.services'
+!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 1.38s
+```
+Tras el código: `12 passed` (con T1: `63 passed in 3.46s`).
