@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine
 
 from application.pipelines.polling_pipeline import PollingPipeline
+from application.services.segmentacion_service import SegmentacionService
 from config.logging_config import configure_logging
 from config.settings import Settings
 from infrastructure.colas.intake_cola_adapter import IntakeColaClient
@@ -15,14 +16,54 @@ from infrastructure.document.mime_documento_extractor import MimeDocumentoExtrac
 from infrastructure.document.pdf_page_splitter import PdfPageSplitter
 from infrastructure.graph.mail_client import GraphMailClient
 from infrastructure.graph.token_provider import GraphTokenProvider
+from infrastructure.ia.segmentador_llm import SegmentadorLlm, cargar_prompt
 
 from ruesma_comun.blobs.almacen import construir_almacen_desde_entorno
 from ruesma_comun.colas.arranque import construir_publicador
 from ruesma_comun.db.session_factory import SessionFactoryDesdeEngine
+from ruesma_comun.llm.gemini_genai_client import GeminiGenAiVisionClient
+from ruesma_comun.llm.retry_policy import RetryPolicy
 from ruesma_comun.workflows.orm import crear_tablas
 from ruesma_comun.workflows.repositorio import RepositorioWorkflows
 
 logger = logging.getLogger(__name__)
+
+
+def construir_segmentacion(settings) -> SegmentacionService | None:
+    """F-074 (bloque A): el servicio de segmentación, o ``None`` si está
+    apagada (por defecto, R11) o encendida sin ``GEMINI_API_KEY``.
+
+    Un reintento como mucho (sv1 es síncrono). El log dice el modelo y los
+    umbrales, nunca la clave. Un prompt que no carga impide arrancar.
+    """
+    if not settings.segmentacion_enabled:
+        logger.info("segmentacion=DESACTIVADA (SEGMENTACION_ENABLED=false)")
+        return None
+    if not settings.gemini_api_key.strip():
+        logger.warning("segmentacion=DESACTIVADA (sin GEMINI_API_KEY)")
+        return None
+    prompt = cargar_prompt(Path(settings.segmentacion_prompt_path))
+    cliente = GeminiGenAiVisionClient(
+        settings.gemini_api_key,
+        retry_policy=RetryPolicy(max_retries=1),
+    )
+    logger.info(
+        "segmentacion=ACTIVA modelo=%s confianza_min=%d max_paginas=%d max_paginas_grupo=%d",
+        settings.segmentacion_modelo,
+        settings.segmentacion_confianza_min,
+        settings.segmentacion_max_paginas,
+        settings.segmentacion_max_paginas_grupo,
+    )
+    return SegmentacionService(
+        segmentador=SegmentadorLlm(
+            cliente=cliente,
+            modelo=settings.segmentacion_modelo,
+            prompt=prompt,
+        ),
+        confianza_min=settings.segmentacion_confianza_min,
+        max_paginas=settings.segmentacion_max_paginas,
+        max_paginas_grupo=settings.segmentacion_max_paginas_grupo,
+    )
 
 
 def main() -> int:
@@ -75,6 +116,8 @@ def main() -> int:
         # imagenes validas; el pipeline solo conoce el puerto (R27).
         extractor_correo=MimeDocumentoExtractor(),
         correo_max_caracteres=settings.correo_max_caracteres,
+        # F-074: None (apagada) trocea por páginas como siempre (R11).
+        segmentacion=construir_segmentacion(settings),
     ).run_forever(settings)
     return 0
 

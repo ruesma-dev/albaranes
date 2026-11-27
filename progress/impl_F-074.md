@@ -73,3 +73,16 @@ E   ModuleNotFoundError: No module named 'infrastructure.ia'
 ```
 Tras el código: `40 passed in 3.04s`. En la primera pasada en verde falló `«Página k de N»`, que estaba partida
 en dos líneas del YAML: se juntó en una sola. Desviación D-1 (PyYAML) en este commit.
+
+### T6 · `tests/test_f074_cableado.py` (antes de settings, `construir_segmentacion` y `google-genai`)
+```
+      6 E       AttributeError: <module 'main' ...> has no attribute 'GeminiGenAiVisionClient'
+      4 E       Failed: DID NOT RAISE ValueError
+      2 E                   AttributeError: 'Settings' object has no attribute 'segmentacion_enabled'
+      1 E       AttributeError: <module 'main' ...> has no attribute 'construir_segmentacion'
+      1 E       AssertionError: assert 'google-genai>=1.0' in ['', 'pydantic-settings>=2.2', 'pypdf>=4.2', 'psycopg[binary]>=3.1', 'pyyaml>=6.0']
+      1 9 failed, 6 errors in 11.29s
+```
+Tras el código: suite de sv1 `390 passed in 20.06s`. Un único cambio en un test previo:
+`test_f054_cableado.py` añade `segmentacion_enabled=False` a su doble de `Settings`, porque `main()` ahora lee
+ese campo. Lo que el test comprueba no cambia.

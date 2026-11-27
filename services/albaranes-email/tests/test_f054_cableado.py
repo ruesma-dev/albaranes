@@ -46,6 +46,7 @@ def modulo_main(monkeypatch):
         graph_timeout_s=5,
         database_url="postgresql://ejemplo.test/inventada",
         correo_max_caracteres=1234,
+        segmentacion_enabled=False,  # F-074: apagada, como por defecto
     )
     nulo = lambda *a, **k: SimpleNamespace()
     monkeypatch.setattr(modulo, "load_dotenv", lambda *a, **k: None)
