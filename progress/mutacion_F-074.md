@@ -162,3 +162,7 @@ Cada uno tiene líneas en alcance y el generador no ha sacado de ellas ni un mut
 - **Segunda pasada** (este informe, HEAD `73a627c`): 248 generados, 100 evaluados, 96 muertos, 4 supervivientes
   equivalentes. El único timeout (`probar_segmentacion.py:117`, `if not self._entregados`) es un buzón que no se
   vacía nunca: el repaso en serie le dio veredicto y queda contado entre los muertos.
+
+## Aceptación del humano (2026-11-27)
+
+El humano acepta por escrito los 4 mutantes equivalentes de este informe (`polling_pipeline.py:541` y `:676`, `segmentacion.py:163`, `probar_segmentacion.py:329`): «Acepto equivalencias». Cierra la O-1 de `progress/review_F-074.md`.
