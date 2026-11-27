@@ -342,3 +342,8 @@ def test_f074_r1_propiedad_nunca_une_lo_que_debe_separarse():
             assert len(resumenes) == len(set(resumenes))
             for campo in ("proveedor_cif", "obra_codigo"):
                 assert len({normalizar(getattr(p, campo)) for p in grupo} - {None}) <= 1
+
+
+def test_f074_r27_un_cero_es_un_valor_y_entra_en_el_resumen():
+    p = _p(1, True, lineas=_lineas((None, 0.0), (0.0, None), (None, None)))
+    assert resumen_lineas(p) == ((None, Decimal("0.0")), (Decimal("0.0"), None))

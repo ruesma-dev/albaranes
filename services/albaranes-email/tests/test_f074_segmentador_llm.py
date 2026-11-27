@@ -174,3 +174,10 @@ def test_f074_r20_domain_y_application_no_importan_sdk_de_ia():
     assert ficheros
     for ruta in ficheros:
         assert not _importados(ruta) & {"google", "openai", "anthropic"}, ruta
+
+
+def test_f074_r18_el_prompt_cargado_es_inmutable():
+    import dataclasses
+
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        cargar_prompt(RUTA_PROMPT).instrucciones = "otra"

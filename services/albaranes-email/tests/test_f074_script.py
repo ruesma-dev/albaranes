@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from dobles_sv1 import IntakeDoble
@@ -225,3 +226,95 @@ def test_f074_r26_buzon_de_ficheros_entrega_cada_fichero_como_un_correo(tmp_path
     assert buzon.get_contenido(mailbox="m", message_id=mensajes[0].id).asunto
     assert buzon.ensure_folder("m", "Procesados") == "carpeta-Procesados"
     buzon.assert_folder_accessible("m", "inbox")
+
+
+# --- cierre de supervivientes de la campaña de T11 ------------------------ #
+def test_f074_r26_la_guarda_sale_con_el_codigo_3(tmp_path):
+    codigo, _ = _ejecutar(tmp_path, ["--encolar"], {"a.pdf": _pdf(2)}, SegmentadorFijo({}), entorno={},
+                          construir_intake=_Constructor())
+    assert codigo == script.CODIGO_NO_LOCAL == 3
+
+
+def test_f074_r26_el_id_del_mensaje_es_el_sha_abreviado_del_fichero(tmp_path):
+    ruta = tmp_path / "x.pdf"
+    ruta.write_bytes(_pdf(1))
+    import hashlib
+
+    mensajes = script.BuzonDeFicheros([ruta]).list_unread_with_attachments(mailbox="m", folder="f", top=1)
+    assert mensajes[0].id == "probar-" + hashlib.sha256(ruta.read_bytes()).hexdigest()[:16]
+
+
+def test_f074_r26_el_tope_por_adjunto_es_el_de_sv1():
+    from config.settings import Settings
+
+    assert script._MAX_ADJUNTO == Settings.model_fields["max_attachment_mb"].default * 1024 * 1024 == 25 * 1024 * 1024
+
+
+def test_f074_r25_la_ayuda_dice_que_hace_el_script(capsys):
+    with pytest.raises(SystemExit):
+        script.main(["--help"], segmentador=SegmentadorFijo({}), entorno={})
+    assert "prueba local de la segmentación de PDF multipágina" in capsys.readouterr().out
+
+
+def test_f074_r25_sin_entorno_carga_el_env_de_sv1_y_lee_os_environ(tmp_path, monkeypatch):
+    cargados = []
+    monkeypatch.setattr(script, "load_dotenv", lambda ruta, override: cargados.append((ruta, override)))
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    ruta = tmp_path / "a.pdf"
+    ruta.write_bytes(_pdf(2))
+    salida = io.StringIO()
+    assert script.main([str(ruta)], salida=salida) == script.CODIGO_SIN_CLAVE
+    assert cargados == [(Path(script.__file__).resolve().parents[1] / ".env", False)]
+    assert script._RAIZ_SV1 == Path(__file__).resolve().parents[1]
+
+
+def test_f074_r25_con_entorno_vacio_no_lee_os_environ(tmp_path, monkeypatch):
+    monkeypatch.setattr(script, "load_dotenv", lambda *a, **k: pytest.fail("no debe cargar el .env"))
+    monkeypatch.setenv("GEMINI_API_KEY", "clave-inventada-CENTINELA-F074")
+    ruta = tmp_path / "a.pdf"
+    ruta.write_bytes(_pdf(2))
+    assert script.main([str(ruta)], salida=io.StringIO(), entorno={}) == script.CODIGO_SIN_CLAVE
+
+
+class _ClienteGeminiEspia:
+    def __init__(self, clave, *, retry_policy=None, call_logger=None) -> None:
+        self.clave, self.retry_policy = clave, retry_policy
+
+
+def test_f074_r25_el_segmentador_real_usa_la_clave_el_modelo_y_el_prompt_por_defecto(monkeypatch):
+    monkeypatch.setattr(script, "GeminiGenAiVisionClient", _ClienteGeminiEspia)
+    assert script._segmentador_real({}) is None
+    segmentador = script._segmentador_real({"GEMINI_API_KEY": " clave-inventada "})
+    assert segmentador._cliente.clave == "clave-inventada"
+    assert segmentador._cliente.retry_policy.max_retries == 1
+    assert segmentador._modelo == "gemini-4-argon"
+    assert "{total_paginas}" in segmentador._prompt.texto_usuario
+
+
+def test_f074_r25_el_segmentador_real_acepta_modelo_y_prompt_del_entorno(monkeypatch, tmp_path):
+    monkeypatch.setattr(script, "GeminiGenAiVisionClient", _ClienteGeminiEspia)
+    prompt = tmp_path / "p.yaml"
+    prompt.write_text("instrucciones: 'OTRAS'\ntexto_usuario: 'n={total_paginas}'\n", encoding="utf-8")
+    segmentador = script._segmentador_real(
+        {"GEMINI_API_KEY": "k", "SEGMENTACION_MODELO": "gemini-3.7-flash", "SEGMENTACION_PROMPT_PATH": str(prompt)}
+    )
+    assert (segmentador._modelo, segmentador._prompt.instrucciones) == ("gemini-3.7-flash", "OTRAS")
+
+
+def test_f074_r26_el_intake_local_es_el_de_main(monkeypatch):
+    from types import SimpleNamespace
+
+    llamadas: dict = {}
+    monkeypatch.setattr(script, "Settings", lambda: SimpleNamespace(database_url="postgresql://localhost/x"))
+    monkeypatch.setattr(script, "create_engine", lambda url, **kw: llamadas.setdefault("engine", (url, kw)) and "motor")
+    monkeypatch.setattr(script, "crear_tablas", lambda motor: llamadas.setdefault("tablas", motor))
+    monkeypatch.setattr(script, "SessionFactoryDesdeEngine", lambda motor: ("sesiones", motor))
+    monkeypatch.setattr(script, "RepositorioWorkflows", lambda sesiones: ("repo", sesiones))
+    monkeypatch.setattr(script, "construir_almacen_desde_entorno", lambda: "almacen")
+    monkeypatch.setattr(script, "construir_publicador", lambda **kw: llamadas.setdefault("publicador", kw) and "pub")
+    monkeypatch.setattr(script, "IntakeColaClient", lambda **kw: kw)
+    intake = script._intake_local()
+    assert llamadas["engine"] == ("postgresql://localhost/x", {"future": True, "pool_pre_ping": True})
+    assert llamadas["publicador"] == {"emitido_por": "probar-segmentacion-local"}
+    assert llamadas["tablas"] == "motor"
+    assert intake == {"repositorio": ("repo", ("sesiones", "motor")), "almacen": "almacen", "publicador": "pub"}

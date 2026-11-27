@@ -44,13 +44,25 @@ from domain.models.segmentacion import FicheroUnidad, SegmentacionPdf, normaliza
 from domain.ports.mailbox_client import MailboxClient
 from domain.ports.orchestrator_port import OrchestratorAck, OrchestratorClient
 from domain.ports.segmentador_paginas import SegmentadorPaginas
+from dotenv import load_dotenv
+from infrastructure.colas.intake_cola_adapter import IntakeColaClient
 from infrastructure.document.mime_documento_extractor import MimeDocumentoExtractor
 from infrastructure.document.pdf_page_splitter import PdfPageSplitter
+from infrastructure.ia.segmentador_llm import SegmentadorLlm, cargar_prompt
+from ruesma_comun.blobs.almacen import construir_almacen_desde_entorno
+from ruesma_comun.colas.arranque import construir_publicador
+from ruesma_comun.db.session_factory import SessionFactoryDesdeEngine
+from ruesma_comun.llm.gemini_genai_client import GeminiGenAiVisionClient
+from ruesma_comun.llm.retry_policy import RetryPolicy
+from ruesma_comun.workflows.orm import crear_tablas
+from ruesma_comun.workflows.repositorio import RepositorioWorkflows
+from sqlalchemy import create_engine
 
 _RAIZ_SV1 = Path(__file__).resolve().parents[1]
 _HOSTS_LOCALES = frozenset({"localhost", "127.0.0.1", "::1"})
 _HOST_DE_ENDPOINT = re.compile(r"endpoint=https?://([^:/;]+)")
-_MAX_ADJUNTO = 25 * 1024 * 1024
+#: El mismo tope por adjunto que sv1 (``MAX_ATTACHMENT_MB``, defecto de Settings).
+_MAX_ADJUNTO = int(Settings.model_fields["max_attachment_mb"].default) * 1024 * 1024
 CODIGO_SIN_CLAVE = 2
 CODIGO_NO_LOCAL = 3
 
@@ -173,14 +185,10 @@ def _entero(entorno: Mapping[str, str], nombre: str, campo: str) -> int:
     return int(valor) if valor else int(Settings.model_fields[campo].default)
 
 
-def _segmentador_real(entorno: Mapping[str, str]) -> SegmentadorPaginas | None:  # pragma: no cover - Gemini real (T12)
+def _segmentador_real(entorno: Mapping[str, str]) -> SegmentadorPaginas | None:
     clave = entorno.get("GEMINI_API_KEY", "").strip()
     if not clave:
         return None
-    from infrastructure.ia.segmentador_llm import SegmentadorLlm, cargar_prompt
-    from ruesma_comun.llm.gemini_genai_client import GeminiGenAiVisionClient
-    from ruesma_comun.llm.retry_policy import RetryPolicy
-
     ruta_prompt = entorno.get("SEGMENTACION_PROMPT_PATH") or Settings.model_fields["segmentacion_prompt_path"].default
     return SegmentadorLlm(
         cliente=GeminiGenAiVisionClient(clave, retry_policy=RetryPolicy(max_retries=1)),
@@ -189,15 +197,8 @@ def _segmentador_real(entorno: Mapping[str, str]) -> SegmentadorPaginas | None: 
     )
 
 
-def _intake_local() -> OrchestratorClient:  # pragma: no cover - Azurite y PG local (T13)
-    from infrastructure.colas.intake_cola_adapter import IntakeColaClient
-    from ruesma_comun.blobs.almacen import construir_almacen_desde_entorno
-    from ruesma_comun.colas.arranque import construir_publicador
-    from ruesma_comun.db.session_factory import SessionFactoryDesdeEngine
-    from ruesma_comun.workflows.orm import crear_tablas
-    from ruesma_comun.workflows.repositorio import RepositorioWorkflows
-    from sqlalchemy import create_engine
-
+def _intake_local() -> OrchestratorClient:
+    """El intake de colas como en ``main.py`` (solo tras la guarda de R26)."""
     engine = create_engine(Settings().database_url, future=True, pool_pre_ping=True)
     crear_tablas(engine)
     return IntakeColaClient(
@@ -250,9 +251,7 @@ def main(
     parser.add_argument("pdfs", nargs="+", type=Path, help="PDF a segmentar")
     parser.add_argument("--encolar", action="store_true", help="entregar por el pipeline local (Azurite y PG local)")
     args = parser.parse_args(argv)
-    if entorno is None:  # pragma: no cover - el entorno real solo en la MANUAL
-        from dotenv import load_dotenv
-
+    if entorno is None:
         load_dotenv(_RAIZ_SV1 / ".env", override=False)
         entorno = os.environ
 

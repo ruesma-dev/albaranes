@@ -204,3 +204,9 @@ def test_f074_r23_los_dos_requirements_traen_google_genai_y_pyyaml(ruta):
     assert "google-genai>=1.0" in lineas
     assert "pyyaml>=6.0" in lineas
     assert not any(linea.startswith(("anthropic", "openai")) for linea in lineas)
+
+
+@pytest.mark.parametrize("valor", ["0", "100"])
+def test_f074_r20_confianza_minima_admite_los_extremos(entorno_minimo, valor):
+    entorno_minimo.setenv("SEGMENTACION_CONFIANZA_MIN", valor)
+    assert _settings().segmentacion_confianza_min == int(valor)

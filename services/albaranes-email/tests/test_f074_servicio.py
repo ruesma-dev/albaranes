@@ -135,3 +135,11 @@ def test_f074_r2_respuesta_buena_no_avisa(caplog):
     with caplog.at_level(logging.WARNING):
         _servicio(SegmentadorDoble(_seg(True, False))).decidir(pdf_bytes=PDF, total_paginas=2)
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+def test_f074_r2_la_decision_es_inmutable():
+    import dataclasses
+
+    decision = _servicio(SegmentadorDoble(_seg(True, False))).decidir(pdf_bytes=PDF, total_paginas=2)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        decision.origen = "otro"
