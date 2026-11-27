@@ -33,6 +33,16 @@ class DecisionSegmentacion:
     copias: tuple[tuple[int, int], ...] = ()
 
 
+def texto_rangos(rangos: tuple[tuple[int, int], ...]) -> str:
+    """``((1, 2), (3, 3))`` ⇒ ``1-2,3`` (R17, R25)."""
+    return ",".join(str(d) if d == h else f"{d}-{h}" for d, h in rangos)
+
+
+def texto_cortes(cortes: tuple[tuple[int, str], ...]) -> str:
+    """``((3, "ia"),)`` ⇒ ``3:ia``; sin cortes, ``-`` (R17, R25)."""
+    return ",".join(f"{k}:{motivo}" for k, motivo in cortes) or "-"
+
+
 def por_paginas(total_paginas: int, motivo: str) -> DecisionSegmentacion:
     """El troceo de hoy: una página por rango."""
     return DecisionSegmentacion(

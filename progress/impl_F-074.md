@@ -86,3 +86,14 @@ en dos líneas del YAML: se juntó en una sola. Desviación D-1 (PyYAML) en este
 Tras el código: suite de sv1 `390 passed in 20.06s`. Un único cambio en un test previo:
 `test_f054_cableado.py` añade `segmentacion_enabled=False` a su doble de `Settings`, porque `main()` ahora lee
 ese campo. Lo que el test comprueba no cambia.
+
+### T7 · `tests/test_f074_script.py` (antes de `scripts/probar_segmentacion.py`)
+```
+E   ImportError: cannot import name 'probar_segmentacion' from 'scripts' (...\services\albaranes-email\scripts\__init__.py)
+!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 3.77s
+```
+Tras el código: `19 passed`; suite de sv1 `409 passed in 27.28s`. Las funciones `texto_rangos` y `texto_cortes`
+pasan del pipeline a `segmentacion_service.py` para que el log de R17 y el script escriban igual. La guarda
+de R26 comprueba además `BLOBS_CONNECTION_STRING`, porque `construir_almacen_desde_entorno` la prefiere a la
+de colas.

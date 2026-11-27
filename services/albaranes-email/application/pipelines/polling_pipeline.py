@@ -55,6 +55,8 @@ from typing import NamedTuple
 from application.services.segmentacion_service import (
     DecisionSegmentacion,
     SegmentacionService,
+    texto_cortes,
+    texto_rangos,
 )
 from domain.models.email_models import EmailAttachment, EmailMessage
 from domain.ports.extractor_correo_adjunto import (
@@ -98,16 +100,6 @@ class _ResultadoAdjunto(NamedTuple):
 
     ok: bool
     paginas_aceptadas: int
-
-
-def _texto_rangos(rangos: tuple[tuple[int, int], ...]) -> str:
-    """``((1, 2), (3, 3))`` ⇒ ``1-2,3`` (F-074, R17)."""
-    return ",".join(str(d) if d == h else f"{d}-{h}" for d, h in rangos)
-
-
-def _texto_cortes(cortes: tuple[tuple[int, str], ...]) -> str:
-    """``((3, "ia"),)`` ⇒ ``3:ia``; sin cortes, ``-`` (F-074, R17)."""
-    return ",".join(f"{k}:{motivo}" for k, motivo in cortes) or "-"
 
 
 def _es_tipo_correo(att: EmailAttachment) -> bool:
@@ -650,8 +642,8 @@ class PollingPipeline:
             attachment_sha256[:8],
             decision.origen,
             total_paginas,
-            _texto_rangos(decision.rangos),
-            _texto_cortes(decision.cortes),
+            texto_rangos(decision.rangos),
+            texto_cortes(decision.cortes),
         )
 
     def _submit_page_to_orchestrator(
