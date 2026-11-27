@@ -69,3 +69,7 @@ Tras el código: suite de sv1 `335 passed in 23.62s`; `test_f048_*`, `test_f054_
   `GEMINI-API-KEY` de Key Vault. T8 usará ese mismo par, sin crear ningún secreto en Key Vault.
 - **Entorno:** hay una *junction* `.venv` en el worktree que apunta a `../albaranes/.venv`. **Antes de retirar
   el worktree hay que quitarla con `cmd /c rmdir C:\Users\pgris\PycharmProjects\albaranes-F-074\.venv`.**
+- **`init.sh`:** lancé la primera pasada (`ARNES_SIN_CACHE=1 bash harness/init.sh`) antes de T1. Llegó con todo
+  en `[OK]` hasta compileall y ruff, que solo dio avisos de deuda previa. Paré la suite raíz al 19 %, con 0
+  fallos, al pararme en T5: corría sobre un árbol que yo iba cambiando y tardaba más de 20 minutos. Falta el
+  verde final, que es T25. La suite de sv1 pasa entera con T1–T4: `335 passed in 23.62s`.
