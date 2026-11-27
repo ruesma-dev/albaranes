@@ -121,7 +121,8 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
 9. **Dedup de ingesta**: sv1 deduplica por `correlation_key` contra
    `workflow_runs` (PG). Reprocesar un email no debe crear un documento
    nuevo; el sha256 del PDF es la identidad del documento aguas abajo.
-   1 página = 1 albarán (sv1 trocea los PDF multipágina).
+   1 página = 1 albarán (sv1 trocea los PDF multipágina), salvo con la
+   segmentación de F-074 encendida: un documento por albarán (regla 29).
    **Correos adjuntos (F-054)**: un adjunto `message/rfc822` (item o file; no
    inline, no reference, bajo `MAX_ATTACHMENT_MB`) se descarga por `$value` y
    `MimeDocumentoExtractor` (sv1, inyectado en `main.py`) saca sus PDF y sus
@@ -1057,6 +1058,19 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
       IA tal cual. Las redes siguen como estaban: sv3
       `fecha_albaran_fuera_de_rango` y sv9 `fecha_no_plausible`; la corrección
       a mano es de sv4 (F-108). Lo mide `python -m evals.comparar_fecha`.
+29. **Un albarán de varias páginas es un documento** (F-074, nov 2026). Spec:
+    `specs/F-074-albaran-varias-paginas/`. sv1 pide a la IA (Gemini) qué páginas
+    van juntas: una llamada por PDF de 2+ páginas
+    (`application/services/segmentacion_service.py`,
+    `infrastructure/ia/segmentador_llm.py`, prompt `config/prompt_segmentacion.yaml`).
+    La IA propone; el código solo separa (confianza baja, número ilegible o
+    distinto, copia, otro proveedor u obra, grupo de más de 10 páginas) o vuelve
+    al troceo por páginas si la IA falla. Nunca se junta entre correos. Un grupo
+    sale como `{stem}__pages_{desde}-{hasta}_of_{N}.pdf` con `page_number = desde`
+    y `page_hasta`, `segmentacion` y, si es copia, `copia_de_pagina` en el `meta`;
+    una página suelta, con los bytes y el nombre de siempre. Apagada por defecto
+    (`SEGMENTACION_ENABLED`); sin backfill. Lo prueba en local
+    `python -m scripts.probar_segmentacion`.
 
 ## Acceso a datos y sistemas externos
 
@@ -1094,7 +1108,9 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
     petición pase de `MAX_FILAS_POR_PETICION` (500.000).
 - **Microsoft Graph**: buzón M365 (sv1) y SharePoint (sv3/sv4/sv5) con
   `GRAPH_KEY`. SharePoint es el almacén durable de documentos.
-- **APIs LLM**: Anthropic/OpenAI/Gemini (sv2 y sv5, flags `ENABLE_*`).
+- **APIs LLM**: Anthropic/OpenAI/Gemini (sv2 y sv5, flags `ENABLE_*`); sv1 usa
+  Gemini para la segmentación de F-074 (`SEGMENTACION_ENABLED`, `SEGMENTACION_MODELO`,
+  regla 29), con la misma clave de Key Vault que sv2 y sv5.
   Las claves llegan por entorno/Key Vault, jamás en código ni en specs.
   Qué gobierna cada fase (F-085; valores vigentes, cuota y vuelta atrás en
   `azure-apps/albaranes.md`, «Modelos de IA por fase»):

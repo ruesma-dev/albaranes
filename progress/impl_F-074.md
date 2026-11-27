@@ -108,3 +108,9 @@ de colas.
 - En tasks.md, T8 dice ahora que `gemini-key` es el secreto **de la app** y apunta al de Key Vault. Es una
   aclaración, no una desviación.
 - No tocado: `-Apagar` solo apaga el bloque A; el apagado del bloque B es de T20.
+
+### T9 · `docs/ARCHITECTURE.md` (sin fase RED: documentación)
+- Regla 29, nueva: el texto de design §11 sin la frase del bloque B, más los ficheros, el nombre de los grupos,
+  las claves del `meta` y el script.
+- La regla 9 remite a la 29.
+- En «APIs LLM», sv1 aparece como usuario de Gemini, con la misma clave de Key Vault que sv2 y sv5.
