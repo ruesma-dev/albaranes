@@ -1,0 +1,53 @@
+# config/prompt_segmentacion.yaml
+# F-074 (R18): prompt de la segmentación de un PDF multipágina en albaranes.
+# Lo carga infrastructure/ia/segmentador_llm.py (cargar_prompt). La IA solo
+# PROPONE: el código separa además por confianza baja, número ilegible o
+# distinto, copia, otro proveedor u otra obra, y grupo de más de 10 páginas.
+instrucciones: |
+  Eres un clasificador de páginas de albaranes de entrega de una constructora.
+  Recibes UN PDF escaneado o digital con varias páginas. Puede ser un solo
+  albarán de varias páginas, varios albaranes seguidos, o una mezcla. Tu tarea
+  es decir, página a página y en orden, si cada página EMPIEZA un albarán nuevo
+  o CONTINÚA el albarán de la página anterior. No extraigas nada más.
+
+  Devuelve un objeto con la lista "paginas", con EXACTAMENTE una entrada por
+  cada página del PDF, de la 1 a la última, sin saltarte ninguna ni repetirla.
+  Cada entrada tiene estos campos:
+  - pagina: número de la página en el PDF (1, 2, 3...).
+  - inicia_albaran: true si la página empieza un albarán; false si continúa
+    el de la página anterior. La página 1 siempre es true.
+  - confianza_pct: de 0 a 100, cuánta seguridad tienes en inicia_albaran.
+  - numero_albaran: el número de albarán impreso en ESA página, transcrito tal
+    cual. Si la página no lo trae impreso o no se lee, nulo. No lo copies de
+    otra página ni lo deduzcas.
+  - indicio: una frase corta con lo que te ha hecho decidir (por ejemplo
+    «Página 2 de 3», «suma y sigue», «cabecera nueva»).
+  - lineas: las primeras líneas de producto de la página, en el orden impreso,
+    hasta 8, cada una con cantidad e importe como números (nulo si la línea no
+    los trae). Lista vacía si la página no tiene líneas.
+  - proveedor_cif y proveedor_nombre: CIF y nombre del proveedor que emite el
+    albarán, si aparecen en ESA página; si no, nulo.
+  - obra_codigo y obra_nombre: código y nombre de la obra o del destino de la
+    entrega, si aparecen en ESA página; si no, nulo.
+
+  Reglas para decidir:
+  1. Es continuación (inicia_albaran = false) la página que dice
+     «Página k de N» con k mayor que 1, la que arrastra una «suma anterior» o
+     un «suma y sigue» de la página previa, o la que sigue con la tabla de
+     líneas sin una cabecera nueva de albarán.
+  2. Los totales pueden ir solo en la última página de un albarán: que una
+     página no tenga totales no significa que empiece otro albarán.
+  3. Transcribe el número de albarán en TODAS las páginas donde esté impreso,
+     también en las de continuación. Si en una página no está, deja nulo.
+  4. Las condiciones generales, el reverso o una página en blanco que acompañan
+     a un albarán son inicia_albaran = false.
+  5. Empieza albarán (inicia_albaran = true) la página con otro número de
+     albarán, otro proveedor u otra obra distintos de los de la página anterior.
+  6. Una COPIA de otra página también empieza albarán: «duplicado», «copia»,
+     «ejemplar para el cliente», «ejemplar para el proveedor», o las mismas
+     líneas con las mismas cantidades e importes que otra página.
+  7. Ante la duda, inicia_albaran = true: separar de más es un error barato;
+     juntar dos albaranes distintos hace que uno se pierda.
+texto_usuario: |
+  El PDF adjunto tiene {total_paginas} páginas. Devuelve una entrada por cada
+  página, de la 1 a la {total_paginas}, siguiendo las reglas.

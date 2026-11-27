@@ -43,23 +43,14 @@ Tras el código: `16 passed`; suite de sv1 entera `315 passed in 20.44s` (sin to
 (Los 2 que pasaban en RED: `test_f074_r11_sin_segmentacion_…` y `test_f074_r17_apagada_…`, que describen lo de hoy.)
 Tras el código: suite de sv1 `335 passed in 23.62s`; `test_f048_*`, `test_f054_*` y `test_f113_*` sin tocar.
 
-## BLOQUEO en T5 (2026-11-27): el prompt YAML necesita PyYAML y la spec no lo añade
+## Desviaciones respecto a la spec
 
-- R18, design §2 y T5 piden `config/prompt_segmentacion.yaml` y `cargar_prompt(ruta)`.
-- La imagen de sv1 **no tiene parser de YAML**: `infra/manifests/sv1/requirements.txt` trae `pydantic-settings`,
-  `pypdf` y `psycopg`; el Dockerfile instala `comun[azure]`, cuyas dependencias no incluyen PyYAML;
-  `google-genai` tampoco lo trae. Ningún módulo de sv1 importa `yaml` hoy. En el `.venv` local sí está
-  (lo trae `pymupdf`, de sv2), así que los tests pasarían en local y sv1 fallaría en Azure al cargar el prompt.
-- Design §3 y T6 solo añaden `google-genai>=1.0` a los dos `requirements.txt`, y la regla del implementer
-  prohíbe añadir dependencias que la spec no indique. Es una contradicción entre la spec y el código: paro en
-  T5 sin escribir nada de esa tarea.
-- **Opciones para el líder o el humano:**
-  - **(a) Recomendada.** Añadir `PyYAML>=6.0` en T6 a `services/albaranes-email/requirements.txt` y
-    `infra/manifests/sv1/requirements.txt`, igual que sv2, sv5 y sv6. El test de cableado de T6 lo
-    comprobaría, y T6 se corrige en tasks.md.
-  - **(b)** Prompt sin dependencia nueva: `config/prompt_segmentacion.json` (con `json` de la biblioteca
-    estándar), cambiando el nombre de R18, design §2 y T5.
-- Lo hecho hasta aquí (T1–T4) no depende de esta decisión.
+- **D-1 · PyYAML en sv1 (aprobada por el humano el 2026-11-27, opción (a)).** El prompt de R18 es YAML y la
+  imagen de sv1 no traía parser: `comun[azure]`, `pypdf`, `psycopg` y `google-genai` no incluyen PyYAML. Se
+  añade `PyYAML>=6.0` a `services/albaranes-email/requirements.txt` y a `infra/manifests/sv1/requirements.txt`,
+  como en sv2, sv5 y sv6. Va en T5, porque el código que lo usa nace ahí, y T6 comprueba que los dos
+  ficheros lo nombran. Corregidos en el mismo commit design §3 y tasks.md (T5 y T6). Me paré en T5 hasta
+  tener esta decisión (commit `1756f29`).
 
 ## Avisos ya comprobados para tareas siguientes
 
@@ -73,3 +64,12 @@ Tras el código: suite de sv1 `335 passed in 23.62s`; `test_f048_*`, `test_f054_
   en `[OK]` hasta compileall y ruff, que solo dio avisos de deuda previa. Paré la suite raíz al 19 %, con 0
   fallos, al pararme en T5: corría sobre un árbol que yo iba cambiando y tardaba más de 20 minutos. Falta el
   verde final, que es T25. La suite de sv1 pasa entera con T1–T4: `335 passed in 23.62s`.
+
+### T5 · `tests/test_f074_segmentador_llm.py` (antes de `infrastructure/ia/` y del YAML)
+```
+E   ModuleNotFoundError: No module named 'infrastructure.ia'
+!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 2.98s
+```
+Tras el código: `40 passed in 3.04s`. En la primera pasada en verde falló `«Página k de N»`, que estaba partida
+en dos líneas del YAML: se juntó en una sola. Desviación D-1 (PyYAML) en este commit.

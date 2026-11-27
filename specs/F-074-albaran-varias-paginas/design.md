@@ -41,7 +41,8 @@ obra y proveedor» = R28; todas solo separan (R1). **Límite de servicio**: qué
   retry_policy=RetryPolicy(max_retries=1))` y log `segmentacion=ACTIVA modelo=…` (sin la clave). B: log
   `segmentacion_correo=ACTIVA|DESACTIVADA (<motivo>)` (R37) y `UnionDocumentos()` solo si está activo.
 - `requirements.txt` del servicio **e** `infra/manifests/sv1/requirements.txt` (el de la imagen, `comun[azure]`
-  sin `llm`): `google-genai>=1.0` (A) y la librería de D12 (B), sueltas para no meter anthropic ni openai.
+  sin `llm`): `google-genai>=1.0` y `PyYAML>=6.0` (A; PyYAML por el prompt, D-1 del humano 2026-11-27) y la
+  librería de D12 (B), sueltas para no meter anthropic ni openai.
 - `infra/create_sv1.ps1` — secreto `gemini-key=$(KvRef 'GEMINI-API-KEY')`, `GEMINI_API_KEY=secretref:gemini-key`,
   `SEGMENTACION_ENABLED=false` y `SEGMENTACION_CORREO_ENABLED=false`. `infra/README_capps.md`: un párrafo.
 - `docs/ARCHITECTURE.md` (regla 9 remite a la nueva **29**, §11; «APIs LLM»: «sv1 (segmentación), sv2 y sv5»)

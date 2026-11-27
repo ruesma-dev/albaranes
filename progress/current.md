@@ -1,11 +1,7 @@
 <!-- progress/current.md -->
 # Trabajo en curso
 
-**F-074 · implementer, bloque A (2026-11-27): T1–T4 hechas, PARADO en T5.** Commits `bf10992`, `22a2cfc`,
-`3e363dc` y `05eb7f9` en la rama. El prompt YAML (R18, T5) necesita PyYAML, que la imagen de sv1 no trae, y la
-spec solo añade `google-genai`. Hay que decidir entre (a) `PyYAML>=6.0` en los dos `requirements.txt` de sv1
-(recomendada, como en sv2, sv5 y sv6) y (b) un prompt JSON. Detalle en `progress/impl_F-074.md`, «BLOQUEO en
-T5». Hay una *junction* `.venv` en el worktree: quitarla con `cmd /c rmdir` antes de retirarlo.
+**F-074 · implementer, bloque A (2026-11-27), en curso T5–T11.** Desviación aprobada: PyYAML en sv1 (`progress/impl_F-074.md`, D-1). Hay una *junction* `.venv` en el worktree: quitarla con `cmd /c rmdir` antes de retirarlo.
 
 **F-074 · `spec_ready`, spec v3 (spec-author, 2026-11-26)** en la rama `feature/F-074-albaran-varias-paginas` (worktree `../albaranes-F-074`). Recoge las decisiones del humano del 2026-11-26: D7–D9 (a); regla de negocio literal (mismo PDF o correo, mismo número, líneas distintas, mismo proveedor y obra) como reglas que solo separan: R6 estricta (D11 (a)), copia por resumen de líneas (R27), proveedor y obra (R28); D10 (a) y D6 reabierta: **bloque B** (varios adjuntos de un correo, tras `SEGMENTACION_CORREO_ENABLED`, apagado) después del bloque A. Tareas T0–T13 (A), T14–T23 (B), T24 despliegue, T25 init. Resumen y cambios desde v2: `progress/spec_F-074_v3.md` (v2: `progress/spec_F-074_refresco.md`). **Para validar por el humano (design §16)**: D12 imagen a PDF (recomendado Pillow con fechas fijas), D13 qué es «el mismo correo» con correos adjuntos, D14 tipos de imagen (JPEG y PNG), D15 un candidato que falla, D16 cuándo se enciende el B. Deben estar decididas antes de T14. T0 (SQL de solo lectura) sigue pendiente y no bloquea.
 
