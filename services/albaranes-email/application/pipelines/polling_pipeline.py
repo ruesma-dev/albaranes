@@ -23,8 +23,11 @@ Flujo (run_once):
         Camino del directo:
         i.   Si es PDF, lo divide por páginas (cada página es un evento
              independiente — la idempotencia evita procesar dos veces lo
-             mismo).
-        ii.  Calcula sha256 del fichero y de cada página.
+             mismo). Con la segmentación (F-074, bloque A) inyectada, un
+             PDF de 2+ páginas se entrega en un documento por GRUPO de
+             páginas (un albarán) según la IA; si la IA falla o responde
+             mal, por páginas como siempre.
+        ii.  Calcula sha256 del fichero y de cada página (o grupo).
         iii. Lo entrega al intake (dedup, blob ``input/``, q-extraccion).
      d. Mueve el email a:
         - 'Procesados' si nada falló (descarga, extracción, troceo, intake,
@@ -49,6 +52,10 @@ import time
 from datetime import datetime, timezone
 from typing import NamedTuple
 
+from application.services.segmentacion_service import (
+    DecisionSegmentacion,
+    SegmentacionService,
+)
 from domain.models.email_models import EmailAttachment, EmailMessage
 from domain.ports.extractor_correo_adjunto import (
     CorreoAdjuntoIlegible,
@@ -93,6 +100,16 @@ class _ResultadoAdjunto(NamedTuple):
     paginas_aceptadas: int
 
 
+def _texto_rangos(rangos: tuple[tuple[int, int], ...]) -> str:
+    """``((1, 2), (3, 3))`` ⇒ ``1-2,3`` (F-074, R17)."""
+    return ",".join(str(d) if d == h else f"{d}-{h}" for d, h in rangos)
+
+
+def _texto_cortes(cortes: tuple[tuple[int, str], ...]) -> str:
+    """``((3, "ia"),)`` ⇒ ``3:ia``; sin cortes, ``-`` (F-074, R17)."""
+    return ",".join(f"{k}:{motivo}" for k, motivo in cortes) or "-"
+
+
 def _es_tipo_correo(att: EmailAttachment) -> bool:
     """El adjunto es de tipo correo (``message/rfc822``, sin mayúsculas)."""
     return (att.content_type or "").lower() == _CONTENT_TYPE_CORREO
@@ -103,6 +120,9 @@ class PollingPipeline:
 
     ``extractor_correo`` (F-054) es obligatorio: lo construye ``main.py``
     y el pipeline solo conoce su puerto (R27).
+
+    ``segmentacion`` (F-074, bloque A) es opcional: ``None`` (por defecto)
+    trocea exactamente como siempre (R11).
     """
 
     def __init__(
@@ -113,12 +133,14 @@ class PollingPipeline:
         pdf_splitter: PdfPageSplitter,
         extractor_correo: ExtractorCorreoAdjunto,
         correo_max_caracteres: int = MAX_CARACTERES_DEFECTO,
+        segmentacion: SegmentacionService | None = None,
     ) -> None:
         self._mailbox = mailbox
         self._orchestrator = orchestrator
         self._splitter = pdf_splitter
         self._extractor_correo = extractor_correo
         self._correo_max_caracteres = correo_max_caracteres
+        self._segmentacion = segmentacion
 
     # ----------------------------------------------------------- #
     # Bucle infinito (lo invoca main.py).
@@ -492,13 +514,101 @@ class PollingPipeline:
         ``ok`` si TODAS sus páginas se aceptaron; ``paginas_aceptadas``
         cuenta las aceptadas, nuevas o duplicadas (DA7).
 
-        F-113: antes de trocear se calcula el MIME REAL por los bytes (Graph
-        declara ``application/octet-stream`` en fotos de WhatsApp) y un nombre
-        coherente con él; troceo, meta e intake usan los dos (R11). Si el MIME
-        real difiere del declarado, el meta lleva además
-        ``attachment_content_type_declarado`` (R14); si coincide, el
-        declarado sigue tal cual y el meta no cambia (R15). Los WARNING
-        llevan ids y tipos, nunca el nombre (R36 de F-048).
+        F-113: antes de trocear se calcula el MIME real (``_mime_real``).
+
+        F-074 (bloque A): con la segmentación inyectada, un PDF de 2+ páginas
+        se entrega por los rangos que decide ``SegmentacionService`` (un
+        documento por albarán) y con una línea INFO por PDF (R17); sin ella,
+        con 1 página o con un fichero que no es PDF, como siempre (R11, R12).
+        Un fallo del troceo por rangos es como uno de ``split``.
+        """
+        nombre, content_type, extra_meta = self._mime_real(
+            msg=msg,
+            att_id=att_id,
+            nombre=nombre,
+            content_type=content_type,
+            file_bytes=file_bytes,
+            extra_meta=extra_meta,
+        )
+
+        attachment_sha256 = hashlib.sha256(file_bytes).hexdigest()
+
+        # Splitting de PDF: si el adjunto es PDF multi-página, devuelve
+        # una página por elemento; si es 1 página o no es PDF, una sola
+        # PreparedDocument con was_split=False.
+        copias: dict[int, int] = {}
+        try:
+            prepared_pages = self._splitter.split(
+                filename=nombre,
+                mime_type=content_type,
+                file_bytes=file_bytes,
+            )
+            if (
+                self._segmentacion is not None
+                and len(prepared_pages) >= 2
+                and prepared_pages[0].was_split
+            ):
+                total_paginas = len(prepared_pages)
+                decision = self._segmentacion.decidir(
+                    pdf_bytes=file_bytes, total_paginas=total_paginas
+                )
+                prepared_pages = self._splitter.split_por_rangos(
+                    filename=nombre,
+                    file_bytes=file_bytes,
+                    rangos=decision.rangos,
+                    segmentacion=decision.origen,
+                )
+                self._log_segmentacion(
+                    msg=msg,
+                    att_id=att_id,
+                    attachment_sha256=attachment_sha256,
+                    total_paginas=total_paginas,
+                    decision=decision,
+                )
+                copias = dict(decision.copias)
+        except Exception as exc:
+            logger.error(
+                "msg=%s att=%s error splitting PDF: %s",
+                msg.id,
+                att_id,
+                exc,
+            )
+            return _ResultadoAdjunto(ok=False, paginas_aceptadas=0)
+
+        all_pages_ok = True
+        aceptadas = 0
+        for prepared in prepared_pages:
+            page_ok = self._submit_page_to_orchestrator(
+                msg=msg,
+                attachment_sha256=attachment_sha256,
+                prepared=prepared,
+                contexto=contexto,
+                extra_meta=extra_meta,
+                copia_de_pagina=copias.get(prepared.page_number),
+            )
+            all_pages_ok = all_pages_ok and page_ok
+            aceptadas += 1 if page_ok else 0
+
+        return _ResultadoAdjunto(ok=all_pages_ok, paginas_aceptadas=aceptadas)
+
+    def _mime_real(
+        self,
+        *,
+        msg: EmailMessage,
+        att_id: str,
+        nombre: str,
+        content_type: str,
+        file_bytes: bytes,
+        extra_meta: dict | None,
+    ) -> tuple[str, str, dict | None]:
+        """F-113: el MIME REAL por los bytes y un nombre coherente con él.
+
+        Graph declara ``application/octet-stream`` en fotos de WhatsApp;
+        troceo, meta e intake usan los dos (R11). Si el MIME real difiere del
+        declarado, el meta lleva además ``attachment_content_type_declarado``
+        (R14); si coincide, el declarado sigue tal cual y el meta no cambia
+        (R15). Los WARNING llevan ids y tipos, nunca el nombre (R36 de
+        F-048). Extraído tal cual de ``_ingerir`` (F-074).
         """
         real = detectar_mime(file_bytes, declarado=content_type, nombre=nombre)
         nombre_real = nombre_coherente(nombre, real)
@@ -520,41 +630,29 @@ class PollingPipeline:
                 real,
             )
             nombre = nombre_real
+        return nombre, content_type, extra_meta
 
-        attachment_sha256 = hashlib.sha256(file_bytes).hexdigest()
-
-        # Splitting de PDF: si el adjunto es PDF multi-página, devuelve
-        # una página por elemento; si es 1 página o no es PDF, una sola
-        # PreparedDocument con was_split=False.
-        try:
-            prepared_pages = self._splitter.split(
-                filename=nombre,
-                mime_type=content_type,
-                file_bytes=file_bytes,
-            )
-        except Exception as exc:
-            logger.error(
-                "msg=%s att=%s error splitting PDF: %s",
-                msg.id,
-                att_id,
-                exc,
-            )
-            return _ResultadoAdjunto(ok=False, paginas_aceptadas=0)
-
-        all_pages_ok = True
-        aceptadas = 0
-        for prepared in prepared_pages:
-            page_ok = self._submit_page_to_orchestrator(
-                msg=msg,
-                attachment_sha256=attachment_sha256,
-                prepared=prepared,
-                contexto=contexto,
-                extra_meta=extra_meta,
-            )
-            all_pages_ok = all_pages_ok and page_ok
-            aceptadas += 1 if page_ok else 0
-
-        return _ResultadoAdjunto(ok=all_pages_ok, paginas_aceptadas=aceptadas)
+    @staticmethod
+    def _log_segmentacion(
+        *,
+        msg: EmailMessage,
+        att_id: str,
+        attachment_sha256: str,
+        total_paginas: int,
+        decision: DecisionSegmentacion,
+    ) -> None:
+        """F-074, R17: ids, sha abreviado, N, origen, rangos y cortes. Nunca
+        el nombre del fichero, el ``indicio`` ni valores leídos por la IA."""
+        logger.info(
+            "msg=%s att=%s sha=%s segmentacion=%s paginas=%d rangos=%s cortes=%s",
+            msg.id,
+            att_id,
+            attachment_sha256[:8],
+            decision.origen,
+            total_paginas,
+            _texto_rangos(decision.rangos),
+            _texto_cortes(decision.cortes),
+        )
 
     def _submit_page_to_orchestrator(
         self,
@@ -564,6 +662,7 @@ class PollingPipeline:
         prepared: PreparedDocument,
         contexto: ContextoCorreo | None,
         extra_meta: dict | None,
+        copia_de_pagina: int | None = None,
     ) -> bool:
         page_sha256 = hashlib.sha256(prepared.file_bytes).hexdigest()
 
@@ -580,6 +679,13 @@ class PollingPipeline:
             "total_pages": prepared.page_count,
             "page_sha256": page_sha256,
         }
+        # F-074, R16: solo si el fichero pasó por la segmentación; si no, el
+        # dict de siempre (R11).
+        if prepared.segmentacion is not None:
+            meta["page_hasta"] = prepared.page_hasta
+            meta["segmentacion"] = prepared.segmentacion
+            if copia_de_pagina is not None:
+                meta["copia_de_pagina"] = copia_de_pagina
         # F-054, R15: la página de un documento interior lleva además de
         # qué correo adjunto sale; la de un directo, el dict de siempre (R16).
         if extra_meta is not None:

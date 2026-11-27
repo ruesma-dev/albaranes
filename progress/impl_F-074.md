@@ -32,3 +32,13 @@ Tras el código: `12 passed` (con T1: `63 passed in 3.46s`).
       1 16 failed in 8.44s
 ```
 Tras el código: `16 passed`; suite de sv1 entera `315 passed in 20.44s` (sin tocar ningún test previo).
+
+### T4 · `tests/test_f074_pipeline.py` (antes de tocar `polling_pipeline.py`)
+```
+     16 E       TypeError: PollingPipeline.__init__() got an unexpected keyword argument 'segmentacion'
+      1 E       AttributeError: 'PollingPipeline' object has no attribute '_segmentacion'
+      1 E           TypeError: PollingPipeline.__init__() got an unexpected keyword argument 'segmentacion'
+      1 18 failed, 2 passed in 7.62s
+```
+(Los 2 que pasaban en RED: `test_f074_r11_sin_segmentacion_…` y `test_f074_r17_apagada_…`, que describen lo de hoy.)
+Tras el código: suite de sv1 `335 passed in 23.62s`; `test_f048_*`, `test_f054_*` y `test_f113_*` sin tocar.
