@@ -114,3 +114,8 @@ de colas.
   las claves del `meta` y el script.
 - La regla 9 remite a la 29.
 - En «APIs LLM», sv1 aparece como usuario de Gemini, con la misma clave de Key Vault que sv2 y sv5.
+
+### T10 · `azure-apps/albaranes.md` (documento del ecosistema)
+- Antes de editar, `git pull --rebase` en `main`: «Current branch main is up to date». Sin conflicto.
+- Cambios: §16 nueva y la fila de sv1 en la tabla de §14, más la línea del pie. Solo se tocó `albaranes.md`.
+- Commit aparte en `azure-apps`: **`fa0792b`**. **Sin push**: lo hace el humano, con `pull` primero y después `push`.
