@@ -254,6 +254,18 @@ def test_f074_r35_si_falla_la_descarga_de_un_candidato_los_demas_van_por_el_bloq
     assert buzon.movidos == [("msg-1", ID_ERRORES)]
 
 
+def test_f074_r35_un_adjunto_que_llega_vacio_si_se_descargo_y_falla_al_unir(caplog):
+    """Campaña de T22: 0 bytes no es una descarga fallida (D15), es un PDF ilegible (R34)."""
+    with caplog.at_level(logging.INFO):
+        buzon, intake, seg = _ciclo([_pdf_att("a1"), _jpg("a2"), _jpg("a3")],
+                                    {"a1": b"", "a2": _foto(200), "a3": _foto(210)})
+    assert seg.llamadas == []
+    assert [e.file_bytes for e in intake.envios] == [_foto(200), _foto(210)]
+    assert "msg=msg-1 unidad=exterior segmentacion_correo=bloque_a motivo=union:EmptyFileError candidatos=3" in caplog.text
+    assert "candidato_fallido" not in caplog.text
+    assert buzon.movidos == [("msg-1", ID_ERRORES)]
+
+
 def test_f074_r35_un_correo_adjunto_ilegible_falla_como_hoy_y_el_exterior_sigue():
     adjuntos = [_jpg("a1"), _eml_att("c1"), _jpg("a2")]
     buzon, intake, seg = _ciclo(adjuntos, {"a1": _foto(200), "a2": _foto(210), "c1": b""})
@@ -456,6 +468,8 @@ def test_f074_r34_un_fallo_al_preparar_el_unido_es_un_fallo_del_correo(monkeypat
     assert [e.file_bytes for e in intake.envios] == [_foto(220)]
     assert "msg=msg-1 unidad=exterior error preparando el documento 1-2 (ValueError)" in caplog.text
     assert buzon.movidos == [("msg-1", ID_ERRORES)]
+    # El documento que no se preparó no cuenta como página aceptada (campaña de T22).
+    assert "msg=msg-1 movido a Errores (directos=3 correos_adjuntos=0 paginas_aceptadas=1)" in caplog.text
 
 
 def test_f074_r38_si_el_intake_rechaza_el_unido_el_correo_va_a_errores():

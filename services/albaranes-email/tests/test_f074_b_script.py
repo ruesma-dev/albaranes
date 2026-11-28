@@ -185,6 +185,10 @@ def test_f074_r40_buzon_de_un_correo_con_varios_ficheros(tmp_path):
     ]
     assert buzon.download_attachment_value(mailbox="m", message_id=msg.id, attachment_id="fichero-3") == rutas[2].read_bytes()
     otro = script.BuzonDeFicheros(rutas, un_correo=True).list_unread_with_attachments(mailbox="m", folder="f", top=1)
-    assert otro[0].id == msg.id and msg.id.startswith("probar-")
+    assert otro[0].id == msg.id
+    import hashlib
+
+    huella = "".join(hashlib.sha256(r.read_bytes()).hexdigest() for r in rutas)
+    assert msg.id == "probar-" + hashlib.sha256(huella.encode()).hexdigest()[:16]
     assert script.BuzonDeFicheros(rutas[::-1], un_correo=True).list_unread_with_attachments(
         mailbox="m", folder="f", top=1)[0].id != msg.id
