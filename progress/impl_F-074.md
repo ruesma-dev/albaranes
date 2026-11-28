@@ -183,7 +183,7 @@ la IA. Tras él: `1 passed`; sv1 `513 passed in 21.11s`. La 3.ª pasada sacó el
 - T23 (`--encolar --correo` sobre Azurite) y T24 (despliegue y `-Correo`): no tocados, como se pidió.
 - Push del humano: la rama `feature/F-074-albaran-varias-paginas` y, en `azure-apps`, `5023380` (`fa0792b` ya
   está en `origin`); antes, `git -C C:\Users\pgris\PycharmProjects\azure-apps pull`.
-- Aceptación del humano: 5 de los 7 equivalentes del B ya aceptados; faltan los nuevos `segmentador_llm.py:88` y `probar_segmentacion.py:334`.
+- Aceptación del humano: 4 de los 7 equivalentes del B ya aceptados; faltan `segmentador_llm.py:88`, `probar_segmentacion.py:321` y `:334`.
 - Antes de `git worktree remove`: quitar las junctions `.venv` y `services/albaranes-front/.venv` con `cmd /c rmdir`.
 
 ## Evidencias (bloque B)
