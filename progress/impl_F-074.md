@@ -216,3 +216,9 @@ try {
 ## Salida de `ARNES_SIN_CACHE=1 bash harness/init.sh` (2026-11-28, HEAD `044d548`)
 Verde, `ENTORNO LISTO`: raíz y 8 suites en verde; `PUERTA COBERTURA: 99.8% de 876 líneas cambiadas cubiertas
 (874/876, umbral 90%…)`; `PUERTA TAMAÑO … impl 217/220`; `PUERTA CARRIL: N/A`; `CAPA E2E: N/A`. Después, solo esto.
+
+## T22 MANUAL · resultado (humano y líder, 2026-11-28)
+Lanzada por el humano con `gemini-4-argon`, cuatro correos simulados por el líder con un caso real de continuación (C1 de T12: sus 2 páginas como 2 PDF o como 2 JPEG renderizados a 150 ppp) y uno de control (2 albaranes distintos de un mismo lote, como 2 PDF o 2 JPEG). Desde el 13-11 no hay fotos reales en `input/`.
+- Fotos de C1: `1-2[c1+c2]`, un documento. PDF de C1: `1-2[c1+c2]`, un documento.
+- Fotos de control: `1[c1],2[c2]`. PDF de control: `1[c1],2[c2]`. Corte `ia` en los dos.
+- Sin copias ni continuaciones sin número. Ningún rango junta dos números distintos. La parte manual de T22 queda en verde.

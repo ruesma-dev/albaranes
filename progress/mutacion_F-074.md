@@ -193,7 +193,7 @@ fichero no bloquease la campaña paralela, `GIT_CONFIG_*` en el entorno del proc
 
 ### Aceptación del humano
 
-Pendiente del humano: los 7 equivalentes de la sección «Supervivientes» de este bloque.
+El humano aceptó por escrito el 2026-11-28 («acepto mutantes») los supervivientes de la 2.ª pasada. De los 7 de esta pasada, cinco son esos mismos (1, 2, 4 —el `:313` de la 2.ª, desplazado—, 5 y 7): **aceptados**. Los nuevos 3 (`segmentador_llm.py:88`) y 6 (`probar_segmentacion.py:334`): pendientes de su aceptación.
 
 ## Bloque A (T11)
 
