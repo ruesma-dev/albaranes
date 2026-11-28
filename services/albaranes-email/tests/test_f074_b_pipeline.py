@@ -254,6 +254,27 @@ def test_f074_r35_si_falla_la_descarga_de_un_candidato_los_demas_van_por_el_bloq
     assert buzon.movidos == [("msg-1", ID_ERRORES)]
 
 
+def _pdf_sin_paginas() -> bytes:
+    salida = BytesIO()
+    PdfWriter().write(salida)
+    return salida.getvalue()
+
+
+def test_f074_r34_un_pdf_sin_paginas_lleva_la_unidad_al_bloque_a_sin_llamar_a_la_ia(caplog):
+    """Review del B, cambio 1: un PDF que pypdf lee con 0 páginas no entra en la unidad (R34, R36)."""
+    adjuntos = [_pdf_att("a1"), _jpg("a2")]
+    ficheros = {"a1": _pdf_sin_paginas(), "a2": _foto(200)}
+    with caplog.at_level(logging.INFO):
+        buzon_b, intake_b, seg_b = _ciclo(adjuntos, ficheros)
+    buzon_a, intake_a, _ = _ciclo(adjuntos, ficheros, b=False)
+    assert _de_unidad(seg_b) == []
+    assert "msg=msg-1 unidad=exterior segmentacion_correo=bloque_a motivo=union:sin_paginas candidatos=2" in caplog.text
+    assert [(e.filename, e.file_bytes, e.meta) for e in intake_b.envios] == [
+        (e.filename, e.file_bytes, e.meta) for e in intake_a.envios
+    ]
+    assert buzon_b.movidos == buzon_a.movidos
+
+
 def test_f074_r35_un_adjunto_que_llega_vacio_si_se_descargo_y_falla_al_unir(caplog):
     """Campaña de T22: 0 bytes no es una descarga fallida (D15), es un PDF ilegible (R34)."""
     with caplog.at_level(logging.INFO):

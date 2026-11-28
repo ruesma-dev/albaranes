@@ -718,6 +718,10 @@ class PollingPipeline:
             return self._por_bloque_a(
                 msg=msg, unidad=unidad, contexto=contexto, motivo=f"union:{type(exc).__name__}"
             )
+        if any(c.paginas < 1 for c in candidatos):
+            # R34, R36: un PDF que se lee con 0 páginas no tiene sitio en la
+            # unidad; sin gastar la llamada, cada candidato va por el bloque A.
+            return self._por_bloque_a(msg=msg, unidad=unidad, contexto=contexto, motivo="union:sin_paginas")
         total = sum(c.paginas for c in candidatos)
         if total > segmentacion.max_paginas:
             return self._por_bloque_a(msg=msg, unidad=unidad, contexto=contexto, motivo="demasiadas_paginas")
