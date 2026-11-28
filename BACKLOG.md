@@ -3,13 +3,11 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **127 features**, 82 abiertas y 45 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 6 en Spec aprobada, 0 en To do, 69 en Backlog y 45 en Done.
+Resumen: **127 features**, 82 abiertas y 45 terminadas. Por columna: 0 en Review, 6 en Blocked, 1 en In progress, 6 en Spec aprobada, 0 en To do, 69 en Backlog y 45 en Done.
 
 ## Review
 
-| # | Feature | La tiene | Prioridad | Rigor | Rama |
-|---|---|---|---|---|---|
-| F-074 | Un albarán de varias páginas es UN albarán: sv1 pide a la IA dónde empieza cada albarán de un PDF multipágina y entrega un documento por grupo de páginas | reviewer | 1 | critico | `feature/F-074-albaran-varias-paginas` |
+_Nada esperando revisión._
 
 ## Blocked
 
@@ -24,7 +22,9 @@ Resumen: **127 features**, 82 abiertas y 45 terminadas. Por columna: 1 en Review
 
 ## In progress
 
-_Ninguna feature en implementación._
+| # | Feature | La tiene | Prioridad | Rigor | Rama |
+|---|---|---|---|---|---|
+| F-074 | Un albarán de varias páginas es UN albarán: sv1 pide a la IA dónde empieza cada albarán de un PDF multipágina y entrega un documento por grupo de páginas | implementer | 1 | critico | `feature/F-074-albaran-varias-paginas` |
 
 ## Spec aprobada
 
@@ -169,7 +169,7 @@ _Nada comprometido._
 
 ### F-074 · Un albarán de varias páginas es UN albarán: sv1 pide a la IA dónde empieza cada albarán de un PDF multipágina y entrega un documento por grupo de páginas
 
-estado **en QA / revisión** · spec aprobada el 2026-11-27 · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-074-albaran-varias-paginas`
+estado **en curso** · spec aprobada el 2026-11-27 · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-074-albaran-varias-paginas`
 
 RESCATADA A DEV (2026-11-17): la ficha y la spec solo vivían en su rama (commits bf86747, 2ce9f93 y 5270e01, PARADA 1 aprobada el 2026-10-15, prioridad 12 el 2026-10-20) y nunca llegaron a dev, así que no salía en BACKLOG.md. El humano la marca como importante el 2026-11-17 («también es importante») y pasa a prioridad 1. La spec está en la rama feature/F-074-albaran-varias-paginas; es del 2026-10-15 y, antes de implementar, el spec-author la contrasta con sv1 de hoy.
 
