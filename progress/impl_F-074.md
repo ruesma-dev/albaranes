@@ -208,10 +208,11 @@ try {
 | Evidencia | Valor medido |
 |---|---|
 | Tests sv1 | 514 passed |
-| Cobertura de líneas cambiadas | 99.8 % (872/874) en `init.sh`, umbral 90 % `critico` |
+| Cobertura de líneas cambiadas | 99.8 % (874/876) en `init.sh`, umbral 90 % `critico` |
 | Mutación del B | 209 generados, 100 en la muestra, 93 muertos, 7 supervivientes equivalentes (0 timeouts) |
 | Tiempo de la suite sv1 | 14.45 s sin cobertura; 56.09 s con cobertura; ~66 s de línea base en la campaña |
 | Capa e2e | N/A: sv1 no tiene interfaz; la prueba de extremo a extremo es la MANUAL T23 |
 
-## Salida de `ARNES_SIN_CACHE=1 bash harness/init.sh`
-INIT_PENDIENTE
+## Salida de `ARNES_SIN_CACHE=1 bash harness/init.sh` (2026-11-28, HEAD `044d548`)
+Verde, `ENTORNO LISTO`: raíz y 8 suites en verde; `PUERTA COBERTURA: 99.8% de 876 líneas cambiadas cubiertas
+(874/876, umbral 90%…)`; `PUERTA TAMAÑO … impl 217/220`; `PUERTA CARRIL: N/A`; `CAPA E2E: N/A`. Después, solo esto.
