@@ -278,3 +278,240 @@ def test_f074_r38_un_correo_adjunto_sin_documentos_validos_no_es_fallo():
     buzon, intake, _ = _ciclo(adjuntos, {"a1": _foto(200), "a2": _foto(210), "c1": vacio})
     assert len(intake.envios) == 2
     assert buzon.movidos == [("msg-1", ID_PROCESADOS)]
+
+
+# ===================================================== T19 · entregar (R31–R34, R36, R39)
+def _misma(n_inicia: list[bool], **kw):
+    return SegmentadorDoble(lambda n: _seg(n_inicia, **kw))
+
+
+def test_f074_r31_un_tramo_de_imagen_sale_con_sus_bytes_y_el_meta_de_hoy():
+    adjuntos = [_jpg("a1", "f1.jpg"), _jpg("a2", "f2.jpg")]
+    ficheros = {"a1": _foto(200), "a2": _foto(210)}
+    _, hoy, _ = _ciclo(adjuntos, ficheros, b=False)
+    _, intake, seg = _ciclo(adjuntos, ficheros)
+
+    assert len(seg.llamadas) == 1
+    for viejo, nuevo in zip(hoy.envios, intake.envios, strict=True):
+        assert (nuevo.filename, nuevo.file_bytes, nuevo.content_type) == (viejo.filename, viejo.file_bytes, viejo.content_type)
+        assert _sin_claves_b(nuevo.meta) == viejo.meta
+        assert (nuevo.meta["page_hasta"], nuevo.meta["segmentacion"]) == (1, "ia_correo")
+        assert "copia_de_pagina" not in nuevo.meta and "union_adjuntos" not in nuevo.meta
+
+
+def test_f074_r31_un_tramo_de_pdf_sale_como_el_bloque_a_con_ese_rango():
+    pdf = _pdf(3)
+    adjuntos = [_pdf_att("a1", "alb.pdf"), _jpg("a2")]
+    _, solo_a, _ = _ciclo([_pdf_att("a1", "alb.pdf")], {"a1": pdf}, segmentador=_misma([True, False, True]), b=False)
+    _, intake, seg = _ciclo(adjuntos, {"a1": pdf, "a2": _foto(300)}, segmentador=_misma([True, False, True, True]))
+
+    assert [t for _, t, _ in seg.llamadas] == [4]                    # una sola llamada: la de la unidad
+    assert [e.filename for e in intake.envios] == ["alb__pages_001-002_of_003.pdf", "alb__page_003_of_003.pdf", "foto.jpg"]
+    for viejo, nuevo in zip(solo_a.envios, intake.envios[:2], strict=True):
+        assert nuevo.file_bytes == viejo.file_bytes
+        assert {**viejo.meta, "segmentacion": "ia_correo"} == nuevo.meta
+    assert [(e.meta["page_number"], e.meta["page_hasta"], e.meta["total_pages"]) for e in intake.envios] == [
+        (1, 2, 3), (3, 3, 3), (1, 1, 1)
+    ]
+
+
+def test_f074_r32_un_grupo_de_dos_candidatos_es_un_pdf_unido_con_su_meta():
+    pdf, foto = _pdf(1, base=100), _foto(400)
+    adjuntos = [_pdf_att("a1", f"alb {CENTINELA}.pdf"), _jpg("a2")]
+    buzon, intake, _ = _ciclo(adjuntos, {"a1": pdf, "a2": foto}, segmentador=_misma([True, False]))
+
+    assert len(intake.envios) == 1
+    envio = intake.envios[0]
+    assert envio.filename == f"alb {CENTINELA}__correo_001-002_of_002.pdf"
+    assert envio.content_type == "application/pdf"
+    assert _anchos(envio.file_bytes) == [101, _ancho_foto(400)]
+    m = envio.meta
+    assert (m["page_number"], m["page_hasta"], m["total_pages"], m["segmentacion"]) == (1, 2, 2, "ia_correo")
+    assert m["attachment_sha256"] == m["page_sha256"] == _sha(envio.file_bytes)
+    assert (m["attachment_filename"], m["attachment_content_type"]) == (envio.filename, "application/pdf")
+    assert m["attachment_size_bytes"] == len(envio.file_bytes)
+    assert m["union_adjuntos"] == [
+        {"att_id": "a1", "sha256": _sha(pdf), "paginas": "1"},
+        {"att_id": "a2", "sha256": _sha(foto), "paginas": "1"},
+    ]
+    assert "correo_adjunto_id" not in m and "copia_de_pagina" not in m
+    assert "attachment_content_type_declarado" not in m
+    assert buzon.movidos == [("msg-1", ID_PROCESADOS)]
+
+
+def test_f074_r32_el_nombre_unido_sale_del_primer_candidato_y_el_declarado_va_por_candidato():
+    foto, pdf = _foto(400), _pdf(2, base=100)
+    adjuntos = [_jpg("a1", "foto", "application/octet-stream"), _pdf_att("a2")]
+    _, intake, _ = _ciclo(adjuntos, {"a1": foto, "a2": pdf}, segmentador=_misma([True, False, True]))
+
+    unido, suelto = intake.envios
+    assert unido.filename == "foto__correo_001-002_of_003.pdf"
+    assert _anchos(unido.file_bytes) == [_ancho_foto(400), 101]
+    assert unido.meta["union_adjuntos"] == [
+        {"att_id": "a1", "sha256": _sha(foto), "paginas": "1", "content_type_declarado": "application/octet-stream"},
+        {"att_id": "a2", "sha256": _sha(pdf), "paginas": "1"},
+    ]
+    assert "attachment_content_type_declarado" not in unido.meta
+    assert suelto.filename == "alb__page_002_of_002.pdf" and suelto.meta["page_number"] == 2
+
+
+def test_f074_r32_tramos_de_varias_paginas_en_union_adjuntos():
+    a, b = _pdf(3, base=100), _pdf(2, base=200)
+    _, intake, _ = _ciclo([_pdf_att("a1"), _pdf_att("a2", "b.pdf")], {"a1": a, "a2": b},
+                          segmentador=_misma([True, True, False, False, True]))
+    assert [_anchos(e.file_bytes) for e in intake.envios] == [[101], [102, 103, 201], [202]]
+    assert intake.envios[1].meta["union_adjuntos"] == [
+        {"att_id": "a1", "sha256": _sha(a), "paginas": "2-3"},
+        {"att_id": "a2", "sha256": _sha(b), "paginas": "1"},
+    ]
+    assert intake.envios[1].filename == "alb__correo_002-004_of_005.pdf"
+
+
+def test_f074_r32_un_unido_de_correo_adjunto_lleva_su_id_y_nivel():
+    eml = _eml(Fichero(datos=_pdf(1, base=100), nombre="x.pdf"), Fichero(datos=_pdf(1, base=200), nombre="y.pdf"))
+    _, intake, _ = _ciclo([_eml_att("c1")], {"c1": eml}, segmentador=_misma([True, False]))
+    (envio,) = intake.envios
+    assert envio.filename == "x__correo_001-002_of_002.pdf"
+    assert (envio.meta["correo_adjunto_id"], envio.meta["correo_adjunto_nivel"]) == ("c1", 1)
+    assert [u["att_id"] for u in envio.meta["union_adjuntos"]] == ["c1", "c1"]
+
+
+def test_f074_r32_copia_de_pagina_va_en_la_numeracion_de_la_unidad():
+    l1 = [LineaResumen(cantidad=1, importe=10)]
+    l2 = [LineaResumen(cantidad=2, importe=20)]
+    l3 = [LineaResumen(cantidad=3, importe=30)]
+    adjuntos = [_jpg(f"a{k}", f"f{k}.jpg") for k in range(1, 5)]
+    ficheros = {f"a{k}": _foto(200 + k) for k in range(1, 5)}
+    seg = _misma([True, False, False, False], lineas={1: l1, 2: l2, 3: l1, 4: l3})
+    _, intake, _ = _ciclo(adjuntos, ficheros, segmentador=seg)
+    assert [(e.meta["page_number"], e.meta["page_hasta"]) for e in intake.envios] == [(1, 2), (3, 4)]
+    assert "copia_de_pagina" not in intake.envios[0].meta
+    assert intake.envios[1].meta["copia_de_pagina"] == 1
+
+
+def test_f074_r32_copia_de_pagina_en_un_tramo_suelto_tambien_es_de_la_unidad():
+    l1 = [LineaResumen(cantidad=1, importe=10)]
+    adjuntos = [_jpg("a1", "f1.jpg"), _jpg("a2", "f2.jpg")]
+    seg = _misma([True, False], lineas={1: l1, 2: l1})
+    _, intake, _ = _ciclo(adjuntos, {"a1": _foto(200), "a2": _foto(210)}, segmentador=seg)
+    assert [e.meta.get("copia_de_pagina") for e in intake.envios] == [None, 1]
+
+
+def test_f074_r33_la_misma_unidad_da_el_mismo_documento_unido_dos_veces():
+    adjuntos = [_pdf_att("a1"), _jpg("a2")]
+    ficheros = {"a1": _pdf(1), "a2": _foto(400)}
+    _, uno, _ = _ciclo(adjuntos, ficheros, segmentador=_misma([True, False]))
+    _, otro, _ = _ciclo(adjuntos, ficheros, segmentador=_misma([True, False]))
+    assert uno.envios[0].meta["page_sha256"] == otro.envios[0].meta["page_sha256"]
+
+
+@pytest.mark.parametrize(
+    "caso, motivo",
+    [("error_ia", "por_paginas:error_ia:TimeoutError"), ("invalida", "por_paginas:respuesta_invalida"),
+     ("conversion", "union:OSError"), ("tope", "demasiadas_paginas"), ("ilegible", "union:PdfStreamError")],
+)
+def test_f074_r34_cada_fallo_vuelve_al_bloque_a_con_su_warning(caso, motivo, caplog):
+    adjuntos = [_jpg("a1", "f1.jpg"), _jpg("a2", "f2.jpg")]
+    ficheros = {"a1": _foto(200), "a2": _foto(210)}
+    opciones: dict = {}
+    if caso == "error_ia":
+        opciones["segmentador"] = SegmentadorDoble(TimeoutError("cuota"))
+    elif caso == "invalida":
+        opciones["segmentador"] = SegmentadorDoble(_seg([True]))
+    elif caso == "conversion":
+        opciones["union"] = UnionQueFalla()
+    elif caso == "tope":
+        opciones["max_paginas"] = 1
+    else:
+        adjuntos.append(_pdf_att("a3", "roto.pdf"))
+        ficheros["a3"] = b"%PDF-1.4\n roto"
+    with caplog.at_level(logging.INFO):
+        _, intake, seg = _ciclo(adjuntos, ficheros, **opciones)
+
+    candidatos = len(adjuntos)
+    assert f"msg=msg-1 unidad=exterior segmentacion_correo=bloque_a motivo={motivo} candidatos={candidatos}" in caplog.text
+    assert [r.levelno for r in caplog.records if "segmentacion_correo=bloque_a" in r.getMessage()] == [logging.WARNING]
+    llamadas_esperadas = 1 if caso in {"error_ia", "invalida"} else 0
+    assert len(seg.llamadas) == llamadas_esperadas
+    imagenes = [e for e in intake.envios if e.content_type == "image/jpeg"]
+    assert [e.file_bytes for e in imagenes] == [_foto(200), _foto(210)]
+    assert all("segmentacion" not in e.meta for e in imagenes)
+
+
+def test_f074_r34_un_fallo_al_preparar_el_unido_es_un_fallo_del_correo(monkeypatch, caplog):
+    from infrastructure.document.pdf_page_splitter import PdfPageSplitter
+
+    original = PdfPageSplitter.split_por_rangos
+
+    def rota(self, **kwargs):
+        if kwargs.get("plantilla") == "correo":
+            raise ValueError("rota a proposito")
+        return original(self, **kwargs)
+
+    monkeypatch.setattr(PdfPageSplitter, "split_por_rangos", rota)
+    adjuntos = [_jpg("a1"), _jpg("a2"), _jpg("a3")]
+    with caplog.at_level(logging.INFO):
+        buzon, intake, _ = _ciclo(adjuntos, {"a1": _foto(200), "a2": _foto(210), "a3": _foto(220)},
+                                  segmentador=_misma([True, False, True]))
+    assert [e.file_bytes for e in intake.envios] == [_foto(220)]
+    assert "msg=msg-1 unidad=exterior error preparando el documento 1-2 (ValueError)" in caplog.text
+    assert buzon.movidos == [("msg-1", ID_ERRORES)]
+
+
+def test_f074_r38_si_el_intake_rechaza_el_unido_el_correo_va_a_errores():
+    buzon, intake, _ = _ciclo([_jpg("a1"), _jpg("a2")], {"a1": _foto(200), "a2": _foto(210)},
+                              segmentador=_misma([True, False]), fallar_intake=True)
+    assert len(intake.envios) == 1
+    assert buzon.movidos == [("msg-1", ID_ERRORES)]
+
+
+def test_f074_r39_una_linea_por_unidad_con_rangos_candidatos_y_cortes_sin_nombres(caplog):
+    adjuntos = [_pdf_att("a1", f"alb {CENTINELA}.pdf"), _pdf_att("a2", f"otro {CENTINELA}.pdf")]
+    with caplog.at_level(logging.INFO):
+        _ciclo(adjuntos, {"a1": _pdf(1), "a2": _pdf(2, base=200)}, segmentador=_misma([True, False, True]))
+    lineas = [r for r in caplog.records if "segmentacion=ia_correo" in r.getMessage()]
+    assert len(lineas) == 1 and lineas[0].levelno == logging.INFO
+    assert lineas[0].getMessage() == (
+        "msg=msg-1 unidad=exterior segmentacion=ia_correo paginas=3 candidatos=2 rangos=1-2[c1+c2],3[c2] cortes=3:ia"
+    )
+
+
+def test_f074_r39_la_unidad_de_un_correo_adjunto_se_nombra_por_su_id(caplog):
+    eml = _eml(Fichero(datos=_pdf(1), nombre="x.pdf"), Fichero(datos=_pdf(1, base=200), nombre="y.pdf"))
+    with caplog.at_level(logging.INFO):
+        _ciclo([_eml_att("c1")], {"c1": eml})
+    assert "msg=msg-1 unidad=c1 segmentacion=ia_correo paginas=2 candidatos=2 rangos=1[c1],2[c2] cortes=2:ia" in caplog.text
+
+
+# --- propiedad (R36): ninguna página se pierde ni se repite ------------------- #
+def test_f074_r36_propiedad_cada_pagina_de_cada_candidato_sale_una_sola_vez():
+    import random
+
+    rng = random.Random(20261128)
+    for _ in range(40):
+        adjuntos, ficheros, esperadas = [], {}, []
+        for i in range(rng.randint(2, 4)):
+            att = f"a{i}"
+            if rng.random() < 0.3:
+                px = 300 + 10 * i
+                adjuntos.append(_jpg(att, f"f{i}.jpg"))
+                ficheros[att] = _foto(px)
+                esperadas.append(("img", px))
+            else:
+                n = rng.randint(1, 3)
+                adjuntos.append(_pdf_att(att, f"d{i}.pdf"))
+                ficheros[att] = _pdf(n, base=1000 * (i + 1))
+                esperadas.extend(("pdf", 1000 * (i + 1) + k) for k in range(1, n + 1))
+        inicia = [True] + [rng.random() < 0.4 for _ in range(len(esperadas) - 1)]
+        por_ancho = {_ancho_foto(px): px for tipo, px in esperadas if tipo == "img"}
+        _, intake, seg = _ciclo(adjuntos, ficheros, segmentador=_misma(inicia))
+
+        assert len(seg.llamadas) == 1
+        vistas = []
+        for e in intake.envios:
+            if e.content_type == "image/jpeg":
+                vistas.append(("img", Image.open(BytesIO(e.file_bytes)).size[0]))
+                continue
+            for ancho in _anchos(e.file_bytes):
+                vistas.append(("pdf", ancho) if ancho >= 1000 else ("img", por_ancho[ancho]))
+        assert vistas == esperadas

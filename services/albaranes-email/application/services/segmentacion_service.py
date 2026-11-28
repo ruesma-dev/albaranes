@@ -17,6 +17,8 @@ from domain.ports.segmentador_paginas import SegmentadorPaginas
 logger = logging.getLogger(__name__)
 
 ORIGEN_IA = "ia"
+#: Bloque B: grupos de una unidad de correo (R31, R32).
+ORIGEN_IA_CORREO = "ia_correo"
 _POR_PAGINAS = "por_paginas:"
 
 

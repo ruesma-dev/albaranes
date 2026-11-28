@@ -59,10 +59,12 @@ import logging
 import time
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import NamedTuple
 
 from application.services.segmentacion_service import (
     ORIGEN_IA,
+    ORIGEN_IA_CORREO,
     DecisionSegmentacion,
     SegmentacionService,
     texto_cortes,
@@ -125,6 +127,9 @@ def _es_tipo_correo(att: EmailAttachment) -> bool:
     return (att.content_type or "").lower() == _CONTENT_TYPE_CORREO
 
 
+# F-113: el MIME declarado, en el meta, cuando el real es otro (R14).
+_CLAVE_DECLARADO = "attachment_content_type_declarado"
+
 # F-074, bloque B: la unidad de los directos del correo (D13).
 _UNIDAD_EXTERIOR = "exterior"
 
@@ -154,6 +159,17 @@ def _es_candidato(pendiente: _Pendiente) -> bool:
     """PDF, JPEG o PNG por su MIME real (D14), sin log."""
     real = detectar_mime(pendiente.file_bytes, declarado=pendiente.content_type, nombre=pendiente.nombre)
     return es_mime_candidato(real)
+
+
+def _texto_entregas(entregas: tuple[Entrega, ...]) -> str:
+    """R39: ``1-2[c1],3-5[c2+c3]``; los candidatos, numerados desde 1 en el
+    orden de la unidad (nunca sus nombres)."""
+    partes = []
+    for entrega in entregas:
+        indices = sorted({indice for indice, _, _ in entrega.tramos})
+        candidatos = "+".join(f"c{indice + 1}" for indice in indices)
+        partes.append(f"{texto_rangos(((entrega.desde, entrega.hasta),))}[{candidatos}]")
+    return ",".join(partes)
 
 
 def _a_candidato(pendiente: _Pendiente, union: UnionDocumentos) -> Candidato:
@@ -753,8 +769,129 @@ class PollingPipeline:
         decision: DecisionSegmentacion,
         contexto: ContextoCorreo | None,
     ) -> list[_ResultadoAdjunto]:
-        # T19: el envío por entregas. Hasta entonces, cada candidato por el bloque A.
-        return self._por_bloque_a(msg=msg, unidad=unidad, contexto=contexto, motivo=None)
+        """Un documento por ``Entrega`` (R31–R33) y la línea INFO de R39.
+
+        F-113 se aplica una vez por candidato (``_mime_real``). Un resultado
+        por documento: R21 de F-054 decide igual (R38). ``copia_de_pagina``
+        va en la numeración 1..T de la unidad, también en un tramo suelto.
+        """
+        total = sum(c.paginas for c in candidatos)
+        logger.info(
+            "msg=%s unidad=%s segmentacion=%s paginas=%d candidatos=%d rangos=%s cortes=%s",
+            msg.id,
+            unidad.etiqueta,
+            ORIGEN_IA_CORREO,
+            total,
+            len(candidatos),
+            _texto_entregas(entregas),
+            texto_cortes(decision.cortes),
+        )
+        reales = [
+            self._mime_real(
+                msg=msg,
+                att_id=c.att_id,
+                nombre=c.nombre,
+                content_type=c.content_type,
+                file_bytes=c.file_bytes,
+                extra_meta=c.extra_meta,
+            )
+            for c in candidatos
+        ]
+        copias = dict(decision.copias)
+        resultados: list[_ResultadoAdjunto] = []
+        for entrega in entregas:
+            try:
+                if entrega.une_candidatos:
+                    prepared, attachment_sha256, extra_meta = self._documento_unido(
+                        entrega=entrega, candidatos=candidatos, reales=reales, pdf_unidad=pdf_unidad
+                    )
+                else:
+                    prepared, attachment_sha256, extra_meta = self._documento_de_un_tramo(
+                        entrega=entrega, candidatos=candidatos, reales=reales
+                    )
+            except Exception as exc:  # noqa: BLE001 — como un fallo de troceo de hoy
+                logger.error(
+                    "msg=%s unidad=%s error preparando el documento %d-%d (%s)",
+                    msg.id,
+                    unidad.etiqueta,
+                    entrega.desde,
+                    entrega.hasta,
+                    type(exc).__name__,
+                )
+                resultados.append(_ResultadoAdjunto(ok=False, paginas_aceptadas=0))
+                continue
+            ok = self._submit_page_to_orchestrator(
+                msg=msg,
+                attachment_sha256=attachment_sha256,
+                prepared=prepared,
+                contexto=contexto,
+                extra_meta=extra_meta,
+                copia_de_pagina=copias.get(entrega.desde),
+            )
+            resultados.append(_ResultadoAdjunto(ok=ok, paginas_aceptadas=1 if ok else 0))
+        return resultados
+
+    def _documento_de_un_tramo(
+        self,
+        *,
+        entrega: Entrega,
+        candidatos: tuple[Candidato, ...],
+        reales: list[tuple[str, str, dict | None]],
+    ) -> tuple[PreparedDocument, str, dict | None]:
+        """R31: lo que sacaría el bloque A con ese rango local del candidato:
+        una imagen o un PDF de 1 página, sus bytes y nombre de hoy; un PDF de
+        más, ``split_por_rangos`` del candidato."""
+        ((indice, desde, hasta),) = entrega.tramos
+        candidato = candidatos[indice]
+        nombre, content_type, extra_meta = reales[indice]
+        if candidato.paginas == 1:
+            (hoy,) = self._splitter.split(filename=nombre, mime_type=content_type, file_bytes=candidato.file_bytes)
+            prepared = replace(hoy, page_hasta=hoy.page_number, segmentacion=ORIGEN_IA_CORREO)
+        else:
+            (prepared,) = self._splitter.split_por_rangos(
+                filename=nombre,
+                file_bytes=candidato.file_bytes,
+                rangos=((desde, hasta),),
+                segmentacion=ORIGEN_IA_CORREO,
+            )
+        return prepared, candidato.sha256, extra_meta
+
+    def _documento_unido(
+        self,
+        *,
+        entrega: Entrega,
+        candidatos: tuple[Candidato, ...],
+        reales: list[tuple[str, str, dict | None]],
+        pdf_unidad: bytes,
+    ) -> tuple[PreparedDocument, str, dict]:
+        """R32: UN PDF con las páginas del rango, sacado del PDF de la unidad,
+        con el nombre del primer candidato y ``union_adjuntos`` (sin nombres).
+        No hay un original: ``attachment_sha256`` es el del documento."""
+        primero = entrega.tramos[0][0]
+        stem = Path(reales[primero][0]).stem or "document"
+        (prepared,) = self._splitter.split_por_rangos(
+            filename=f"{stem}.pdf",
+            file_bytes=pdf_unidad,
+            rangos=((entrega.desde, entrega.hasta),),
+            segmentacion=ORIGEN_IA_CORREO,
+            plantilla="correo",
+        )
+        union_adjuntos = []
+        for indice, desde, hasta in entrega.tramos:
+            entrada = {
+                "att_id": candidatos[indice].att_id,
+                "sha256": candidatos[indice].sha256,
+                "paginas": texto_rangos(((desde, hasta),)),
+            }
+            declarado = (reales[indice][2] or {}).get(_CLAVE_DECLARADO)
+            if declarado is not None:
+                entrada["content_type_declarado"] = declarado
+            union_adjuntos.append(entrada)
+        # El meta propio de la unidad (correo_adjunto_id/_nivel), sin el
+        # declarado de F-113, que va por candidato.
+        extra_meta = {k: v for k, v in (candidatos[primero].extra_meta or {}).items() if k != _CLAVE_DECLARADO}
+        extra_meta["union_adjuntos"] = union_adjuntos
+        return prepared, hashlib.sha256(prepared.file_bytes).hexdigest(), extra_meta
 
     def _por_bloque_a(
         self,
@@ -918,7 +1055,7 @@ class PollingPipeline:
                 content_type,
                 real,
             )
-            extra_meta = {**(extra_meta or {}), "attachment_content_type_declarado": content_type}
+            extra_meta = {**(extra_meta or {}), _CLAVE_DECLARADO: content_type}
             content_type = real
         if nombre_real != nombre:
             logger.warning(

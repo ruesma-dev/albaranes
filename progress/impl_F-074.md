@@ -98,3 +98,24 @@ sea real, la medí con los cambios de producción de T18 guardados en `git stash
 `_process_correo_adjunto` se parten (descarga y extracción a `_descargar_directo` y `_documentos_del_correo_adjunto`)
 sin cambiar sus logs ni su resultado; los tests de F-048, F-054 y F-113 pasan sin tocar. En esta tarea una unidad
 con decisión `ia` aún se entrega candidato a candidato por el bloque A: el envío por `Entrega` es T19.
+
+#### T19 · `tests/test_f074_b_pipeline.py` (19 tests nuevos, antes de `_enviar_entregas`)
+```
+FAILED ...::test_f074_r31_un_tramo_de_imagen_sale_con_sus_bytes_y_el_meta_de_hoy
+FAILED ...::test_f074_r31_un_tramo_de_pdf_sale_como_el_bloque_a_con_ese_rango
+FAILED ...::test_f074_r32_un_grupo_de_dos_candidatos_es_un_pdf_unido_con_su_meta
+FAILED ...::test_f074_r32_el_nombre_unido_sale_del_primer_candidato_y_el_declarado_va_por_candidato
+FAILED ...::test_f074_r32_tramos_de_varias_paginas_en_union_adjuntos
+FAILED ...::test_f074_r32_un_unido_de_correo_adjunto_lleva_su_id_y_nivel
+FAILED ...::test_f074_r32_copia_de_pagina_va_en_la_numeracion_de_la_unidad
+FAILED ...::test_f074_r32_copia_de_pagina_en_un_tramo_suelto_tambien_es_de_la_unidad
+FAILED ...::test_f074_r34_un_fallo_al_preparar_el_unido_es_un_fallo_del_correo
+FAILED ...::test_f074_r38_si_el_intake_rechaza_el_unido_el_correo_va_a_errores
+FAILED ...::test_f074_r39_una_linea_por_unidad_con_rangos_candidatos_y_cortes_sin_nombres
+FAILED ...::test_f074_r39_la_unidad_de_un_correo_adjunto_se_nombra_por_su_id
+FAILED ...::test_f074_r36_propiedad_cada_pagina_de_cada_candidato_sale_una_sola_vez
+13 failed, 19 passed in 2.65s
+```
+(Los fallos típicos: `AssertionError: assert 2 == 1`, una segunda llamada a la IA por el bloque A, y
+`assert [None, None] == [None, 1]`, sin `copia_de_pagina`.) Pasaban ya los 13 de T18, R33 y los 5 casos de R34:
+el retorno al bloque A existía desde T18. Tras el código: `32 passed in 4.11s`; sv1 `501 passed in 51.55s`.
