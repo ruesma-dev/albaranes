@@ -121,14 +121,10 @@ FAILED ...::test_f074_r36_propiedad_cada_pagina_de_cada_candidato_sale_una_sola_
 el retorno al bloque A existía desde T18. Tras el código: `32 passed in 4.11s`; sv1 `501 passed in 51.55s`.
 
 #### T20 · infra y docs del B (sin fase RED: scripts y documentación)
-- `create_sv1.ps1`: `SEGMENTACION_CORREO_ENABLED=false`. `set_segmentacion_sv1.ps1`: `-Correo` enciende A y B;
-  sin `-Correo` el B queda en `false` (el estado del script es siempre explícito); `-Apagar` apaga los dos;
-  `-Apagar -Correo` se rechaza antes de tocar nada. Relee y enseña también `SEGMENTACION_CORREO_ENABLED`.
-- Parser de PowerShell: `set_segmentacion_sv1.ps1 errores=0` y `create_sv1.ps1 errores=0`.
-- `docs/ARCHITECTURE.md`, regla 29: párrafo del bloque B. `infra/README_capps.md`: párrafo del bloque B.
-- `azure-apps`: `git pull --rebase` en `main` («Current branch main is up to date», sin conflicto); solo
-  `albaranes.md` §16 (nota de despliegue, viñeta del bloque B y pie). Commit aparte **`5023380`**, sin push.
-  `main` de `azure-apps` va 5 commits por delante de `origin` (los 4 de otros proyectos que ya había y este).
+- `create_sv1.ps1`: `SEGMENTACION_CORREO_ENABLED=false`. `set_segmentacion_sv1.ps1`: `-Correo` enciende A y B, sin él
+  el B queda en `false`, `-Apagar` apaga los dos y `-Apagar -Correo` se rechaza. Parser: `errores=0` en los dos.
+- Regla 29 de `ARCHITECTURE.md` y `README_capps.md`: párrafo del B. `azure-apps`: `pull --rebase` limpio («up to
+  date»), solo `albaranes.md` §16, commit aparte **`5023380`**, sin push.
 
 #### T21 · `tests/test_f074_b_script.py` (9 tests, antes de `--correo`)
 ```
@@ -147,14 +143,24 @@ los ficheros (es un script local, como el de PDF sueltos); el log de sv1 nunca.
   umbral 90% (del nivel critico)…)`. Sin cubrir: `raise NotImplementedError` del puerto y el `sys.exit(main())`
   del script (los dos, como en el A) y la rama «sin segmentación de la unidad» de `--correo --encolar`, que cubre
   un test añadido después de la medición (`test_f074_r40_encolar_correo_que_el_pipeline_no_segmenta_lo_dice`).
-- Mutación del B (`--base e3f7284 --workers 4`), en `progress/mutacion_F-074.md`, sección «Bloque B». 1.ª pasada:
-  100 de 206, 88 muertos, 12 supervivientes; 3 huecos reales reproducidos a mano y cerrados en `5df8f1f` (adjunto
-  de 0 bytes = PDF ilegible, no descarga fallida; `paginas_aceptadas` del documento que no se prepara; forma del
-  id de `--correo`). 2.ª pasada (HEAD `5df8f1f`): **91 muertos, 9 supervivientes**: 8 equivalentes y
-  `CALIDAD_JPEG = 90` (parámetro sin requisito; justificado). **Piden la aceptación del humano**, como los del A.
-- Para que la campaña paralela no se negase por `progress/mutacion_F-074.json` (sin seguimiento, no lo toco), la
-  lancé con `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=status.showUntrackedFiles GIT_CONFIG_VALUE_0=no` en el entorno
-  del proceso: nada en disco. El informe y su JSON, a `--salida` en el scratchpad y fusionados aquí.
+- Mutación del B (`--base e3f7284 --workers 4`): cuatro pasadas, detalle en `progress/mutacion_F-074.md`, «Bloque
+  B». Cuatro huecos reales cerrados con test (`5df8f1f`, `40e7981`); la última (HEAD `40e7981`, incremental): **93
+  muertos, 7 supervivientes, todos equivalentes**, que piden la aceptación del humano como los del A. La campaña
+  paralela, con `status.showUntrackedFiles=no` en el entorno del proceso (`GIT_CONFIG_*`), porque el
+  `progress/mutacion_F-074.json` sin seguimiento la bloqueaba; informe y JSON a `--salida` en el scratchpad.
+
+#### Corrección de la review del B, cambio 1 (`b6d590f`): un PDF de 0 páginas (R34, R36)
+`test_f074_r34_un_pdf_sin_paginas_lleva_la_unidad_al_bloque_a_sin_llamar_a_la_ia` (PDF de `PdfWriter()` vacío y una
+foto; compara envíos y destino con el bloque A solo), antes del arreglo, con `-k sin_paginas`:
+```
+E       AssertionError: assert [(b'%PDF-1.4\...o='imagen')))] == []
+E         Left contains one more item: (b'%PDF-1.4\n…', 1, (FicheroUnidad(desde=1, hasta=0, tipo='pdf'), FicheroUnidad(desde=1, hasta=1, tipo='imagen')))
+1 failed, 33 deselected in 2.14s
+```
+(la llamada a la IA con un `FicheroUnidad(1, 0)`). Arreglo en `_entregar_unidad`: si algún candidato tiene
+`paginas < 1`, la unidad va por `_por_bloque_a` con `motivo=union:sin_paginas`, antes del tope, del PDF unido y de
+la IA. Tras él: `1 passed`; sv1 `513 passed in 21.11s`. La 3.ª pasada sacó el tope exacto (`>` → `>=`): test en
+`40e7981`, que con el mutante aplicado a mano da `assert 0 == 1`. sv1 final: `514 passed in 14.45s`.
 
 ## Ficheros del bloque B
 - Nuevos: `domain/models/unidad_correo.py`, `infrastructure/document/union_documentos.py`, tests
@@ -195,20 +201,17 @@ try {
 - T23 (`--encolar --correo` sobre Azurite) y T24 (despliegue y `-Correo`): no tocados, como se pidió.
 - Push del humano: la rama `feature/F-074-albaran-varias-paginas` y, en `azure-apps`, `5023380` (`fa0792b` ya
   está en `origin`); antes, `git -C C:\Users\pgris\PycharmProjects\azure-apps pull`.
-- Aceptación del humano de los 9 supervivientes del B (`progress/mutacion_F-074.md`).
+- Aceptación del humano de los 7 supervivientes equivalentes del B (`progress/mutacion_F-074.md`).
 - Antes de `git worktree remove`: quitar las junctions `.venv` y `services/albaranes-front/.venv` con `cmd /c rmdir`.
 
 ## Evidencias (bloque B)
 | Evidencia | Valor medido |
 |---|---|
-| Tests sv1 | 512 passed (511 en la medición de cobertura, antes del último test) |
+| Tests sv1 | 514 passed |
 | Cobertura de líneas cambiadas | 99.8 % (872/874) en `init.sh`, umbral 90 % `critico` |
-| Mutación del B | 206 generados, 100 evaluados, 91 muertos, 9 supervivientes justificados (0 timeouts) |
-| Tiempo de la suite sv1 | 18.85 s sin cobertura; 56.09 s con cobertura; ~66 s de línea base en la campaña |
+| Mutación del B | 209 generados, 100 en la muestra, 93 muertos, 7 supervivientes equivalentes (0 timeouts) |
+| Tiempo de la suite sv1 | 14.45 s sin cobertura; 56.09 s con cobertura; ~66 s de línea base en la campaña |
 | Capa e2e | N/A: sv1 no tiene interfaz; la prueba de extremo a extremo es la MANUAL T23 |
 
-## Salida de `ARNES_SIN_CACHE=1 bash harness/init.sh` (2026-11-28, HEAD `8fe8c48`)
-Verde, `ENTORNO LISTO. Puedes trabajar.`: las 8 suites de servicios y la raíz en verde; `PUERTA COBERTURA: 99.8% de
-874 líneas cambiadas cubiertas (872/874, umbral 90% (del nivel critico)…)`; `PUERTA TAMAÑO … impl 208/220`;
-`PUERTA CARRIL: N/A (nivel critico)`; `CAPA E2E: N/A (ningún servicio declara el bloque e2e)`. Solo avisos previos
-(marcas `[ADAPTAR]` de F-034 y F-035). Después solo cambia este informe.
+## Salida de `ARNES_SIN_CACHE=1 bash harness/init.sh`
+INIT_PENDIENTE

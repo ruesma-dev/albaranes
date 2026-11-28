@@ -7,7 +7,7 @@ cambios, la del **bloque A** (T11), con sus 4 equivalentes aceptados por el huma
 ## Bloque B (T22)
 
 
-Generado por `python -m harness.mutacion --feature F-074 --base e3f7284 --workers 4` el 2026-11-28 17:48.
+Generado por `python -m harness.mutacion --feature F-074 --base e3f7284 --workers 4` el 2026-11-28 20:15.
 
 ### Alcance
 
@@ -15,7 +15,7 @@ Origen del diff: **rama** (`e3f7284cf2180c7d00d69074c11eecd4b1d73013` .. `featur
 
 | Fichero | Líneas en alcance | Mutantes generados |
 |---|---|---|
-| `services/albaranes-email/application/pipelines/polling_pipeline.py` | 488 | 63 |
+| `services/albaranes-email/application/pipelines/polling_pipeline.py` | 492 | 66 |
 | `services/albaranes-email/application/services/segmentacion_service.py` | 19 | 2 |
 | `services/albaranes-email/config/settings.py` | 3 | 1 |
 | `services/albaranes-email/domain/models/unidad_correo.py` | 100 | 42 |
@@ -23,32 +23,33 @@ Origen del diff: **rama** (`e3f7284cf2180c7d00d69074c11eecd4b1d73013` .. `featur
 | `services/albaranes-email/infrastructure/ia/segmentador_llm.py` | 30 | 5 |
 | `services/albaranes-email/main.py` | 23 | 5 |
 | `services/albaranes-email/scripts/probar_segmentacion.py` | 175 | 69 |
-| **Total** | **929** | **206** |
+| **Total** | **933** | **209** |
 
 ### Totales
 
 | Métrica | Valor |
 |---|---|
-| Mutantes generados | 206 |
-| Mutantes evaluados | 100 |
-| Muertos | 91 |
-| Supervivientes | 9 (todos medidos: sin mapa no se poda) |
+| Mutantes generados | 209 |
+| Mutantes evaluados | 18 (+ 82 veredictos reutilizados) |
+| Muertos | 93 |
+| Supervivientes | 7 (todos medidos: sin mapa no se poda) |
 | Timeouts | 0 |
 | Indeterminados | 0 |
 | Timeouts repasados en serie | 0: ningún mutante agotó el reloj |
 | Sin veredicto (base rota) | 0 |
-| Tiempo total | 994.1 s |
-| SHA de HEAD medido | `5df8f1fc9816f15c08cf5eb58ab2585f7c4bcebf` |
-| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-074_25pa3qs2/wk_0/services/albaranes-email` | 39.0 |
-| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-074_25pa3qs2/wk_1/services/albaranes-email` | 38.5 |
-| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-074_25pa3qs2/wk_2/services/albaranes-email` | 39.2 |
-| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-074_25pa3qs2/wk_3/services/albaranes-email` | 38.7 |
-| Media por mutante evaluado (s) | 9.9 |
+| Tiempo total | 249.4 s |
+| SHA de HEAD medido | `40e7981746643cd567865eb0dd89b0c9e8216370` |
+| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-074_tn87j0t1/wk_0/services/albaranes-email` | 37.4 |
+| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-074_tn87j0t1/wk_1/services/albaranes-email` | 37.4 |
+| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-074_tn87j0t1/wk_2/services/albaranes-email` | 37.4 |
+| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-074_tn87j0t1/wk_3/services/albaranes-email` | 37.5 |
+| Media por mutante evaluado (s) | 13.9 |
 | Timeout efectivo por mutante (s) | 120 — derivado de la línea base × 2.0 |
 | Suelo configurado (s) | 120 |
 | Workers | 4 |
-| Un mutante por línea | sí — 206 generados → 117 candidatos, uno por línea |
-| Muestreo | sí — 100 de 117 candidatos, semilla `20261030`, nivel `critico`; tope: 60 % de 117 candidatos, acotado a [100, 300] |
+| Un mutante por línea | sí — 209 generados → 118 candidatos, uno por línea |
+| Muestreo | sí — 100 de 118 candidatos, semilla `20261030`, nivel `critico`; tope: 60 % de 118 candidatos, acotado a [100, 300] |
+| Modo | incremental desde `b6d590fd648dd0e72139309c1b5895e28d60ba05` — 82 reutilizados, 8 reevaluados, 10 de control |
 | Selección de tests | desactivada (por defecto): todo con la suite entera, como la 1.9.0 |
 | SHA del mapa | n/d |
 | Medición del mapa (s) | n/d |
@@ -58,7 +59,7 @@ Origen del diff: **rama** (`e3f7284cf2180c7d00d69074c11eecd4b1d73013` .. `featur
 | Subconjuntos descartados | n/d |
 | Podados (sin ejecutar) | n/d |
 | Tiempo ahorrado por la poda (s) — derivado: podados × línea base | n/d |
-| Media por mutante juzgado con la suite entera (s) | 35.6 (100 mutantes) |
+| Media por mutante juzgado con la suite entera (s) | 31.7 (18 mutantes) |
 
 ### Cómo se juzgó
 
@@ -82,19 +83,7 @@ Cada superviviente es una línea que ningún test comprueba de verdad, o una mut
 > páginas del PDF o da 1 si es imagen).
 > Decisión: **mutante equivalente**, sin test.
 
-#### 2. `services/albaranes-email/application/pipelines/polling_pipeline.py:896` [veracidad]
-
-- Original: `if motivo is not None:`
-- Mutado:   `if motivo:`
-- Juicio: MEDIDO
-
-##### Análisis (implementer, 2026-11-28)
-
-> Por qué ningún test lo caza: es **equivalente**. Los seis llamadores de `_por_bloque_a` pasan `None` o un texto no vacío
-> (`candidato_fallido`, `union:<Tipo>`, `demasiadas_paginas` o `decision.origen`, que nunca es `""`).
-> Decisión: **mutante equivalente**, sin test.
-
-#### 3. `services/albaranes-email/domain/models/unidad_correo.py:94` [booleano]
+#### 2. `services/albaranes-email/domain/models/unidad_correo.py:94` [booleano]
 
 - Original: `for indice, (inicio, n) in enumerate(zip(inicios, paginas, strict=True)):`
 - Mutado:   `for indice, (inicio, n) in enumerate(zip(inicios, paginas, strict=False)):`
@@ -106,45 +95,32 @@ Cada superviviente es una línea que ningún test comprueba de verdad, o una mut
 > `paginas`: las dos listas miden siempre lo mismo y `strict` no salta nunca.
 > Decisión: **mutante equivalente**, sin test.
 
-#### 4. `services/albaranes-email/infrastructure/document/union_documentos.py:30` [entero]
+#### 3. `services/albaranes-email/infrastructure/ia/segmentador_llm.py:88` [veracidad]
 
-- Original: `CALIDAD_JPEG = 90`
-- Mutado:   `CALIDAD_JPEG = 91`
+- Original: `if ficheros is None:`
+- Mutado:   `if not ficheros:`
 - Juicio: MEDIDO
 
 ##### Análisis (implementer, 2026-11-28)
 
-> Por qué ningún test lo caza: **no es un hueco de la spec**: es un parámetro de ajuste. 91 cambia los bytes del JPEG recodificado,
-> pero ningún requisito fija la calidad (D12 solo pide Pillow) y R33 (conversión determinista) se cumple con
-> 90 y con 91: el test del sha256 repetido pasa con los dos. Un test `== 90` solo repetiría la constante.
-> Decisión: **sin test, justificado** (no es equivalente en bytes; sí respecto a la spec). Lo acepta o no el humano.
-
-#### 5. `services/albaranes-email/infrastructure/document/union_documentos.py:37` [entero]
-
-- Original: `_BLANCO = (255, 255, 255)`
-- Mutado:   `_BLANCO = (256, 255, 255)`
-- Juicio: MEDIDO
-
-##### Análisis (implementer, 2026-11-28)
-
-> Por qué ningún test lo caza: es **equivalente**. Pillow satura el canal a 255: `Image.new('RGB',(2,2),(256,255,255)).tobytes() ==
-> Image.new('RGB',(2,2),(255,255,255)).tobytes()` da `True` (comprobado a mano, 2026-11-28).
+> Por qué ningún test lo caza: es **equivalente** para todos sus llamadores. Solo cambia con `ficheros=()`, y nadie lo pasa: el bloque A
+> pasa `None`; el pipeline y el script, la tupla de una unidad, que tiene 2 o más ficheros (con menos no hay
+> unidad: `_entregar_unidad` y `_probar_correo` lo cortan antes).
 > Decisión: **mutante equivalente**, sin test.
 
-#### 6. `services/albaranes-email/scripts/probar_segmentacion.py:313` [entero]
+#### 4. `services/albaranes-email/scripts/probar_segmentacion.py:321` [entero]
 
-- Original: `for numero, ruta in enumerate(rutas, start=1):`
-- Mutado:   `for numero, ruta in enumerate(rutas, start=2):`
+- Original: `sha256=hashlib.sha256(datos).hexdigest(), paginas=1,`
+- Mutado:   `sha256=hashlib.sha256(datos).hexdigest(), paginas=2,`
 - Juicio: MEDIDO
 
 ##### Análisis (implementer, 2026-11-28)
 
-> Por qué ningún test lo caza: es **equivalente**. En `_probar_correo` sin `--encolar`, el `att_id` del `Candidato` no se escribe en la
-> salida ni lo lee `UnionDocumentos` (usa bytes, MIME y nombre); con `--encolar` los ids los pone
-> `BuzonDeFicheros`, que sí tiene test.
+> Por qué ningún test lo caza: es **equivalente**. Es el valor provisional del `Candidato` en `_probar_correo`: más abajo,
+> `unidad = tuple(replace(c, paginas=union.paginas(c)) …)` lo sustituye, y `UnionDocumentos.paginas` no lo lee.
 > Decisión: **mutante equivalente**, sin test.
 
-#### 7. `services/albaranes-email/scripts/probar_segmentacion.py:323` [veracidad]
+#### 5. `services/albaranes-email/scripts/probar_segmentacion.py:323` [veracidad]
 
 - Original: `if intake is not None:`
 - Mutado:   `if intake:`
@@ -156,19 +132,19 @@ Cada superviviente es una línea que ningún test comprueba de verdad, o una mut
 > (ni su puerto `OrchestratorClient`): siempre es verdadero.
 > Decisión: **mutante equivalente**, sin test.
 
-#### 8. `services/albaranes-email/scripts/probar_segmentacion.py:351` [booleano]
+#### 6. `services/albaranes-email/scripts/probar_segmentacion.py:334` [entero]
 
-- Original: `for (nombre, _), c in zip(candidatos, unidad, strict=True):`
-- Mutado:   `for (nombre, _), c in zip(candidatos, unidad, strict=False):`
+- Original: `errors_folder_id="probar-errores", top=1, max_attachment_bytes=_MAX_ADJUNTO,`
+- Mutado:   `errors_folder_id="probar-errores", top=2, max_attachment_bytes=_MAX_ADJUNTO,`
 - Juicio: MEDIDO
 
 ##### Análisis (implementer, 2026-11-28)
 
-> Por qué ningún test lo caza: es **equivalente**. `unidad` es `tuple(replace(c, ...) for _, c in candidatos)`: un elemento por
-> candidato, misma longitud siempre.
+> Por qué ningún test lo caza: es **equivalente**. `BuzonDeFicheros.list_unread_with_attachments` no lee `top`: devuelve sus mensajes, y con
+> `--correo` hay uno solo. `top=1` o `top=2` da lo mismo.
 > Decisión: **mutante equivalente**, sin test.
 
-#### 9. `services/albaranes-email/scripts/probar_segmentacion.py:361` [veracidad]
+#### 7. `services/albaranes-email/scripts/probar_segmentacion.py:361` [veracidad]
 
 - Original: `if decision is None:`
 - Mutado:   `if not decision:`
@@ -185,38 +161,39 @@ Cada superviviente es una línea que ningún test comprueba de verdad, o una mut
 | Fichero:línea | Operador | Veredicto | Código |
 |---|---|---|---|
 | `services/albaranes-email/application/pipelines/polling_pipeline.py:174` | entero | superviviente | 0 |
-| `services/albaranes-email/application/pipelines/polling_pipeline.py:896` | veracidad | superviviente | 0 |
 | `services/albaranes-email/domain/models/unidad_correo.py:94` | booleano | superviviente | 0 |
-| `services/albaranes-email/infrastructure/document/union_documentos.py:30` | entero | superviviente | 0 |
-| `services/albaranes-email/infrastructure/document/union_documentos.py:37` | entero | superviviente | 0 |
-| `services/albaranes-email/scripts/probar_segmentacion.py:313` | entero | superviviente | 0 |
+| `services/albaranes-email/infrastructure/ia/segmentador_llm.py:88` | veracidad | superviviente | 0 |
+| `services/albaranes-email/scripts/probar_segmentacion.py:321` | entero | superviviente | 0 |
 | `services/albaranes-email/scripts/probar_segmentacion.py:323` | veracidad | superviviente | 0 |
-| `services/albaranes-email/scripts/probar_segmentacion.py:351` | booleano | superviviente | 0 |
+| `services/albaranes-email/scripts/probar_segmentacion.py:334` | entero | superviviente | 0 |
 | `services/albaranes-email/scripts/probar_segmentacion.py:361` | veracidad | superviviente | 0 |
 
 ### Historial de la campaña (implementer)
 
-Alcance: lo cambiado desde `e3f7284` (fin del bloque A): `--base e3f7284`. El informe y su JSON se escribieron en el
-scratchpad (`--salida`) para no tocar el `progress/mutacion_F-074.json` sin seguimiento, y se fusionan aquí. Las dos
-pasadas, con `GIT_CONFIG_*` en el entorno del proceso (`status.showUntrackedFiles=no`) para que ese mismo fichero
-sin seguimiento no bloquease la campaña paralela; ni se toca ni se commitea.
+Alcance: lo cambiado desde `e3f7284` (fin del bloque A), `--base e3f7284 --workers 4`. Informe y JSON a `--salida` en
+el scratchpad para no tocar `progress/mutacion_F-074.json` (sin seguimiento), y fusionados aquí. Para que ese mismo
+fichero no bloquease la campaña paralela, `GIT_CONFIG_*` en el entorno del proceso (`status.showUntrackedFiles=no`).
 
-- **Primera pasada** (HEAD `17298c8`, 1094,9 s): 206 generados, 100 evaluados, 88 muertos, **12 supervivientes**.
-  Tres eran huecos reales, reproducidos a mano (C4 bis) con el mutante aplicado en el árbol y revertido:
-  - `polling_pipeline.py:678` `if file_bytes is None` → `if not file_bytes`: con un PDF de 0 bytes y dos fotos,
-    los mismos envíos y `errores`, pero el WARNING pasaba de `motivo=union:EmptyFileError candidatos=3` a
-    `motivo=candidato_fallido candidatos=2`. Test nuevo: un adjunto vacío sí se descargó (R34, no D15).
-  - `polling_pipeline.py:811` `paginas_aceptadas=0` → `1` en un documento que no se puede preparar: el correo va a
-    `errores` igual, pero el INFO «movido a Errores» contaba una página de más. Se fija la cuenta en el test de R34.
-  - `probar_segmentacion.py:127` `[:16]` → `[:17]` en el id del mensaje de `--correo`: se fija su forma.
-  Los tres tests nuevos (commit `5df8f1f`) fallan con su mutante aplicado a mano (`1 failed, 41 passed` cada uno)
-  y pasan sin él. Los otros 9 son los de esta pasada.
-- **Segunda pasada** (este informe, HEAD `5df8f1f`, campaña completa: con `--incremental` la herramienta midió entera, «el delta desde 17298c8… toca producción, borra líneas de tests o no parte de HEAD»):
-  206 generados, 100 evaluados, 91 muertos, 9 supervivientes: 8 equivalentes y `CALIDAD_JPEG`, sin test justificado.
+- **1.ª pasada** (HEAD `17298c8`, 1094,9 s): 206 generados, 100 evaluados, 88 muertos, **12 supervivientes**. Tres
+  huecos reales, reproducidos a mano (C4 bis) con el mutante aplicado y revertido, y cerrados en `5df8f1f`:
+  `polling_pipeline.py:678` (un adjunto de 0 bytes es un PDF ilegible, `union:EmptyFileError`, no una descarga
+  fallida), `:811` (`paginas_aceptadas` del documento que no se prepara) y `probar_segmentacion.py:127` (forma del id
+  de `--correo`). Cada test nuevo da `1 failed, 41 passed` con su mutante y pasa sin él.
+- **2.ª pasada** (HEAD `5df8f1f`, 994,1 s, completa): 91 muertos, 9 supervivientes (8 equivalentes y `CALIDAD_JPEG`).
+- **Review del B, cambio 1** (`b6d590f`): un PDF de 0 páginas lleva la unidad al bloque A con `union:sin_paginas`.
+- **3.ª pasada** (HEAD `b6d590f`, 874,3 s, completa porque cambió producción): 209 generados, 118 candidatos (la
+  muestra cambia con el alcance), 100 evaluados, 92 muertos, 8 supervivientes. Uno era hueco real:
+  `polling_pipeline.py:726` `total > max_paginas` → `>=`. Test del tope exacto en `40e7981`, que falla con el
+  mutante aplicado a mano (`assert 0 == 1`, sin llamada de la unidad) y pasa sin él. La línea nueva de 0 páginas
+  (`:721`, `< 1` → `< 2`) salió muerta.
+- **4.ª pasada** (este informe, HEAD `40e7981`, incremental, 249,4 s): reevalúa los 8 y 10 muertos de control;
+  93 muertos y **7 supervivientes, todos equivalentes**. Ninguno de los muertos de control resucitó.
+- En la muestra de la 3.ª y la 4.ª ya no salen cinco equivalentes de la 2.ª (`polling_pipeline.py:896`,
+  `union_documentos.py:30` y `:37`, `probar_segmentacion.py:313` y `:351`); su análisis está en el commit `8fe8c48`.
 
 ### Aceptación del humano
 
-Pendiente del humano: los 8 equivalentes y el de `CALIDAD_JPEG` (sección «Supervivientes» de este bloque).
+Pendiente del humano: los 7 equivalentes de la sección «Supervivientes» de este bloque.
 
 ## Bloque A (T11)
 
