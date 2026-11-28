@@ -47,3 +47,13 @@ E   ModuleNotFoundError: No module named 'domain.models.unidad_correo'
 1 error in 0.57s
 ```
 Tras el código: `15 passed in 0.14s` (incluye la propiedad R36 sobre 800 unidades generadas).
+
+#### T15 · `tests/test_f074_b_union.py` (antes de `infrastructure/document/union_documentos.py`)
+```
+E   ImportError: cannot import name 'union_documentos' from 'infrastructure.document' (unknown location)
+!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.49s
+```
+Tras el código y `Pillow>=10.0` en los dos `requirements.txt`: `18 passed in 3.78s`. El sha256 se compara en dos
+llamadas separadas 1,1 s, sobre la unidad entera y sobre `_imagen_a_pdf` sola (la unión con pypdf no copia el
+diccionario de fechas, así que solo el segundo test caza unas fechas variables).
