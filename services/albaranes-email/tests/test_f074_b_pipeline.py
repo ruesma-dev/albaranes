@@ -471,6 +471,16 @@ def test_f074_r34_cada_fallo_vuelve_al_bloque_a_con_su_warning(caso, motivo, cap
     assert all("segmentacion" not in e.meta for e in imagenes)
 
 
+def test_f074_r34_una_unidad_justo_en_el_tope_si_se_segmenta(caplog):
+    """Campaña tras la review: el tope de R34 es «más de», como en el bloque A."""
+    with caplog.at_level(logging.INFO):
+        _, intake, seg = _ciclo([_jpg("a1"), _jpg("a2")], {"a1": _foto(200), "a2": _foto(210)},
+                                segmentador=_misma([True, False]), max_paginas=2)
+    assert len(_de_unidad(seg)) == 1
+    assert "segmentacion_correo=bloque_a" not in caplog.text
+    assert [e.meta["segmentacion"] for e in intake.envios] == ["ia_correo"]
+
+
 def test_f074_r34_un_fallo_al_preparar_el_unido_es_un_fallo_del_correo(monkeypatch, caplog):
     from infrastructure.document.pdf_page_splitter import PdfPageSplitter
 
