@@ -129,3 +129,15 @@ el retorno al bloque A existía desde T18. Tras el código: `32 passed in 4.11s`
 - `azure-apps`: `git pull --rebase` en `main` («Current branch main is up to date», sin conflicto); solo
   `albaranes.md` §16 (nota de despliegue, viñeta del bloque B y pie). Commit aparte **`5023380`**, sin push.
   `main` de `azure-apps` va 5 commits por delante de `origin` (los 4 de otros proyectos que ya había y este).
+
+#### T21 · `tests/test_f074_b_script.py` (9 tests, antes de `--correo`)
+```
+      8 E       SystemExit: 2
+      1 E       TypeError: BuzonDeFicheros.__init__() got an unexpected keyword argument 'un_correo'
+      1 9 failed in 5.91s
+```
+(`SystemExit: 2` es argparse rechazando `--correo`.) Tras el código: `37 passed` con los del script del A; sv1
+`510 passed in 19.10s`. `texto_entregas` pasa del pipeline a `segmentacion_service.py` para que el log de R39 y
+el script escriban igual (como `texto_rangos` en T7). El resumen se saca a `_Cuentas` y `_escribir_resumen`, con
+la misma salida para el modo de siempre (los 19 tests del A pasan sin tocar). `--correo` escribe los nombres de
+los ficheros (es un script local, como el de PDF sueltos); el log de sv1 nunca.

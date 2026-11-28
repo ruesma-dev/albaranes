@@ -68,6 +68,7 @@ from application.services.segmentacion_service import (
     DecisionSegmentacion,
     SegmentacionService,
     texto_cortes,
+    texto_entregas,
     texto_rangos,
 )
 from domain.models.email_models import DocumentoInterior, EmailAttachment, EmailMessage
@@ -159,17 +160,6 @@ def _es_candidato(pendiente: _Pendiente) -> bool:
     """PDF, JPEG o PNG por su MIME real (D14), sin log."""
     real = detectar_mime(pendiente.file_bytes, declarado=pendiente.content_type, nombre=pendiente.nombre)
     return es_mime_candidato(real)
-
-
-def _texto_entregas(entregas: tuple[Entrega, ...]) -> str:
-    """R39: ``1-2[c1],3-5[c2+c3]``; los candidatos, numerados desde 1 en el
-    orden de la unidad (nunca sus nombres)."""
-    partes = []
-    for entrega in entregas:
-        indices = sorted({indice for indice, _, _ in entrega.tramos})
-        candidatos = "+".join(f"c{indice + 1}" for indice in indices)
-        partes.append(f"{texto_rangos(((entrega.desde, entrega.hasta),))}[{candidatos}]")
-    return ",".join(partes)
 
 
 def _a_candidato(pendiente: _Pendiente, union: UnionDocumentos) -> Candidato:
@@ -783,7 +773,7 @@ class PollingPipeline:
             ORIGEN_IA_CORREO,
             total,
             len(candidatos),
-            _texto_entregas(entregas),
+            texto_entregas(entregas),
             texto_cortes(decision.cortes),
         )
         reales = [
