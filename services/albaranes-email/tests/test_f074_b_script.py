@@ -192,3 +192,14 @@ def test_f074_r40_buzon_de_un_correo_con_varios_ficheros(tmp_path):
     assert msg.id == "probar-" + hashlib.sha256(huella.encode()).hexdigest()[:16]
     assert script.BuzonDeFicheros(rutas[::-1], un_correo=True).list_unread_with_attachments(
         mailbox="m", folder="f", top=1)[0].id != msg.id
+
+
+def test_f074_r40_encolar_correo_que_el_pipeline_no_segmenta_lo_dice(tmp_path):
+    """Por encima del tope el pipeline no llama a la IA: el script no inventa una decisión."""
+    constructor = _Constructor()
+    doble = SegmentadorDoble(_seg(True, True, True))
+    _, texto = _ejecutar(tmp_path, ["--encolar", "--correo"], {"a.pdf": _pdf(2), "b.jpg": _foto()}, doble,
+                         entorno={**ENTORNO_LOCAL, "SEGMENTACION_MAX_PAGINAS": "2"}, construir_intake=constructor)
+    assert [ficheros for _, _, ficheros in doble.llamadas] == [None]   # solo el PDF de 2 páginas, por el A
+    assert "sin segmentacion de la unidad: cada fichero iria por el bloque A" in texto
+    assert "encolados=3 aceptados=3" in texto

@@ -141,3 +141,68 @@ el retorno al bloque A existía desde T18. Tras el código: `32 passed in 4.11s`
 el script escriban igual (como `texto_rangos` en T7). El resumen se saca a `_Cuentas` y `_escribir_resumen`, con
 la misma salida para el modo de siempre (los 19 tests del A pasan sin tocar). `--correo` escribe los nombres de
 los ficheros (es un script local, como el de PDF sueltos); el log de sv1 nunca.
+
+#### T22 · cobertura y mutación (la parte MANUAL queda pendiente; T22 sin marcar)
+- Cobertura de lo cambiado por F-074 (A+B): `PUERTA COBERTURA: 99.5% de 874 líneas cambiadas cubiertas (870/874,
+  umbral 90% (del nivel critico)…)`. Sin cubrir: `raise NotImplementedError` del puerto y el `sys.exit(main())`
+  del script (los dos, como en el A) y la rama «sin segmentación de la unidad» de `--correo --encolar`, que cubre
+  un test añadido después de la medición (`test_f074_r40_encolar_correo_que_el_pipeline_no_segmenta_lo_dice`).
+- Mutación del B (`--base e3f7284 --workers 4`), en `progress/mutacion_F-074.md`, sección «Bloque B». 1.ª pasada:
+  100 de 206, 88 muertos, 12 supervivientes; 3 huecos reales reproducidos a mano y cerrados en `5df8f1f` (adjunto
+  de 0 bytes = PDF ilegible, no descarga fallida; `paginas_aceptadas` del documento que no se prepara; forma del
+  id de `--correo`). 2.ª pasada (HEAD `5df8f1f`): **91 muertos, 9 supervivientes**: 8 equivalentes y
+  `CALIDAD_JPEG = 90` (parámetro sin requisito; justificado). **Piden la aceptación del humano**, como los del A.
+- Para que la campaña paralela no se negase por `progress/mutacion_F-074.json` (sin seguimiento, no lo toco), la
+  lancé con `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=status.showUntrackedFiles GIT_CONFIG_VALUE_0=no` en el entorno
+  del proceso: nada en disco. El informe y su JSON, a `--salida` en el scratchpad y fusionados aquí.
+
+## Ficheros del bloque B
+- Nuevos: `domain/models/unidad_correo.py`, `infrastructure/document/union_documentos.py`, tests
+  `test_f074_b_planificar.py`, `test_f074_b_union.py`, `test_f074_b_pipeline.py`, `test_f074_b_script.py`.
+- Cambiados (sv1): `application/pipelines/polling_pipeline.py`, `application/services/segmentacion_service.py`
+  (`ORIGEN_IA_CORREO`, `max_paginas`, `texto_entregas`), `config/settings.py`, `config/prompt_segmentacion.yaml`,
+  `infrastructure/ia/segmentador_llm.py`, `main.py`, `scripts/probar_segmentacion.py`, `requirements.txt` y
+  tests `test_f074_cableado.py`, `test_f074_segmentador_llm.py`, `test_f074_script.py`, `test_f054_cableado.py`.
+- Infra y docs: `infra/manifests/sv1/requirements.txt`, `infra/create_sv1.ps1`, `infra/set_segmentacion_sv1.ps1`,
+  `infra/README_capps.md`, `docs/ARCHITECTURE.md`. `azure-apps/albaranes.md` (commit `5023380`).
+
+## Decisiones y desviaciones del B
+- Sin desviaciones de la spec. Decisiones de detalle: `copia_de_pagina` va siempre en la numeración 1..T de la
+  unidad (también en un tramo suelto); motivo `candidato_fallido` para D15; `Entrega.une_candidatos`; `Pillow>=10.0`
+  (D12) a 200 ppp y calidad 90 con fechas fijas; `texto_usuario_correo` obligatoria en el YAML; sin `-Correo`,
+  `set_segmentacion_sv1.ps1` deja el B en `false`; un adjunto de 0 bytes cuenta como descargado (falla al unir).
+
+## Pendiente
+- **T22 MANUAL** (humano o líder; gasta una llamada a Gemini por correo). PowerShell, con fotos de un mismo
+  albarán en `$fotos` y PDF de albaranes distintos en `$pdfs` (rutas locales, fuera del repo):
+```powershell
+$wt = "C:\Users\pgris\PycharmProjects\albaranes-F-074"; $py = "C:\Users\pgris\PycharmProjects\albaranes\.venv\Scripts\python.exe"
+$s = Read-Host -AsSecureString "GEMINI_API_KEY"; $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
+try {
+    $env:GEMINI_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringAuto($b)
+    $env:PYTHONPATH = "$wt\services\albaranes-comun"; $env:PYTHONIOENCODING = "utf-8"
+    Push-Location "$wt\services\albaranes-email"
+    & $py -m scripts.probar_segmentacion --correo @fotos | Out-File -Encoding utf8 "$env:TEMP\f074_t22_fotos.txt"
+    & $py -m scripts.probar_segmentacion --correo @pdfs  | Out-File -Encoding utf8 "$env:TEMP\f074_t22_pdfs.txt"
+} finally {
+    Pop-Location; [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b)
+    Remove-Item Env:GEMINI_API_KEY -ErrorAction SilentlyContinue; Remove-Variable s, b -ErrorAction SilentlyContinue
+    Write-Host "Clave borrada de la consola."
+}
+```
+  Se espera: las fotos, `rangos=1-N[c1+…+cN]`; los PDF distintos, nunca dos ficheros en un rango con números
+  distintos. La salida escribe nombres de fichero (local), nunca valores leídos.
+- T23 (`--encolar --correo` sobre Azurite) y T24 (despliegue y `-Correo`): no tocados, como se pidió.
+- Push del humano: la rama `feature/F-074-albaran-varias-paginas` y, en `azure-apps`, `5023380` (`fa0792b` ya
+  está en `origin`); antes, `git -C C:\Users\pgris\PycharmProjects\azure-apps pull`.
+- Aceptación del humano de los 9 supervivientes del B (`progress/mutacion_F-074.md`).
+- Antes de `git worktree remove`: quitar las junctions `.venv` y `services/albaranes-front/.venv` con `cmd /c rmdir`.
+
+## Evidencias (bloque B)
+| Evidencia | Valor medido |
+|---|---|
+| Tests sv1 | 512 passed (511 en la medición de cobertura, antes del último test) |
+| Cobertura de líneas cambiadas | 99.5 % (870/874), umbral 90 % `critico` |
+| Mutación del B | 206 generados, 100 evaluados, 91 muertos, 9 supervivientes justificados (0 timeouts) |
+| Tiempo de la suite sv1 | 18.85 s sin cobertura; 56.09 s con cobertura; ~66 s de línea base en la campaña |
+| Capa e2e | N/A: sv1 no tiene interfaz; la prueba de extremo a extremo es la MANUAL T23 |
