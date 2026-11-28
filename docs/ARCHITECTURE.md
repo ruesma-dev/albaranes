@@ -1071,6 +1071,16 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
     una página suelta, con los bytes y el nombre de siempre. Apagada por defecto
     (`SEGMENTACION_ENABLED`); sin backfill. Lo prueba en local
     `python -m scripts.probar_segmentacion`.
+    **Bloque B**: con `SEGMENTACION_CORREO_ENABLED` (apagado por defecto, y apagado
+    si el A lo está), una llamada por correo con sus PDF e imágenes JPEG/PNG: los
+    adjuntos directos son una unidad y cada correo adjunto, otra con sus
+    documentos de nivel 1 (nunca se juntan entre sí). Las páginas de la unidad van
+    en un PDF (`infrastructure/document/union_documentos.py`, Pillow para las
+    fotos) y se agrupan con las mismas reglas; un grupo de un solo fichero sale
+    como en el bloque A, y uno que junta ficheros, como
+    `{stem del primero}__correo_{desde}-{hasta}_of_{T}.pdf` con `union_adjuntos`
+    en el `meta`. Si la unidad no se puede segmentar, cada fichero va por el
+    bloque A. Lo prueba `python -m scripts.probar_segmentacion --correo`.
 
 ## Acceso a datos y sistemas externos
 

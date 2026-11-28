@@ -111,6 +111,13 @@ Relee y enseña los valores, nunca la clave. `-Apagar` la apaga. Después, en el
 `segmentacion=ACTIVA modelo=…` al arrancar y, por cada PDF de 2+ páginas, `segmentacion=ia … rangos=…
 cortes=…`. La cuota de Gemini es la de IA1 (sv2). Antes de encender: la prueba local (T12 y T13, D9).
 
+**Bloque B** (varios adjuntos de un mismo correo juntos): `SEGMENTACION_CORREO_ENABLED`, que
+`create_sv1.ps1` deja en `false`. `.\set_segmentacion_sv1.ps1 -Correo` enciende los dos bloques (sin
+`-Correo`, el B queda en `false`; `-Apagar` apaga los dos). Se enciende después de ver el A en producción y
+las cifras de T22 (D16), y antes, la prueba local T23. En el log: `segmentacion_correo=ACTIVA` al arrancar y,
+por correo con 2+ PDF o fotos, `unidad=… segmentacion=ia_correo rangos=1-2[c1+c2],…`; si algo falla,
+`segmentacion_correo=bloque_a motivo=…` y cada adjunto sale como con el A solo.
+
 ## Creación desde cero (solo la primera vez)
 
 ### Orden

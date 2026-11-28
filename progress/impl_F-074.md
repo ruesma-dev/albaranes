@@ -119,3 +119,13 @@ FAILED ...::test_f074_r36_propiedad_cada_pagina_de_cada_candidato_sale_una_sola_
 (Los fallos típicos: `AssertionError: assert 2 == 1`, una segunda llamada a la IA por el bloque A, y
 `assert [None, None] == [None, 1]`, sin `copia_de_pagina`.) Pasaban ya los 13 de T18, R33 y los 5 casos de R34:
 el retorno al bloque A existía desde T18. Tras el código: `32 passed in 4.11s`; sv1 `501 passed in 51.55s`.
+
+#### T20 · infra y docs del B (sin fase RED: scripts y documentación)
+- `create_sv1.ps1`: `SEGMENTACION_CORREO_ENABLED=false`. `set_segmentacion_sv1.ps1`: `-Correo` enciende A y B;
+  sin `-Correo` el B queda en `false` (el estado del script es siempre explícito); `-Apagar` apaga los dos;
+  `-Apagar -Correo` se rechaza antes de tocar nada. Relee y enseña también `SEGMENTACION_CORREO_ENABLED`.
+- Parser de PowerShell: `set_segmentacion_sv1.ps1 errores=0` y `create_sv1.ps1 errores=0`.
+- `docs/ARCHITECTURE.md`, regla 29: párrafo del bloque B. `infra/README_capps.md`: párrafo del bloque B.
+- `azure-apps`: `git pull --rebase` en `main` («Current branch main is up to date», sin conflicto); solo
+  `albaranes.md` §16 (nota de despliegue, viñeta del bloque B y pie). Commit aparte **`5023380`**, sin push.
+  `main` de `azure-apps` va 5 commits por delante de `origin` (los 4 de otros proyectos que ya había y este).
