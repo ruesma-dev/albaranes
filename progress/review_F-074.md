@@ -1,5 +1,5 @@
 <!-- progress/review_F-074.md -->
-Revisión incremental desde e3f7284 (bloque B, T14–T22, pasada 1) sobre HEAD `7c349ad`; el A, aprobado en `9942db7`
+Revisión incremental desde 7c349ad (bloque B, pasada 2) sobre HEAD `dfceac4`; la pasada 1 del B fue desde e3f7284; el A, aprobado en `9942db7`
 
 # F-074 · Review
 
@@ -7,11 +7,11 @@ Revisión incremental desde e3f7284 (bloque B, T14–T22, pasada 1) sobre HEAD `
 
 Revisión completa de `c4c9f31..9942db7`. Hice el recálculo de mutación (248 mutantes, 100 de 138), el RM5 en `segmentacion.py:163`, el RM7 de la guarda de R26 y la prueba de log con centinela. El humano aceptó los 4 equivalentes en `43950d4` (O-1 cerrada). Entre `9942db7` y `e3f7284` solo cambian `progress/` y `tasks.md`. Las observaciones O-2 a O-6 y la automejora siguen en la versión `b03bd16` de este fichero; la O-6 la retomo abajo (B-O3).
 
-## Bloque B: **CHANGES_REQUESTED** (1 cambio, pequeño)
+## Bloque B: **APPROVED** en la pasada 2 (`dfceac4`). La pasada 1 (`7c349ad`) fue CHANGES_REQUESTED, con 1 cambio que ya está cerrado
 
 **Rigor:** `critico`, declarado en la ficha. Exige fase RED, cobertura ≥ 90 %, mutación uno por línea con muestra [100, 300] y semilla 20261030, y cero supervivientes salvo justificación que acepte el humano. También RM1–RM7. La rama no toca `harness/rigor.local.json`. La capa e2e es N/A (`CAPA E2E: N/A`).
 
-### Verificación que he hecho yo
+### Pasada 1 · verificación que he hecho yo (sobre `7c349ad`)
 
 - `ARNES_SIN_CACHE=1 bash harness/init.sh` sobre `7c349ad`. La primera vez salió con exit 1 por un solo test de la raíz, `test_f059_r9_timeout_mata_el_arbol_y_no_es_rojo`: es un test de tiempos de F-059 y la máquina estaba cargada con suites de otros proyectos (la raíz tardó 16 min). Solo pasa en 5,9 s. La rama no toca `tests/` de la raíz ni `harness/`. **La repetí una vez: exit 0 y «ENTORNO LISTO».**
   - Suites: raíz 3741 (46 skipped), sv1 512, sv2 586, sv3 1608, sv4 2562, sv5 149, sv6 706, sv9 1187 y comun 1489 (5 skipped), con 0 fallos.
@@ -59,7 +59,7 @@ Revisión completa de `c4c9f31..9942db7`. Hice el recálculo de mutación (248 m
 **C3 bis** N/A: no toca `docs/referencia/`. **C3 ter** N/A: no registra conversaciones.
 **C3 quater** [x] Solo `albaranes.md`. [x] Commit aparte `5023380`. [x] Sin push. [x] Coincide con la Frontera.
 **C4**
-- [ ] **R34 y R36 «por cualquier camino»**: el PDF de 0 páginas no vuelve al bloque A (cambio 1).
+- [x] **R34 y R36 «por cualquier camino»**: en la pasada 1 estaba en `[ ]`, por el PDF de 0 páginas; se cierra en la pasada 2.
 - [x] El resto de R29–R40 tiene su test (tabla de abajo).
 - [x] Sin red ni BBDD.
 - [x] Dobles contra el original: `SegmentadorDoble` hereda del ABC con `ficheros`. `UnionQueFalla` y `UnionRota` heredan de `UnionDocumentos`.
@@ -95,15 +95,42 @@ Revisión completa de `c4c9f31..9942db7`. Hice el recálculo de mutación (248 m
 | R40 | `test_f074_b_script` (10); lectura de `create_sv1.ps1`, `set_segmentacion_sv1.ps1` y los requirements |
 | R24 (B) | lectura: ARCHITECTURE regla 29; `azure-apps` `5023380` |
 
-### Cambios requeridos
+### Cambio requerido en la pasada 1 (cerrado en la pasada 2)
 
-1. **`polling_pipeline.py`, `_entregar_unidad` (`:699-740`).** Si algún candidato tiene `paginas < 1`, la unidad entera va por `_por_bloque_a` **antes** de construir el PDF y de llamar a la IA, con su WARNING de R34 (por ejemplo `motivo=union:sin_paginas`), y nunca llega a `planificar_entregas`. Hace falta un test en `test_f074_b_pipeline.py`: un PDF sin páginas (`PdfWriter()` vacío) más una foto, con B encendido, tiene que dar 0 llamadas a la IA, el WARNING y los mismos envíos y destino que el bloque A solo. La fase RED va en `impl_F-074.md`. Si cambia el alcance, la mutación del B se repite (`--incremental`).
+1. **`_entregar_unidad`**: un PDF de 0 páginas tenía que llevar la unidad al bloque A antes de llamar a la IA, y hacía falta su test.
+
+### Pasada 2 · incremental desde `7c349ad` hasta `dfceac4`: **APPROVED**
+
+- **El delta.** `b6d590f`, `40e7981`, `044d548`, `c0baf8d`, `2a493fe` y `dfceac4`. En producción solo entran 4 líneas (`polling_pipeline.py:721-724`); lo demás son 2 tests, `progress/` y `tasks.md`. No hay firmas nuevas, ficheros movidos ni más alcance que esas líneas.
+- `ARNES_SIN_CACHE=1 bash harness/init.sh` sobre `dfceac4`: **exit 0, «ENTORNO LISTO»** a la primera. Suites: raíz 3741, sv1 514, sv2 586, sv3 1608, sv4 2562, sv5 149, sv6 706, sv9 1187 y comun 1489, con 0 fallos. `PUERTA COBERTURA` 99,8 % (874/876).
+- **El cambio 1 está cerrado.** `if any(c.paginas < 1 …)` va justo después de `_a_candidato`, antes del tope, de `FicheroUnidad`, del PDF unido y de la IA, con `motivo=union:sin_paginas`. Repetí mi experimento de la pasada 1 con un PDF vacío y una foto: con el B salen `['vacio.pdf', 'foto.jpg']`, Procesados y **0 llamadas a la IA**, lo mismo que con el bloque A. R36 en los respaldos y R37 siguen dando lo mismo.
+- **Las dos fases RED son reales**, y las reproduje en una copia desechable del scratchpad:
+  - Quitando el arreglo, `test_f074_r34_un_pdf_sin_paginas_…` da `1 failed`. La traza de `impl_F-074.md` es la llamada a la IA con `FicheroUnidad(1, 0)`.
+  - Con el mutante `total >= max_paginas` (`:726`), `test_f074_r34_una_unidad_justo_en_el_tope_…` da `1 failed`.
+  - Sin cambios, los 35 de `test_f074_b_pipeline.py` pasan.
+  - El test nuevo compara nombres, bytes y `meta` con el bloque A solo, más el destino.
+- **Mutación, la 4.ª pasada, incremental sobre `40e7981`.**
+  - El recálculo sale igual que el informe: 933 líneas, 209 mutantes, 118 candidatos y 100 en la muestra.
+  - Los 7 supervivientes están en la muestra con su mismo texto. Las líneas nuevas `:721` (`< 2`) y `:726` también están, y salen muertas.
+  - La fila «Modo» cuadra: 82 reutilizados, 8 reevaluados y 10 de control suman 100, y ningún muerto de control resucita.
+  - El SHA medido es `40e7981`. Después solo cambian `progress/` y `tasks.md`, así que RM1 se cumple.
+  - RM2: la media es 31,7 s por mutante con la suite entera, contra 37,4 s de línea base. Es coherente.
+  - No reejecuté la campaña: la entera de la 3.ª pasada declara 874 s, más del umbral de 60 s.
+- **Los 7 supervivientes son equivalentes. Ninguno es un hueco real.**
+  - `:174` y `probar_segmentacion.py:321`: los pisa `replace(…, paginas=union.paginas(…))` y `paginas()` no los lee.
+  - `unidad_correo.py:94` (`strict`): las dos listas tienen el mismo largo por construcción.
+  - `probar_segmentacion.py:323` y `:361`: son objetos sin `__bool__`.
+  - `:334` (`top=2`): `BuzonDeFicheros.list_unread_with_attachments` no lee `top`, como comprobé en `:140`.
+  - `segmentador_llm.py:88` (`not ficheros`): solo cambia con `ficheros=()`. El pipeline y el script cortan antes de llegar con menos de 2 candidatos, y el bloque A pasa `None`.
+- **T22 MANUAL, en verde** (`impl_F-074.md`). La continuación real C1 salió `1-2[c1+c2]`, tanto como PDF como en fotos, y el control salió separado. Las «fotos» son JPEG renderizados a 150 ppp: no hay fotos de móvil desde el 13-11 (B-O6).
+- **Checkpoints de la pasada 2**: C1 [x]; C4 [x], porque el `[ ]` de la pasada 1 queda cerrado; C4 bis [x]: RED, recálculo, RM1, RM2, RM3 (los 93 muertos incluyen los dos nuevos, que no son equivalentes) y RM6, que no quita ninguna guarda. C5 [x]: T22 `[x]`, T23 sigue MANUAL y pendiente.
 
 ### Observaciones (no bloquean)
 
-- **B-O1 · Aceptación del humano (critico).** Los 9 supervivientes del B: los 8 equivalentes y `CALIDAD_JPEG`. Hay que tenerla antes de `done`, como la O-1 del A.
+- **B-O1 · Aceptación del humano (critico): faltan TRES, no dos.** `mutacion_F-074.md` dice que el n.º 4, `probar_segmentacion.py:321` (`paginas=1→2`), es «el `:313` de la 2.ª pasada, desplazado». **No es así.** El script no cambia entre `5df8f1f` y `40e7981`, y `:313` (`enumerate(start=1→2)`) es otro mutante, en otra línea. Antes de `done`, el humano tiene que aceptar `segmentador_llm.py:88`, `probar_segmentacion.py:321` y `:334`. Hay que corregir también la línea del informe y la de `impl_F-074.md:186`.
 - **B-O2 · El envío no es «todo o nada» por unidad.** `_enviar_entregas` prepara y envía documento a documento. Si falla la preparación del segundo, el primero ya ha entrado y el correo va a Errores. Lo prueba `test_f074_r34_un_fallo_al_preparar_…`. En el bloque A, `split_por_rangos` construye todo antes de enviar. El caso es casi imposible, porque el PDF de la unidad ya se ha leído. Si se quiere la misma garantía, basta preparar todas las `Entrega` antes del primer envío.
 - **B-O3 · Defensa de R36 (es la O-6 del A).** `planificar_entregas` ya rechaza rangos que no parten 1..T. Con el cambio 1, ningún `ValueError` del dominio llega al salvavidas.
+- **B-O6 · `CALIDAD_JPEG` y fotos reales.** La T22 se hizo con JPEG renderizados desde un PDF, no con fotos de móvil. La calidad 90 y el EXIF real se comprueban de verdad en T23 o en el arranque del B (D16), con la primera foto real.
 - **B-O4 · Hexagonal.** `UnionDocumentos` entra en `application` como clase concreta, igual que `PdfPageSplitter`. No es nuevo de F-074. Un puerto en `domain/ports` sería lo limpio si se refactoriza sv1.
 - **B-O5 · Determinismo y versiones.** R33 se cumple con la versión instalada (Pillow 13.0.0 y pypdf 7.0.0). `Pillow>=10.0` sin techo puede cambiar los bytes al subir la imagen. Es lo mismo que ya pasa con pypdf en R15, y lo para `ya_en_sigrid` (design §14).
 
