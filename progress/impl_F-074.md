@@ -179,29 +179,11 @@ la IA. Tras él: `1 passed`; sv1 `513 passed in 21.11s`. La 3.ª pasada sacó el
   `set_segmentacion_sv1.ps1` deja el B en `false`; un adjunto de 0 bytes cuenta como descargado (falla al unir).
 
 ## Pendiente
-- **T22 MANUAL** (humano o líder; gasta una llamada a Gemini por correo). PowerShell, con fotos de un mismo
-  albarán en `$fotos` y PDF de albaranes distintos en `$pdfs` (rutas locales, fuera del repo):
-```powershell
-$wt = "C:\Users\pgris\PycharmProjects\albaranes-F-074"; $py = "C:\Users\pgris\PycharmProjects\albaranes\.venv\Scripts\python.exe"
-$s = Read-Host -AsSecureString "GEMINI_API_KEY"; $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
-try {
-    $env:GEMINI_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringAuto($b)
-    $env:PYTHONPATH = "$wt\services\albaranes-comun"; $env:PYTHONIOENCODING = "utf-8"
-    Push-Location "$wt\services\albaranes-email"
-    & $py -m scripts.probar_segmentacion --correo @fotos | Out-File -Encoding utf8 "$env:TEMP\f074_t22_fotos.txt"
-    & $py -m scripts.probar_segmentacion --correo @pdfs  | Out-File -Encoding utf8 "$env:TEMP\f074_t22_pdfs.txt"
-} finally {
-    Pop-Location; [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b)
-    Remove-Item Env:GEMINI_API_KEY -ErrorAction SilentlyContinue; Remove-Variable s, b -ErrorAction SilentlyContinue
-    Write-Host "Clave borrada de la consola."
-}
-```
-  Se espera: las fotos, `rangos=1-N[c1+…+cN]`; los PDF distintos, nunca dos ficheros en un rango con números
-  distintos. La salida escribe nombres de fichero (local), nunca valores leídos.
+- ~~T22 MANUAL~~: hecha el 2026-11-28 con `scratchpad/t22.ps1` del líder; resultado al final.
 - T23 (`--encolar --correo` sobre Azurite) y T24 (despliegue y `-Correo`): no tocados, como se pidió.
 - Push del humano: la rama `feature/F-074-albaran-varias-paginas` y, en `azure-apps`, `5023380` (`fa0792b` ya
   está en `origin`); antes, `git -C C:\Users\pgris\PycharmProjects\azure-apps pull`.
-- Aceptación del humano de los 7 supervivientes equivalentes del B (`progress/mutacion_F-074.md`).
+- Aceptación del humano: 5 de los 7 equivalentes del B ya aceptados; faltan los nuevos `segmentador_llm.py:88` y `probar_segmentacion.py:334`.
 - Antes de `git worktree remove`: quitar las junctions `.venv` y `services/albaranes-front/.venv` con `cmd /c rmdir`.
 
 ## Evidencias (bloque B)
