@@ -16,6 +16,16 @@ from dataclasses import dataclass
 #: ``(índice del candidato en la unidad, desde local, hasta local)``.
 Tramo = tuple[int, int, int]
 
+#: MIME reales que entran en una unidad (D14): PDF, JPEG y PNG. HEIC, WebP,
+#: GIF, TIFF y lo demás salen solos, como hoy.
+MIME_PDF = "application/pdf"
+MIMES_IMAGEN = frozenset({"image/jpeg", "image/png"})
+
+
+def es_mime_candidato(mime_real: str) -> bool:
+    """El fichero de este MIME real puede entrar en una unidad (D14)."""
+    return mime_real == MIME_PDF or mime_real in MIMES_IMAGEN
+
 
 @dataclass(frozen=True)
 class Candidato:

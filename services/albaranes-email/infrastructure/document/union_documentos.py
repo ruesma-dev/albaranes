@@ -18,10 +18,10 @@ import time
 from collections.abc import Sequence
 from io import BytesIO
 
-from domain.models.unidad_correo import Candidato
+from domain.models.unidad_correo import MIME_PDF, MIMES_IMAGEN, Candidato
 from PIL import Image, ImageOps
 from pypdf import PdfReader, PdfWriter
-from ruesma_comun.mime import MIME_PDF, detectar_mime
+from ruesma_comun.mime import detectar_mime
 
 #: Puntos por pulgada con que se maqueta una imagen: a 200, una foto de
 #: 2480 × 3508 px sale en A4 (la página no afecta a la lectura de la IA).
@@ -33,7 +33,6 @@ FECHA_FIJA = time.struct_time((2000, 1, 1, 0, 0, 0, 5, 1, 0))
 
 TIPO_PDF = "pdf"
 TIPO_IMAGEN = "imagen"
-_MIMES_IMAGEN = frozenset({"image/jpeg", "image/png"})
 _MODOS_DIRECTOS = frozenset({"RGB", "L"})
 _BLANCO = (255, 255, 255)
 
@@ -67,7 +66,7 @@ class UnionDocumentos:
         real = detectar_mime(candidato.file_bytes, declarado=candidato.content_type, nombre=candidato.nombre)
         if real == MIME_PDF:
             return TIPO_PDF
-        if real in _MIMES_IMAGEN:
+        if real in MIMES_IMAGEN:
             return TIPO_IMAGEN
         raise ValueError(f"candidato de tipo {real}: solo PDF, JPEG o PNG")
 

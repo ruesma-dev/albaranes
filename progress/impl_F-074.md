@@ -80,3 +80,21 @@ E   ImportError: cannot import name 'texto_ficheros' from 'infrastructure.ia.seg
 Tras el código: suite de sv1 `469 passed in 36.45s`. `texto_usuario_correo` es clave obligatoria del YAML (con
 `{ficheros}`; el arranque falla sin ella, como las otras dos). Sale el test que esperaba `NotImplementedError` y
 dos fixtures de prompt mínimo ganan la clave nueva (`test_f074_segmentador_llm.py` y `test_f074_script.py`).
+
+#### T18 · `tests/test_f074_b_pipeline.py` (13 tests; RED medida con el pipeline de antes de T18 en `git stash`)
+```
+FAILED tests/test_f074_b_pipeline.py::test_f074_r29_una_sola_llamada_por_unidad_con_las_paginas_en_orden_y_sus_ficheros
+FAILED tests/test_f074_b_pipeline.py::test_f074_r29_todos_los_candidatos_se_descargan_antes_de_ingerir_ninguno
+FAILED tests/test_f074_b_pipeline.py::test_f074_r29_el_candidato_se_reconoce_por_su_mime_real
+FAILED tests/test_f074_b_pipeline.py::test_f074_r30_nunca_mezcla_el_exterior_con_un_correo_adjunto_ni_dos_correos_adjuntos
+FAILED tests/test_f074_b_pipeline.py::test_f074_r37_lo_que_no_es_candidato_y_el_nivel_2_van_solos_por_el_bloque_a
+FAILED tests/test_f074_b_pipeline.py::test_f074_r35_si_falla_la_descarga_de_un_candidato_los_demas_van_por_el_bloque_a
+FAILED tests/test_f074_b_pipeline.py::test_f074_r35_un_correo_adjunto_ilegible_falla_como_hoy_y_el_exterior_sigue
+7 failed, 6 passed in 1.66s
+```
+Los 6 que pasaban describen el bloque A (B apagado o unidad de un candidato) y R38. Tras el código: sv1
+`482 passed`. Aviso de proceso: en T18 escribí el código antes que el fichero de tests; para que la traza RED
+sea real, la medí con los cambios de producción de T18 guardados en `git stash`. `_process_attachment` y
+`_process_correo_adjunto` se parten (descarga y extracción a `_descargar_directo` y `_documentos_del_correo_adjunto`)
+sin cambiar sus logs ni su resultado; los tests de F-048, F-054 y F-113 pasan sin tocar. En esta tarea una unidad
+con decisión `ia` aún se entrega candidato a candidato por el bloque A: el envío por `Entrega` es T19.

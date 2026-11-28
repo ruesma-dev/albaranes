@@ -29,6 +29,14 @@ Flujo (run_once):
              mal, por páginas como siempre.
         ii.  Calcula sha256 del fichero y de cada página (o grupo).
         iii. Lo entrega al intake (dedup, blob ``input/``, q-extraccion).
+     c'. F-074, bloque B (``SEGMENTACION_CORREO_ENABLED``, apagado por
+         defecto): en vez de c., dos fases. Recoger: se descargan todos los
+         adjuntos y los PDF, JPEG y PNG forman unidades (los directos, una;
+         cada correo adjunto, otra con sus documentos de nivel 1); lo demás
+         va por c. en ese momento. Entregar: una segmentación por unidad de
+         2+ candidatos con el PDF de todas sus páginas, y un documento por
+         grupo (unido si junta ficheros). Si algo falla, cada candidato va
+         por c. (bloque A). Nunca se junta entre unidades.
      d. Mueve el email a:
         - 'Procesados' si nada falló (descarga, extracción, troceo, intake,
           tope de anidamiento) y al menos una página fue aceptada
@@ -49,16 +57,25 @@ from __future__ import annotations
 import hashlib
 import logging
 import time
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import NamedTuple
 
 from application.services.segmentacion_service import (
+    ORIGEN_IA,
     DecisionSegmentacion,
     SegmentacionService,
     texto_cortes,
     texto_rangos,
 )
-from domain.models.email_models import EmailAttachment, EmailMessage
+from domain.models.email_models import DocumentoInterior, EmailAttachment, EmailMessage
+from domain.models.segmentacion import FicheroUnidad
+from domain.models.unidad_correo import (
+    Candidato,
+    Entrega,
+    es_mime_candidato,
+    planificar_entregas,
+)
 from domain.ports.extractor_correo_adjunto import (
     CorreoAdjuntoIlegible,
     ExtractorCorreoAdjunto,
@@ -106,6 +123,52 @@ class _ResultadoAdjunto(NamedTuple):
 def _es_tipo_correo(att: EmailAttachment) -> bool:
     """El adjunto es de tipo correo (``message/rfc822``, sin mayúsculas)."""
     return (att.content_type or "").lower() == _CONTENT_TYPE_CORREO
+
+
+# F-074, bloque B: la unidad de los directos del correo (D13).
+_UNIDAD_EXTERIOR = "exterior"
+
+
+class _Pendiente(NamedTuple):
+    """Un candidato ya descargado, con su nombre y MIME DECLARADOS: F-113 se
+    aplica una sola vez, al ingerirlo o al entregarlo (§9.1)."""
+
+    att_id: str
+    nombre: str
+    content_type: str
+    file_bytes: bytes
+    extra_meta: dict | None
+
+
+@dataclass
+class _Unidad:
+    """Una unidad de correo mientras se recoge: ``exterior`` o el id del
+    correo adjunto. ``incompleta`` si falló la descarga de un directo (D15)."""
+
+    etiqueta: str
+    pendientes: list[_Pendiente] = field(default_factory=list)
+    incompleta: bool = False
+
+
+def _es_candidato(pendiente: _Pendiente) -> bool:
+    """PDF, JPEG o PNG por su MIME real (D14), sin log."""
+    real = detectar_mime(pendiente.file_bytes, declarado=pendiente.content_type, nombre=pendiente.nombre)
+    return es_mime_candidato(real)
+
+
+def _a_candidato(pendiente: _Pendiente, union: UnionDocumentos) -> Candidato:
+    """El ``Candidato`` del dominio, con su sha256 y sus páginas (lanza si el
+    PDF no se lee)."""
+    base = Candidato(
+        att_id=pendiente.att_id,
+        nombre=pendiente.nombre,
+        content_type=pendiente.content_type,
+        file_bytes=pendiente.file_bytes,
+        sha256=hashlib.sha256(pendiente.file_bytes).hexdigest(),
+        paginas=1,
+        extra_meta=pendiente.extra_meta,
+    )
+    return replace(base, paginas=union.paginas(base))
 
 
 class PollingPipeline:
@@ -292,23 +355,33 @@ class PollingPipeline:
         contexto = self._contexto_del_correo(msg=msg, mailbox=mailbox)
 
         resultados: list[_ResultadoAdjunto] = []
-        for es_correo, att in a_procesar:
-            if es_correo:
-                resultado = self._process_correo_adjunto(
-                    msg=msg,
-                    attachment=att,
-                    mailbox=mailbox,
-                    contexto=contexto,
-                    max_attachment_bytes=max_attachment_bytes,
-                )
-            else:
-                resultado = self._process_attachment(
-                    msg=msg,
-                    attachment=att,
-                    mailbox=mailbox,
-                    contexto=contexto,
-                )
-            resultados.append(resultado)
+        if self._bloque_b_activo:
+            # F-074, bloque B: recoger y después entregar por unidades (§9.1).
+            resultados = self._procesar_por_unidades(
+                msg=msg,
+                a_procesar=a_procesar,
+                mailbox=mailbox,
+                contexto=contexto,
+                max_attachment_bytes=max_attachment_bytes,
+            )
+        else:
+            for es_correo, att in a_procesar:
+                if es_correo:
+                    resultado = self._process_correo_adjunto(
+                        msg=msg,
+                        attachment=att,
+                        mailbox=mailbox,
+                        contexto=contexto,
+                        max_attachment_bytes=max_attachment_bytes,
+                    )
+                else:
+                    resultado = self._process_attachment(
+                        msg=msg,
+                        attachment=att,
+                        mailbox=mailbox,
+                        contexto=contexto,
+                    )
+                resultados.append(resultado)
 
         # R21: Procesados si y solo si nada falló y entró al menos una página.
         paginas_aceptadas = sum(r.paginas_aceptadas for r in resultados)
@@ -339,28 +412,8 @@ class PollingPipeline:
         contexto: ContextoCorreo | None,
     ) -> _ResultadoAdjunto:
         """Adjunto directo. ``ok`` si TODAS sus páginas se aceptaron."""
-        logger.info(
-            "msg=%s att=%s name=%r type=%s size=%dB",
-            msg.id,
-            attachment.id,
-            attachment.name,
-            attachment.content_type,
-            attachment.size,
-        )
-
-        try:
-            file_bytes = self._mailbox.download_attachment_value(
-                mailbox=mailbox,
-                message_id=msg.id,
-                attachment_id=attachment.id,
-            )
-        except Exception as exc:
-            logger.error(
-                "msg=%s att=%s error descarga Graph: %s",
-                msg.id,
-                attachment.id,
-                exc,
-            )
+        file_bytes = self._descargar_directo(msg=msg, attachment=attachment, mailbox=mailbox)
+        if file_bytes is None:
             return _ResultadoAdjunto(ok=False, paginas_aceptadas=0)
 
         return self._ingerir(
@@ -372,6 +425,38 @@ class PollingPipeline:
             contexto=contexto,
             extra_meta=None,
         )
+
+    def _descargar_directo(
+        self,
+        *,
+        msg: EmailMessage,
+        attachment: EmailAttachment,
+        mailbox: str,
+    ) -> bytes | None:
+        """Bytes de un adjunto directo, o ``None`` si Graph falla (con su log)."""
+        logger.info(
+            "msg=%s att=%s name=%r type=%s size=%dB",
+            msg.id,
+            attachment.id,
+            attachment.name,
+            attachment.content_type,
+            attachment.size,
+        )
+
+        try:
+            return self._mailbox.download_attachment_value(
+                mailbox=mailbox,
+                message_id=msg.id,
+                attachment_id=attachment.id,
+            )
+        except Exception as exc:
+            logger.error(
+                "msg=%s att=%s error descarga Graph: %s",
+                msg.id,
+                attachment.id,
+                exc,
+            )
+            return None
 
     def _process_correo_adjunto(
         self,
@@ -387,6 +472,53 @@ class PollingPipeline:
 
         Nunca se loguea ``attachment.name``: Graph pone ahí el asunto del
         correo interior (R25, DA6).
+        """
+        documentos = self._documentos_del_correo_adjunto(
+            msg=msg,
+            attachment=attachment,
+            mailbox=mailbox,
+            max_attachment_bytes=max_attachment_bytes,
+        )
+        if isinstance(documentos, _ResultadoAdjunto):
+            return documentos
+
+        resultados: list[_ResultadoAdjunto] = []
+        for doc in documentos:
+            self._log_documento_interior(msg=msg, att_id=attachment.id, doc=doc)
+            resultados.append(
+                self._ingerir(
+                    msg=msg,
+                    att_id=attachment.id,
+                    nombre=doc.filename,
+                    content_type=doc.content_type,
+                    file_bytes=doc.file_bytes,
+                    contexto=contexto,
+                    extra_meta={
+                        "correo_adjunto_id": attachment.id,
+                        "correo_adjunto_nivel": doc.nivel,
+                    },
+                )
+            )
+
+        return _ResultadoAdjunto(
+            ok=all(r.ok for r in resultados),
+            paginas_aceptadas=sum(r.paginas_aceptadas for r in resultados),
+        )
+
+    def _documentos_del_correo_adjunto(
+        self,
+        *,
+        msg: EmailMessage,
+        attachment: EmailAttachment,
+        mailbox: str,
+        max_attachment_bytes: int,
+    ) -> list[DocumentoInterior] | _ResultadoAdjunto:
+        """Descarga y extracción de un correo adjunto (F-054), con sus logs.
+
+        Devuelve los documentos interiores bajo el límite o, si no hay nada
+        que ingerir, el resultado del correo adjunto tal como hoy: fallo de
+        descarga, ilegible o tope de anidamiento (``ok=False``), o sin
+        documentos válidos (``ok=True``, R22).
         """
         logger.info(
             "msg=%s att=%s correo adjunto type=%s size=%dB",
@@ -467,36 +599,201 @@ class PollingPipeline:
             len(documentos) - pdfs,
             extraccion.partes_ignoradas,
         )
+        return documentos
 
+    @staticmethod
+    def _log_documento_interior(*, msg: EmailMessage, att_id: str, doc: DocumentoInterior) -> None:
+        logger.info(
+            "msg=%s att=%s documento interior name=%r type=%s nivel=%d size=%dB",
+            msg.id,
+            att_id,
+            doc.filename,
+            doc.content_type,
+            doc.nivel,
+            len(doc.file_bytes),
+        )
+
+    # ----------------------------------------------------------- #
+    # F-074, bloque B: varios adjuntos del mismo correo (§9).
+    # ----------------------------------------------------------- #
+    @property
+    def _bloque_b_activo(self) -> bool:
+        """Con el interruptor, la unión y la segmentación (R37)."""
+        return self._segmentacion_correo and self._union is not None and self._segmentacion is not None
+
+    def _procesar_por_unidades(
+        self,
+        *,
+        msg: EmailMessage,
+        a_procesar: list[tuple[bool, EmailAttachment]],
+        mailbox: str,
+        contexto: ContextoCorreo | None,
+        max_attachment_bytes: int,
+    ) -> list[_ResultadoAdjunto]:
+        """Dos fases (§9.1). **Recoger**, en el orden de hoy: cada directo se
+        descarga y, si es candidato, va a la unidad ``exterior``; cada correo
+        adjunto se extrae y sus documentos candidatos de nivel 1 forman su
+        unidad (D13). Lo que no es candidato y lo de nivel ≥ 2 se ingiere en
+        ese momento por el bloque A (D14). **Entregar**: cada unidad, cuando
+        ya tiene todos sus candidatos descargados (R29).
+        """
         resultados: list[_ResultadoAdjunto] = []
-        for doc in documentos:
-            logger.info(
-                "msg=%s att=%s documento interior name=%r type=%s nivel=%d size=%dB",
-                msg.id,
-                attachment.id,
-                doc.filename,
-                doc.content_type,
-                doc.nivel,
-                len(doc.file_bytes),
-            )
-            resultados.append(
-                self._ingerir(
+        exterior = _Unidad(etiqueta=_UNIDAD_EXTERIOR)
+        unidades = [exterior]
+        for es_correo, att in a_procesar:
+            if es_correo:
+                documentos = self._documentos_del_correo_adjunto(
                     msg=msg,
-                    att_id=attachment.id,
-                    nombre=doc.filename,
-                    content_type=doc.content_type,
-                    file_bytes=doc.file_bytes,
-                    contexto=contexto,
-                    extra_meta={
-                        "correo_adjunto_id": attachment.id,
-                        "correo_adjunto_nivel": doc.nivel,
-                    },
+                    attachment=att,
+                    mailbox=mailbox,
+                    max_attachment_bytes=max_attachment_bytes,
                 )
+                if isinstance(documentos, _ResultadoAdjunto):
+                    resultados.append(documentos)
+                    continue
+                unidad = _Unidad(etiqueta=att.id)
+                unidades.append(unidad)
+                for doc in documentos:
+                    self._log_documento_interior(msg=msg, att_id=att.id, doc=doc)
+                    pendiente = _Pendiente(
+                        att_id=att.id,
+                        nombre=doc.filename,
+                        content_type=doc.content_type,
+                        file_bytes=doc.file_bytes,
+                        extra_meta={"correo_adjunto_id": att.id, "correo_adjunto_nivel": doc.nivel},
+                    )
+                    if doc.nivel == 1 and _es_candidato(pendiente):
+                        unidad.pendientes.append(pendiente)
+                    else:
+                        resultados.append(self._ingerir_pendiente(msg=msg, pendiente=pendiente, contexto=contexto))
+                continue
+
+            file_bytes = self._descargar_directo(msg=msg, attachment=att, mailbox=mailbox)
+            if file_bytes is None:
+                # D15: sin unión parcial; el resto de la unidad, por el bloque A.
+                exterior.incompleta = True
+                resultados.append(_ResultadoAdjunto(ok=False, paginas_aceptadas=0))
+                continue
+            pendiente = _Pendiente(
+                att_id=att.id,
+                nombre=att.name,
+                content_type=att.content_type,
+                file_bytes=file_bytes,
+                extra_meta=None,
+            )
+            if _es_candidato(pendiente):
+                exterior.pendientes.append(pendiente)
+            else:
+                resultados.append(self._ingerir_pendiente(msg=msg, pendiente=pendiente, contexto=contexto))
+
+        for unidad in unidades:
+            resultados.extend(self._entregar_unidad(msg=msg, unidad=unidad, contexto=contexto))
+        return resultados
+
+    def _entregar_unidad(
+        self,
+        *,
+        msg: EmailMessage,
+        unidad: _Unidad,
+        contexto: ContextoCorreo | None,
+    ) -> list[_ResultadoAdjunto]:
+        """Una segmentación por unidad (R29) o, si no se puede, el bloque A
+        para cada candidato (R34, R35, R37)."""
+        if len(unidad.pendientes) < 2 and not unidad.incompleta:
+            return self._por_bloque_a(msg=msg, unidad=unidad, contexto=contexto, motivo=None)
+        if unidad.incompleta:
+            return self._por_bloque_a(msg=msg, unidad=unidad, contexto=contexto, motivo="candidato_fallido")
+
+        union = self._union
+        segmentacion = self._segmentacion
+        try:
+            candidatos = tuple(_a_candidato(p, union) for p in unidad.pendientes)
+        except Exception as exc:  # noqa: BLE001 — R34: un PDF ilegible no se une
+            return self._por_bloque_a(
+                msg=msg, unidad=unidad, contexto=contexto, motivo=f"union:{type(exc).__name__}"
+            )
+        total = sum(c.paginas for c in candidatos)
+        if total > segmentacion.max_paginas:
+            return self._por_bloque_a(msg=msg, unidad=unidad, contexto=contexto, motivo="demasiadas_paginas")
+        try:
+            pdf_unidad = union.pdf_de_unidad(candidatos)
+        except Exception as exc:  # noqa: BLE001 — R34: fallo de conversión
+            return self._por_bloque_a(
+                msg=msg, unidad=unidad, contexto=contexto, motivo=f"union:{type(exc).__name__}"
             )
 
-        return _ResultadoAdjunto(
-            ok=all(r.ok for r in resultados),
-            paginas_aceptadas=sum(r.paginas_aceptadas for r in resultados),
+        ficheros: list[FicheroUnidad] = []
+        desde = 1
+        for c in candidatos:
+            ficheros.append(FicheroUnidad(desde=desde, hasta=desde + c.paginas - 1, tipo=union.tipo(c)))
+            desde += c.paginas
+        decision = segmentacion.decidir(pdf_bytes=pdf_unidad, total_paginas=total, ficheros=tuple(ficheros))
+        if decision.origen != ORIGEN_IA:
+            return self._por_bloque_a(msg=msg, unidad=unidad, contexto=contexto, motivo=decision.origen)
+
+        entregas = planificar_entregas(tuple(c.paginas for c in candidatos), decision.rangos)
+        return self._enviar_entregas(
+            msg=msg,
+            unidad=unidad,
+            candidatos=candidatos,
+            pdf_unidad=pdf_unidad,
+            entregas=entregas,
+            decision=decision,
+            contexto=contexto,
+        )
+
+    def _enviar_entregas(
+        self,
+        *,
+        msg: EmailMessage,
+        unidad: _Unidad,
+        candidatos: tuple[Candidato, ...],
+        pdf_unidad: bytes,
+        entregas: tuple[Entrega, ...],
+        decision: DecisionSegmentacion,
+        contexto: ContextoCorreo | None,
+    ) -> list[_ResultadoAdjunto]:
+        # T19: el envío por entregas. Hasta entonces, cada candidato por el bloque A.
+        return self._por_bloque_a(msg=msg, unidad=unidad, contexto=contexto, motivo=None)
+
+    def _por_bloque_a(
+        self,
+        *,
+        msg: EmailMessage,
+        unidad: _Unidad,
+        contexto: ContextoCorreo | None,
+        motivo: str | None,
+    ) -> list[_ResultadoAdjunto]:
+        """Cada candidato de la unidad por ``_ingerir``, como sin bloque B.
+        Con ``motivo``, el WARNING de R34/R35 (ids y recuentos, sin nombres)."""
+        if motivo is not None:
+            logger.warning(
+                "msg=%s unidad=%s segmentacion_correo=bloque_a motivo=%s candidatos=%d",
+                msg.id,
+                unidad.etiqueta,
+                motivo,
+                len(unidad.pendientes),
+            )
+        return [
+            self._ingerir_pendiente(msg=msg, pendiente=pendiente, contexto=contexto)
+            for pendiente in unidad.pendientes
+        ]
+
+    def _ingerir_pendiente(
+        self,
+        *,
+        msg: EmailMessage,
+        pendiente: _Pendiente,
+        contexto: ContextoCorreo | None,
+    ) -> _ResultadoAdjunto:
+        return self._ingerir(
+            msg=msg,
+            att_id=pendiente.att_id,
+            nombre=pendiente.nombre,
+            content_type=pendiente.content_type,
+            file_bytes=pendiente.file_bytes,
+            contexto=contexto,
+            extra_meta=pendiente.extra_meta,
         )
 
     def _ingerir(

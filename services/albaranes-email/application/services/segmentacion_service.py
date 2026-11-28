@@ -65,6 +65,11 @@ class SegmentacionService:
         self._max_paginas = max_paginas
         self._max_paginas_grupo = max_paginas_grupo
 
+    @property
+    def max_paginas(self) -> int:
+        """Páginas por encima de las cuales no se llama a la IA (R10, R34)."""
+        return self._max_paginas
+
     def decidir(
         self,
         *,
