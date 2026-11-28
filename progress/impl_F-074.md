@@ -202,7 +202,13 @@ try {
 | Evidencia | Valor medido |
 |---|---|
 | Tests sv1 | 512 passed (511 en la medición de cobertura, antes del último test) |
-| Cobertura de líneas cambiadas | 99.5 % (870/874), umbral 90 % `critico` |
+| Cobertura de líneas cambiadas | 99.8 % (872/874) en `init.sh`, umbral 90 % `critico` |
 | Mutación del B | 206 generados, 100 evaluados, 91 muertos, 9 supervivientes justificados (0 timeouts) |
 | Tiempo de la suite sv1 | 18.85 s sin cobertura; 56.09 s con cobertura; ~66 s de línea base en la campaña |
 | Capa e2e | N/A: sv1 no tiene interfaz; la prueba de extremo a extremo es la MANUAL T23 |
+
+## Salida de `ARNES_SIN_CACHE=1 bash harness/init.sh` (2026-11-28, HEAD `8fe8c48`)
+Verde, `ENTORNO LISTO. Puedes trabajar.`: las 8 suites de servicios y la raíz en verde; `PUERTA COBERTURA: 99.8% de
+874 líneas cambiadas cubiertas (872/874, umbral 90% (del nivel critico)…)`; `PUERTA TAMAÑO … impl 208/220`;
+`PUERTA CARRIL: N/A (nivel critico)`; `CAPA E2E: N/A (ningún servicio declara el bloque e2e)`. Solo avisos previos
+(marcas `[ADAPTAR]` de F-034 y F-035). Después solo cambia este informe.
