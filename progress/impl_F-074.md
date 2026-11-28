@@ -177,3 +177,21 @@ de colas.
 | Mutación | 248 generados, 100 evaluados (muestreo `critico`, semilla `20261030`), **96 muertos, 4 supervivientes equivalentes**, 0 timeouts, 1851,0 s |
 | Capa e2e | `CAPA E2E: N/A (ningún servicio declara el bloque e2e)` |
 | `bash harness/init.sh` | **SIN VERDE FINAL.** 1.ª pasada en `[KO]` por tres causas, ya resueltas: la fila del inventario, el venv de sv4 en el worktree y, en consecuencia, la cobertura a 0. La 2.ª pasada, con todo lo de F-074 ya commiteado, se cayó a los 18 min con `772 passed, 1 skipped, 1 error`. El error: `test_f019_r30_…`, cuyo `git init` en un directorio temporal acabó con el código 3221225794 (`0xC0000142`, Windows no pudo arrancar el proceso). La máquina tenía en marcha a la vez suites de otros siete proyectos. Después Claude Code mató el `init.sh` por falta de memoria y no lo he relanzado por mi cuenta. **Falta relanzarlo con la máquina descargada** |
+
+## T12 · resultado (humano y líder, 2026-11-28)
+
+Ejecutada por el humano: clave por `Read-Host`, una pasada con `gemini-4-argon` y otra con `gemini-3.7-flash`. El líder reconstruyó los PDF reales uniendo, con pypdf, las páginas que sv1 guardó en `input/` (solo lectura). Los PDF de octubre del Anexo B ya no están en `input/`, que guarda desde el 13-11; el de la 0726 del 24-11 no aparece como PDF, así que se sustituye por otro caso real de continuación. Los **dos modelos dan una salida idéntica** página a página.
+
+| Caso | Págs. | Rangos | Cortes | Comprobado a ojo por el líder |
+|---|---|---|---|---|
+| 8 del banco (HOR-005…011, MOR-003) | 2 | `1,2` | `2:sin_numero` | página 2 = condiciones sin número: D11 (a), igual que hoy |
+| `doc00342020261126100018` | 4 | `1,2,3,4` | `ia` ×3 | 4 albaranes de 3 proveedores: correcto |
+| `doc0088{60,62,63}2026112411…` | 4 | `1,2,3,4` | `ia` ×3 | (el 860) 4 números distintos, mismo proveedor: correcto |
+| continuación real C1 (2 págs., «suma y sigue», «pág. 1/2-2/2») | 2 | **`1-2`** | — | un albarán: correcto |
+| `doc02185620261120075111` (control) | 4 | `1,2,3,4` | `ia` ×3 | 4 albaranes de 4 proveedores: correcto |
+
+Totales: 14 PDF, 38 páginas, 37 documentos. `continuaciones_sin_numero` = 8, todas del banco; 0 copias; ningún rango junta dos números distintos.
+
+- **D7:** se queda `gemini-4-argon`, el decidido. `gemini-3.7-flash` empata en este banco, así que es una alternativa más barata si el precio pesa tras el 1-12.
+- **D11:** las 8 continuaciones sin número son páginas de condiciones, que no aportan líneas. No hay motivo para aflojar la regla.
+- **Aviso:** los tres `doc0088…` del 24-11 tienen el mismo número de líneas por página. Parecen el mismo lote enviado tres veces, que F-074 no junta (D10). Si es un duplicado, le toca a `ya_en_sigrid` en el alta.
