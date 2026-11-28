@@ -294,7 +294,10 @@ def test_f074_r25_el_segmentador_real_usa_la_clave_el_modelo_y_el_prompt_por_def
 def test_f074_r25_el_segmentador_real_acepta_modelo_y_prompt_del_entorno(monkeypatch, tmp_path):
     monkeypatch.setattr(script, "GeminiGenAiVisionClient", _ClienteGeminiEspia)
     prompt = tmp_path / "p.yaml"
-    prompt.write_text("instrucciones: 'OTRAS'\ntexto_usuario: 'n={total_paginas}'\n", encoding="utf-8")
+    prompt.write_text(
+        "instrucciones: 'OTRAS'\ntexto_usuario: 'n={total_paginas}'\ntexto_usuario_correo: 'f={ficheros}'\n",
+        encoding="utf-8",
+    )
     segmentador = script._segmentador_real(
         {"GEMINI_API_KEY": "k", "SEGMENTACION_MODELO": "gemini-3.7-flash", "SEGMENTACION_PROMPT_PATH": str(prompt)}
     )

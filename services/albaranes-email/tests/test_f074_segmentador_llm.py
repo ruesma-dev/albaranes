@@ -19,6 +19,7 @@ from infrastructure.ia.segmentador_llm import (
     PromptSegmentacion,
     SegmentadorLlm,
     cargar_prompt,
+    texto_ficheros,
 )
 from ruesma_comun.llm.llm_client import LlmVisionClient
 
@@ -46,7 +47,12 @@ def _respuesta(n: int = 2) -> SegmentacionPdf:
     )
 
 
-PROMPT = PromptSegmentacion(instrucciones="INSTRUCCIONES", texto_usuario="El PDF tiene {total_paginas} paginas.")
+PROMPT = PromptSegmentacion(
+    instrucciones="INSTRUCCIONES",
+    texto_usuario="El PDF tiene {total_paginas} paginas.",
+    texto_usuario_correo="Correo de {total_paginas} paginas: {ficheros}.",
+)
+_CORREO = "\ntexto_usuario_correo: 'de {ficheros}'\n"
 
 
 # --- la llamada (R2, R20) ------------------------------------------------- #
@@ -83,12 +89,40 @@ def test_f074_r19_una_respuesta_de_otro_tipo_es_un_error():
         segmentador.segmentar(pdf_bytes=PDF, total_paginas=2)
 
 
-def test_f074_r29_ficheros_del_bloque_b_aun_no_se_admiten():
-    cliente = ClienteDoble(_respuesta())
+def test_f074_r29_con_ficheros_usa_el_texto_del_correo_y_dice_que_paginas_son_de_cada_fichero():
+    respuesta = _respuesta(4)
+    cliente = ClienteDoble(respuesta)
     segmentador = SegmentadorLlm(cliente=cliente, modelo="m", prompt=PROMPT)
-    with pytest.raises(NotImplementedError):
-        segmentador.segmentar(pdf_bytes=PDF, total_paginas=1, ficheros=(FicheroUnidad(1, 1, "pdf"),))
-    assert cliente.llamadas == []
+    ficheros = (FicheroUnidad(1, 2, "pdf"), FicheroUnidad(3, 3, "imagen"), FicheroUnidad(4, 4, "pdf"))
+    assert segmentador.segmentar(pdf_bytes=PDF, total_paginas=4, ficheros=ficheros) is respuesta
+    llamada = cliente.llamadas[0]
+    assert llamada["user_text"] == (
+        "Correo de 4 paginas: paginas 1-2: fichero 1 (PDF); pagina 3: fichero 2 (imagen); pagina 4: fichero 3 (PDF)."
+    )
+    assert llamada["instructions"] == "INSTRUCCIONES"
+    assert (llamada["attachment"].filename, llamada["attachment"].data) == ("segmentacion.pdf", PDF)
+    assert llamada["response_model"] is SegmentacionPdf
+
+
+def test_f074_r29_texto_ficheros_no_lleva_nombres():
+    assert texto_ficheros((FicheroUnidad(1, 1, "imagen"),)) == "pagina 1: fichero 1 (imagen)"
+    assert texto_ficheros((FicheroUnidad(1, 3, "pdf"), FicheroUnidad(4, 5, "imagen"))) == (
+        "paginas 1-3: fichero 1 (PDF); paginas 4-5: fichero 2 (imagen)"
+    )
+
+
+def test_f074_r29_sin_ficheros_el_texto_del_correo_no_se_usa():
+    cliente = ClienteDoble(_respuesta(2))
+    SegmentadorLlm(cliente=cliente, modelo="m", prompt=PROMPT).segmentar(pdf_bytes=PDF, total_paginas=2, ficheros=None)
+    assert cliente.llamadas[0]["user_text"] == "El PDF tiene 2 paginas."
+
+
+def test_f074_r29_el_prompt_versionado_trae_el_texto_del_correo_con_la_regla_de_ficheros():
+    prompt = cargar_prompt(RUTA_PROMPT)
+    texto = prompt.texto_usuario_correo.lower()
+    assert "{ficheros}" in texto and "{total_paginas}" in texto
+    for frase in ("ficheros distintos", "mismo número", "mismo proveedor", "misma obra"):
+        assert frase in texto, frase
 
 
 # --- cargar_prompt -------------------------------------------------------- #
@@ -101,11 +135,14 @@ def test_f074_r18_el_prompt_versionado_carga():
 @pytest.mark.parametrize(
     "contenido",
     [
-        "texto_usuario: 'tiene {total_paginas}'\n",
-        "instrucciones: 'x'\n",
-        "instrucciones: ''\ntexto_usuario: 'tiene {total_paginas}'\n",
-        "instrucciones: 'x'\ntexto_usuario: 'sin marcador'\n",
-        "instrucciones: 3\ntexto_usuario: 'tiene {total_paginas}'\n",
+        "texto_usuario: 'tiene {total_paginas}'" + _CORREO,
+        "instrucciones: 'x'" + _CORREO,
+        "instrucciones: ''\ntexto_usuario: 'tiene {total_paginas}'" + _CORREO,
+        "instrucciones: 'x'\ntexto_usuario: 'sin marcador'" + _CORREO,
+        "instrucciones: 3\ntexto_usuario: 'tiene {total_paginas}'" + _CORREO,
+        "instrucciones: 'x'\ntexto_usuario: 'tiene {total_paginas}'\n",
+        "instrucciones: 'x'\ntexto_usuario: 'tiene {total_paginas}'\ntexto_usuario_correo: 'sin marcador'\n",
+        "instrucciones: 'x'\ntexto_usuario: 'tiene {total_paginas}'\ntexto_usuario_correo: ''\n",
         "- una lista\n",
     ],
 )
@@ -118,8 +155,10 @@ def test_f074_r18_un_prompt_incompleto_falla_al_cargar(tmp_path, contenido):
 
 def test_f074_r18_cargar_prompt_admite_un_prompt_minimo(tmp_path):
     ruta = tmp_path / "prompt.yaml"
-    ruta.write_text("instrucciones: 'x'\ntexto_usuario: 'tiene {total_paginas}'\notra: 1\n", encoding="utf-8")
-    assert cargar_prompt(ruta) == PromptSegmentacion(instrucciones="x", texto_usuario="tiene {total_paginas}")
+    ruta.write_text("instrucciones: 'x'\ntexto_usuario: 'tiene {total_paginas}'\notra: 1" + _CORREO, encoding="utf-8")
+    assert cargar_prompt(ruta) == PromptSegmentacion(
+        instrucciones="x", texto_usuario="tiene {total_paginas}", texto_usuario_correo="de {ficheros}"
+    )
 
 
 # --- lo que dice el prompt (R18) ------------------------------------------ #

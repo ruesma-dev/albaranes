@@ -3,6 +3,8 @@
 # Lo carga infrastructure/ia/segmentador_llm.py (cargar_prompt). La IA solo
 # PROPONE: el código separa además por confianza baja, número ilegible o
 # distinto, copia, otro proveedor u otra obra, y grupo de más de 10 páginas.
+# texto_usuario_correo es el del bloque B (R29): un PDF con las páginas de
+# varios ficheros del mismo correo.
 instrucciones: |
   Eres un clasificador de páginas de albaranes de entrega de una constructora.
   Recibes UN PDF escaneado o digital con varias páginas. Puede ser un solo
@@ -51,3 +53,12 @@ instrucciones: |
 texto_usuario: |
   El PDF adjunto tiene {total_paginas} páginas. Devuelve una entrada por cada
   página, de la 1 a la {total_paginas}, siguiendo las reglas.
+texto_usuario_correo: |
+  El PDF adjunto junta, en orden, las páginas de varios ficheros de un mismo
+  correo: {total_paginas} páginas en total. De qué fichero es cada página:
+  {ficheros}.
+  Devuelve una entrada por cada página, de la 1 a la {total_paginas}, siguiendo
+  las reglas. Además: páginas de ficheros distintos solo son un mismo albarán
+  si traen el mismo número de albarán, el mismo proveedor y la misma obra; si
+  no, la primera página de cada fichero empieza albarán. Un fichero que es una
+  imagen es la foto o el escaneo de una sola página.

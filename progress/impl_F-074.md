@@ -70,3 +70,13 @@ Tras el código: suite de sv1 `463 passed in 22.66s`. `PollingPipeline` acepta y
 (sin usarlos hasta T18) para que `main` no quede roto entre tareas. Dos dobles de `Settings` ganan
 `segmentacion_correo_enabled=False` porque `main()` lo lee: `test_f054_cableado.py` (una línea, como en T6) y el
 de `test_f074_r11_main_pasa_la_segmentacion_al_pipeline`. Lo que comprueban no cambia.
+
+#### T17 · `tests/test_f074_segmentador_llm.py` (antes de `texto_ficheros` y `texto_usuario_correo`)
+```
+E   ImportError: cannot import name 'texto_ficheros' from 'infrastructure.ia.segmentador_llm' (...\segmentador_llm.py)
+!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 6.78s
+```
+Tras el código: suite de sv1 `469 passed in 36.45s`. `texto_usuario_correo` es clave obligatoria del YAML (con
+`{ficheros}`; el arranque falla sin ella, como las otras dos). Sale el test que esperaba `NotImplementedError` y
+dos fixtures de prompt mínimo ganan la clave nueva (`test_f074_segmentador_llm.py` y `test_f074_script.py`).
