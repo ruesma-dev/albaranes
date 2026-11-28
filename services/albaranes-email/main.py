@@ -14,6 +14,7 @@ from config.settings import Settings
 from infrastructure.colas.intake_cola_adapter import IntakeColaClient
 from infrastructure.document.mime_documento_extractor import MimeDocumentoExtractor
 from infrastructure.document.pdf_page_splitter import PdfPageSplitter
+from infrastructure.document.union_documentos import UnionDocumentos
 from infrastructure.graph.mail_client import GraphMailClient
 from infrastructure.graph.token_provider import GraphTokenProvider
 from infrastructure.ia.segmentador_llm import SegmentadorLlm, cargar_prompt
@@ -66,6 +67,21 @@ def construir_segmentacion(settings) -> SegmentacionService | None:
     )
 
 
+def construir_union(settings, segmentacion: SegmentacionService | None) -> UnionDocumentos | None:
+    """F-074 (bloque B): la unión de los adjuntos de un correo, o ``None`` si
+    ``SEGMENTACION_CORREO_ENABLED`` está apagado (por defecto) o el bloque A
+    no está activo (R37). Con ``None`` el pipeline hace solo el bloque A.
+    """
+    if not settings.segmentacion_correo_enabled:
+        logger.info("segmentacion_correo=DESACTIVADA (SEGMENTACION_CORREO_ENABLED=false)")
+        return None
+    if segmentacion is None:
+        logger.info("segmentacion_correo=DESACTIVADA (bloque A apagado)")
+        return None
+    logger.info("segmentacion_correo=ACTIVA")
+    return UnionDocumentos()
+
+
 def main() -> int:
     # Vuelca el .env a os.environ ANTES de construir nada. Settings ya lee
     # el .env por su cuenta (pydantic-settings), pero los builders de
@@ -108,6 +124,10 @@ def main() -> int:
         publicador=publicador,
     )
 
+    # F-074: None (apagada) trocea por páginas como siempre (R11); la unión
+    # del bloque B solo existe con el A activo (R37).
+    segmentacion = construir_segmentacion(settings)
+    union = construir_union(settings, segmentacion)
     PollingPipeline(
         mailbox=mailbox,
         orchestrator=orchestrator,
@@ -116,8 +136,9 @@ def main() -> int:
         # imagenes validas; el pipeline solo conoce el puerto (R27).
         extractor_correo=MimeDocumentoExtractor(),
         correo_max_caracteres=settings.correo_max_caracteres,
-        # F-074: None (apagada) trocea por páginas como siempre (R11).
-        segmentacion=construir_segmentacion(settings),
+        segmentacion=segmentacion,
+        union=union,
+        segmentacion_correo=union is not None,
     ).run_forever(settings)
     return 0
 

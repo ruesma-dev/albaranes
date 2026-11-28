@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     segmentacion_max_paginas: int = Field(30, alias="SEGMENTACION_MAX_PAGINAS", gt=0)
     segmentacion_max_paginas_grupo: int = Field(10, alias="SEGMENTACION_MAX_PAGINAS_GRUPO", gt=0)
     segmentacion_prompt_path: str = Field(str(_PROMPT_SEGMENTACION), alias="SEGMENTACION_PROMPT_PATH")
+    # Bloque B: varios adjuntos de un mismo correo en una sola segmentación.
+    # APAGADO por defecto y apagado si el bloque A lo está (R37, D16).
+    segmentacion_correo_enabled: bool = Field(False, alias="SEGMENTACION_CORREO_ENABLED")
 
     # --------------------------------------------------------------- #
     # Servicios downstream — LEGACY (sv1 → sv2 → sv3 directo).

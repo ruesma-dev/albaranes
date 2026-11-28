@@ -57,3 +57,16 @@ E   ImportError: cannot import name 'union_documentos' from 'infrastructure.docu
 Tras el código y `Pillow>=10.0` en los dos `requirements.txt`: `18 passed in 3.78s`. El sha256 se compara en dos
 llamadas separadas 1,1 s, sobre la unidad entera y sobre `_imagen_a_pdf` sola (la unión con pypdf no copia el
 diccionario de fechas, así que solo el segundo test caza unas fechas variables).
+
+#### T16 · `tests/test_f074_cableado.py` (7 tests nuevos, antes de `construir_union` y del setting)
+```
+      3 E           AttributeError: module 'main' has no attribute 'construir_union'
+      2 E       AttributeError: <module 'main' ...> has no attribute 'construir_union'
+      1 E       AttributeError: 'PollingPipeline' object has no attribute '_union'
+      1 E                   AttributeError: 'Settings' object has no attribute 'segmentacion_correo_enabled'. Did you mean: 'segmentacion_enabled'?
+      1 7 failed, 17 passed in 10.21s
+```
+Tras el código: suite de sv1 `463 passed in 22.66s`. `PollingPipeline` acepta ya `union` y `segmentacion_correo`
+(sin usarlos hasta T18) para que `main` no quede roto entre tareas. Dos dobles de `Settings` ganan
+`segmentacion_correo_enabled=False` porque `main()` lo lee: `test_f054_cableado.py` (una línea, como en T6) y el
+de `test_f074_r11_main_pasa_la_segmentacion_al_pipeline`. Lo que comprueban no cambia.

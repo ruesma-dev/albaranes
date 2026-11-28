@@ -175,7 +175,7 @@ def test_f074_r11_main_pasa_la_segmentacion_al_pipeline(monkeypatch):
     settings = SimpleNamespace(
         log_dir="logs-de-prueba", log_level="INFO", mailbox_address="b@ejemplo.test", poll_interval_s=60,
         source_folder="inbox", graph_key="g", graph_timeout_s=5, database_url="postgresql://ejemplo.test/x",
-        correo_max_caracteres=100,
+        correo_max_caracteres=100, segmentacion_correo_enabled=False,
     )
     centinela = object()
     nulo = lambda *a, **k: SimpleNamespace()
@@ -210,3 +210,77 @@ def test_f074_r23_los_dos_requirements_traen_google_genai_y_pyyaml(ruta):
 def test_f074_r20_confianza_minima_admite_los_extremos(entorno_minimo, valor):
     entorno_minimo.setenv("SEGMENTACION_CONFIANZA_MIN", valor)
     assert _settings().segmentacion_confianza_min == int(valor)
+
+
+# --- bloque B: SEGMENTACION_CORREO_ENABLED y construir_union (T16, R37) ---- #
+def test_f074_r37_settings_correo_apagado_por_defecto_y_desde_el_entorno(entorno_minimo):
+    entorno_minimo.delenv("SEGMENTACION_CORREO_ENABLED", raising=False)
+    assert _settings().segmentacion_correo_enabled is False
+    entorno_minimo.setenv("SEGMENTACION_CORREO_ENABLED", "true")
+    assert _settings().segmentacion_correo_enabled is True
+
+
+def test_f074_r37_correo_apagado_no_construye_la_union(main_con_espia, caplog):
+    with caplog.at_level(logging.INFO):
+        assert main_con_espia.construir_union(SimpleNamespace(segmentacion_correo_enabled=False), object()) is None
+    assert "segmentacion_correo=DESACTIVADA (SEGMENTACION_CORREO_ENABLED=false)" in caplog.text
+
+
+def test_f074_r37_correo_encendido_con_el_bloque_a_apagado_queda_desactivado(main_con_espia, caplog):
+    with caplog.at_level(logging.INFO):
+        assert main_con_espia.construir_union(SimpleNamespace(segmentacion_correo_enabled=True), None) is None
+    registro = next(r for r in caplog.records if "segmentacion_correo=" in r.getMessage())
+    assert registro.getMessage() == "segmentacion_correo=DESACTIVADA (bloque A apagado)"
+    assert registro.levelno == logging.INFO
+
+
+def test_f074_r37_correo_encendido_con_el_bloque_a_activo_construye_la_union(main_con_espia, caplog):
+    from infrastructure.document.union_documentos import UnionDocumentos
+
+    with caplog.at_level(logging.INFO):
+        union = main_con_espia.construir_union(SimpleNamespace(segmentacion_correo_enabled=True), object())
+    assert isinstance(union, UnionDocumentos)
+    assert "segmentacion_correo=ACTIVA" in caplog.text
+
+
+@pytest.mark.parametrize("union", [None, "una-union"])
+def test_f074_r37_main_pasa_la_union_y_el_interruptor_al_pipeline(monkeypatch, union):
+    modulo = importlib.import_module("main")
+    construido: dict = {}
+
+    class _Pipeline:
+        def __init__(self, **kwargs) -> None:
+            construido.update(kwargs)
+
+        def run_forever(self, settings) -> None:
+            return None
+
+    settings = SimpleNamespace(
+        log_dir="logs-de-prueba", log_level="INFO", mailbox_address="b@ejemplo.test", poll_interval_s=60,
+        source_folder="inbox", graph_key="g", graph_timeout_s=5, database_url="postgresql://ejemplo.test/x",
+        correo_max_caracteres=100,
+    )
+    segmentacion = object()
+    nulo = lambda *a, **k: SimpleNamespace()
+    for nombre in ("GraphTokenProvider", "GraphMailClient", "create_engine", "SessionFactoryDesdeEngine",
+                   "RepositorioWorkflows", "construir_almacen_desde_entorno", "construir_publicador",
+                   "IntakeColaClient", "load_dotenv", "configure_logging", "crear_tablas"):
+        monkeypatch.setattr(modulo, nombre, nulo)
+    monkeypatch.setattr(modulo, "Settings", lambda: settings)
+    monkeypatch.setattr(modulo, "construir_segmentacion", lambda s: segmentacion)
+    vistos: list = []
+    monkeypatch.setattr(modulo, "construir_union", lambda s, seg: vistos.append((s, seg)) or union)
+    monkeypatch.setattr(modulo, "PollingPipeline", _Pipeline)
+
+    assert modulo.main() == 0
+    assert vistos == [(settings, segmentacion)]
+    assert construido["segmentacion"] is segmentacion
+    assert construido["union"] == union
+    assert construido["segmentacion_correo"] is (union is not None)
+
+
+def test_f074_r37_el_pipeline_admite_union_y_correo_apagado_por_defecto():
+    from application.pipelines.polling_pipeline import PollingPipeline
+
+    pipeline = PollingPipeline(mailbox=None, orchestrator=None, pdf_splitter=None, extractor_correo=None)
+    assert pipeline._union is None and pipeline._segmentacion_correo is False

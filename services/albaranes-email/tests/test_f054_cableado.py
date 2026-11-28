@@ -47,6 +47,7 @@ def modulo_main(monkeypatch):
         database_url="postgresql://ejemplo.test/inventada",
         correo_max_caracteres=1234,
         segmentacion_enabled=False,  # F-074: apagada, como por defecto
+        segmentacion_correo_enabled=False,  # F-074, bloque B: apagado, como por defecto
     )
     nulo = lambda *a, **k: SimpleNamespace()
     monkeypatch.setattr(modulo, "load_dotenv", lambda *a, **k: None)

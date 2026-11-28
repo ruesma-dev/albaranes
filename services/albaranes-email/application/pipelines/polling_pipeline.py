@@ -69,6 +69,7 @@ from infrastructure.document.pdf_page_splitter import (
     PdfPageSplitter,
     PreparedDocument,
 )
+from infrastructure.document.union_documentos import UnionDocumentos
 from ruesma_comun.correo import (
     MAX_CARACTERES_DEFECTO,
     ContextoCorreo,
@@ -115,6 +116,10 @@ class PollingPipeline:
 
     ``segmentacion`` (F-074, bloque A) es opcional: ``None`` (por defecto)
     trocea exactamente como siempre (R11).
+
+    ``union`` y ``segmentacion_correo`` (F-074, bloque B): con los dos y la
+    segmentación, los candidatos de una unidad de correo se segmentan juntos
+    (R29); si falta cualquiera, solo el bloque A (R37).
     """
 
     def __init__(
@@ -126,6 +131,8 @@ class PollingPipeline:
         extractor_correo: ExtractorCorreoAdjunto,
         correo_max_caracteres: int = MAX_CARACTERES_DEFECTO,
         segmentacion: SegmentacionService | None = None,
+        union: UnionDocumentos | None = None,
+        segmentacion_correo: bool = False,
     ) -> None:
         self._mailbox = mailbox
         self._orchestrator = orchestrator
@@ -133,6 +140,8 @@ class PollingPipeline:
         self._extractor_correo = extractor_correo
         self._correo_max_caracteres = correo_max_caracteres
         self._segmentacion = segmentacion
+        self._union = union
+        self._segmentacion_correo = segmentacion_correo
 
     # ----------------------------------------------------------- #
     # Bucle infinito (lo invoca main.py).
