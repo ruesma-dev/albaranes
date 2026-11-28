@@ -21,7 +21,7 @@ Rama `feature/F-074-albaran-varias-paginas`, worktree `C:\Users\pgris\PycharmPro
 
 ## Bloque B · varios adjuntos del mismo correo (tras `SEGMENTACION_CORREO_ENABLED`)
 
-- [ ] T14: domain — `Candidato`, `Entrega` y `planificar_entregas`; test de propiedad «los tramos cubren cada página de cada candidato una sola vez» (R30, R36)  |  Verificación: `pytest tests/test_f074_b_planificar.py`
+- [x] T14: domain — `Candidato`, `Entrega` y `planificar_entregas`; test de propiedad «los tramos cubren cada página de cada candidato una sola vez» (R30, R36)  |  Verificación: `pytest tests/test_f074_b_planificar.py`
 - [ ] T15: infrastructure — `UnionDocumentos` (`paginas`, `pdf_de_unidad`, `_imagen_a_pdf` con la librería de D12: orientación EXIF, modo, fechas fijas) y la librería en los dos `requirements.txt` (R29, R32, R33, R40)  |  Verificación: `pytest tests/test_f074_b_union.py` (la misma unidad da el mismo sha256 en dos llamadas separadas más de un segundo; una página por imagen; páginas de PDF en orden)
 - [ ] T16: settings `SEGMENTACION_CORREO_ENABLED` y `main`: log `segmentacion_correo=ACTIVA|DESACTIVADA (<motivo>)`, `UnionDocumentos` solo con el bloque B activo, B apagado si A lo está (R37)  |  Verificación: `pytest tests/test_f074_cableado.py`
 - [ ] T17: prompt — `texto_usuario_correo` con `{ficheros}` y la regla de que páginas de ficheros distintos solo son un albarán con el mismo número, proveedor y obra; `SegmentadorLlm` lo usa con `ficheros` (R29)  |  Verificación: `pytest tests/test_f074_segmentador_llm.py`
