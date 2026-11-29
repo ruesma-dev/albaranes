@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **127 features**, 82 abiertas y 45 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 6 en Spec aprobada, 0 en To do, 69 en Backlog y 45 en Done.
+Resumen: **128 features**, 83 abiertas y 45 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 6 en Spec aprobada, 0 en To do, 70 en Backlog y 45 en Done.
 
 ## Review
 
@@ -53,6 +53,7 @@ _Nada comprometido._
 | F-127 | Aviso cuando el nº de albarán leído no tiene el formato habitual de ese proveedor (p. ej. le falta el primer dígito) | 2 | estandar | `feature/F-127-aviso-formato-numero-albaran` |
 | F-120 | Banco de evals: instantánea de las partidas de cada obra (sigrid-api, solo lectura) para normalizar las partidas como producción antes de IA4 | 3 | critico | `feature/F-120-partidas-obra-banco` |
 | F-126 | Carga incompleta: el mínimo se compara con la suma de m³ de todo el albarán, no con cada partida por separado cuando el hormigón se reparte entre varias | 3 | critico | `feature/F-126-carga-incompleta-suma-albaran` |
+| F-130 | Valorar con la unidad del albarán: una cantidad en kg no se multiplica por un precio en m3 | 3 | estandar | `feature/F-130-valorar-con-unidad-del-albaran` |
 | F-122 | La suite de tests de la raíz tarda 27 min (era ~8) y sus tests con timeout fijo de subproceso fallan con la máquina cargada: invalidan campañas de mutación | 4 | estandar | `feature/F-122-suite-raiz-lenta-timeouts-fijos` |
 | F-123 | Arnés, mejoras salidas de la review de F-100: veredicto «PENDIENTE DE REPETIR» en el inventario de mutación, informe también con salida 3 y RM2 con --con-seleccion | 5 | estandar | `feature/F-123-mejoras-arnes-review-f100` |
 | F-095 | Alta en Sigrid con el precio BRUTO y el % de descuento en su columna, no con el precio neto | 8 | critico |  |
@@ -240,6 +241,12 @@ ORIGEN: F-100 O4 (2026-11-15, opción C elegida por el humano; estudio en `progr
 estado **pendiente** · prioridad 3 · rigor `critico` · SDD sí · rama `feature/F-126-carga-incompleta-suma-albaran`
 
 ORIGEN (el humano, 2026-11-19): «cuando hay carga incompleta y se reparte el hormigón a varias partidas, la carga incompleta es de la suma total de m³ del albarán, no se calcula por cada partida independientemente». HOY: la regla M7 del prompt de IA3 (`services/albaran-valoracion-api/config/prompts.yaml`, M7.2 condición B `cantidad_albaran < umbral_contrato` y M7.3 `cantidad_override = max(0, umbral - cantidad_albaran)`) se evalúa POR LÍNEA. Si un camión de 6 m³ se reparte en dos partidas (p. ej. 2 + 4), cada línea queda por debajo del mínimo y se generan cargas incompletas que no existen; y con 3 m³ en total repartidos en 1 + 2 se cobrarían 5 + 4 en lugar de 3. sv6 hereda la cantidad del LLM (`valuation_builder.py`, `is_carga_incompleta_line`, `cantidad_override`). REGLA NUEVA: la condición B y la cantidad de M7 se calculan sobre la SUMA de m³ de hormigón del albarán (el viaje), y se emite UNA sola línea de carga incompleta por albarán. A RESOLVER EN LA SPEC: (1) qué líneas suman (solo hormigón del mismo viaje/camión; excluir bombeo, aditivos, incrementos y otras sintéticas); (2) a qué partida va la línea de carga incompleta (la de la línea base de mayor cantidad, prorrateada entre partidas, o la de la primera); (3) si la regla vive en el prompt de IA3 (M7) o como red determinista en sv6 (sumar y recalcular `cantidad_override`, y quitar duplicadas), recordando que la clasificación la decide la IA; (4) condiciones A (texto explícito) y C (m³ no transportados) con reparto; (5) albaranes con varios viajes en el mismo documento. Casos para el banco VAL (de pago, lo lanza el humano): uno con reparto ≥ mínimo (no debe generar carga incompleta) y otro con reparto < mínimo (una sola, por la diferencia del total). Relacionadas: F-036 (residuos), F-111, F-100 (IA3 valora, IA4 casa: no tocar su prompt hasta cerrarla).
+
+### F-130 · Valorar con la unidad del albarán: una cantidad en kg no se multiplica por un precio en m3
+
+estado **pendiente** · prioridad 3 · rigor `estandar` · SDD sí · rama `feature/F-130-valorar-con-unidad-del-albaran`
+
+ORIGEN (prueba local de F-074, 2026-11-29): un albarán de mortero a granel trae la cantidad en Kg (la báscula), sv2 la lee bien (cantidad y contexto_linea.peso_toneladas correctos) pero la línea extraída no lleva unidad, y en la bandeja la línea sale con unidad m3 y el precio del contrato en m3: importe del orden de mil veces el real, con el albarán en «revisión requerida» pero sin aviso de unidades. Falta averiguar (spec-author): de dónde sale la unidad m3 (sv5 IA3/IA4 o reglas de sv6), si el esquema de extracción de sv2 debe recoger la unidad de cada línea y cómo convertir kg ↔ t ↔ m3 (densidad por producto, o no valorar y avisar). Evidencia: sobre de extracción en Azurite local (documento de T13 de F-074, página 4 del PDF de control). Servicios probables: sv2 (esquema), sv5/sv6 (valoración). Sin backfill decidido.
 
 ### F-122 · La suite de tests de la raíz tarda 27 min (era ~8) y sus tests con timeout fijo de subproceso fallan con la máquina cargada: invalidan campañas de mutación
 
