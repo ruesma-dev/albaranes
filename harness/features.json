@@ -1633,6 +1633,16 @@
         "sv4-front"
       ],
       "branch": "feature/F-129-estudio-iva-alta-sigrid"
+    },
+    {
+      "id": "F-130",
+      "title": "Valorar con la unidad del albarán: una cantidad en kg no se multiplica por un precio en m3",
+      "description": "ORIGEN (prueba local de F-074, 2026-11-29): un albarán de mortero a granel trae la cantidad en Kg (la báscula), sv2 la lee bien (cantidad y contexto_linea.peso_toneladas correctos) pero la línea extraída no lleva unidad, y en la bandeja la línea sale con unidad m3 y el precio del contrato en m3: importe del orden de mil veces el real, con el albarán en «revisión requerida» pero sin aviso de unidades. Falta averiguar (spec-author): de dónde sale la unidad m3 (sv5 IA3/IA4 o reglas de sv6), si el esquema de extracción de sv2 debe recoger la unidad de cada línea y cómo convertir kg ↔ t ↔ m3 (densidad por producto, o no valorar y avisar). Evidencia: sobre de extracción en Azurite local (documento de T13 de F-074, página 4 del PDF de control). Servicios probables: sv2 (esquema), sv5/sv6 (valoración). Sin backfill decidido.",
+      "status": "pending",
+      "sdd": true,
+      "rigor": "estandar",
+      "priority": 3,
+      "branch": "feature/F-130-valorar-con-unidad-del-albaran"
     }
   ]
 }
