@@ -8,6 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from ruesma_comun.correo import MAX_CARACTERES_DEFECTO
 
 _ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+_PROMPT_SEGMENTACION = Path(__file__).resolve().parent / "prompt_segmentacion.yaml"
 
 
 class Settings(BaseSettings):
@@ -47,6 +48,23 @@ class Settings(BaseSettings):
     correo_max_caracteres: int = Field(
         MAX_CARACTERES_DEFECTO, alias="CORREO_MAX_CARACTERES", gt=0
     )
+
+    # --------------------------------------------------------------- #
+    # F-074 — Un albarán de varias páginas es UN albarán (bloque A). La
+    # IA (Gemini) dice qué páginas de un PDF van juntas. APAGADA por
+    # defecto (R11) y apagada sin clave; la clave nunca va al log.
+    # Umbrales de D2: confianza 80, 30 páginas por PDF, 10 por grupo.
+    # --------------------------------------------------------------- #
+    segmentacion_enabled: bool = Field(False, alias="SEGMENTACION_ENABLED")
+    gemini_api_key: str = Field("", alias="GEMINI_API_KEY")
+    segmentacion_modelo: str = Field("gemini-4-argon", alias="SEGMENTACION_MODELO")
+    segmentacion_confianza_min: int = Field(80, alias="SEGMENTACION_CONFIANZA_MIN", ge=0, le=100)
+    segmentacion_max_paginas: int = Field(30, alias="SEGMENTACION_MAX_PAGINAS", gt=0)
+    segmentacion_max_paginas_grupo: int = Field(10, alias="SEGMENTACION_MAX_PAGINAS_GRUPO", gt=0)
+    segmentacion_prompt_path: str = Field(str(_PROMPT_SEGMENTACION), alias="SEGMENTACION_PROMPT_PATH")
+    # Bloque B: varios adjuntos de un mismo correo en una sola segmentación.
+    # APAGADO por defecto y apagado si el bloque A lo está (R37, D16).
+    segmentacion_correo_enabled: bool = Field(False, alias="SEGMENTACION_CORREO_ENABLED")
 
     # --------------------------------------------------------------- #
     # Servicios downstream — LEGACY (sv1 → sv2 → sv3 directo).
