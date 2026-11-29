@@ -180,7 +180,7 @@ la IA. Tras él: `1 passed`; sv1 `513 passed in 21.11s`. La 3.ª pasada sacó el
 
 ## Pendiente
 - ~~T22 MANUAL~~: hecha el 2026-11-28 con `scratchpad/t22.ps1` del líder; resultado al final.
-- T23 (`--encolar --correo` sobre Azurite) y T24 (despliegue y `-Correo`): no tocados, como se pidió.
+- T24 (despliegue y `-Correo`): del humano, tras fusionar en `dev`.
 - Push del humano: la rama `feature/F-074-albaran-varias-paginas` y, en `azure-apps`, `5023380` (`fa0792b` ya
   está en `origin`); antes, `git -C C:\Users\pgris\PycharmProjects\azure-apps pull`.
 - Aceptación del humano: los 7 equivalentes del B, aceptados (2026-11-28).
@@ -204,3 +204,13 @@ Lanzada por el humano con `gemini-4-argon`, cuatro correos simulados por el líd
 - Fotos de C1: `1-2[c1+c2]`, un documento. PDF de C1: `1-2[c1+c2]`, un documento.
 - Fotos de control: `1[c1],2[c2]`. PDF de control: `1[c1],2[c2]`. Corte `ia` en los dos.
 - Sin copias ni continuaciones sin número. Ningún rango junta dos números distintos. La parte manual de T22 queda en verde.
+
+## T13 y T23 MANUAL · resultado (humano y líder, 2026-11-29)
+Pipeline local (Azurite + PG local; sv5, sv6, sv3, sv2 y sv4 desde `dev`); el humano encola con `scratchpad/t13.ps1`
+(`--encolar` y `--encolar --correo`, `gemini-4-argon`). 7 mensajes en `q-extraccion`, 7 valorados, 0 en `-poison`.
+- T13, C1 (PDF real de 2 páginas): UN documento, 15 líneas de las dos páginas, pie cuadra; blob de 2 páginas.
+- T13, control (PDF de 4 albaranes): 4 documentos, uno por página, cada uno con su contrato.
+- T23, C1 en 2 PDF: el PDF unido sale idéntico byte a byte al de T13 (mismo sha256), y sv3 lo persiste sobre el
+  MISMO documento: deduplicación previa por huella, correcta. C1 en 2 fotos: UN documento, 15 líneas, PDF de 2 páginas.
+- Incidencias de entorno, no de F-074: al `.venv` local de sv2 le faltaba `tzdata` (ya en su manifest; instalado), y
+  tras un reinicio Windows reservó los puertos 7941–8040 (`net stop/start winnat`). T13 y T23 quedan en verde.
