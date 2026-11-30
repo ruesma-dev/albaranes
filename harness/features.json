@@ -1644,6 +1644,16 @@
       "rigor": "estandar",
       "priority": 3,
       "branch": "feature/F-130-valorar-con-unidad-del-albaran"
+    },
+    {
+      "id": "F-131",
+      "title": "Operaciones en las celdas de cantidad, precio e importe de la ficha (también en el popup de dividir líneas)",
+      "description": "ORIGEN: correo de Óscar Domingo (jefe de obra), recibido por el humano el 2026-11-30. En la ficha de sv4, las celdas numéricas editables de cada línea (cantidad, precio e importe) deben aceptar una operación aritmética, por ejemplo una suma de partidas o un producto, y guardar su resultado. Lo mismo en los campos del popup de dividir líneas. Falta decidir (spec-author): qué operadores se admiten (+ − × ÷ y paréntesis como mínimo), coma o punto decimal, redondeo, qué se ve en la celda al confirmar (el resultado, o también la fórmula) y qué pasa ante una expresión inválida. Sin eval de JavaScript: un analizador propio y acotado. Debe respetar el recálculo de F-106 (cantidad, precio o dto ⇒ importe; importe ⇒ precio) y el reparto del popup de dividir. Servicio: sv4 (static/app.js y plantilla document_detail.html). El servidor sigue recibiendo números, no fórmulas.",
+      "status": "pending",
+      "sdd": true,
+      "rigor": "estandar",
+      "priority": 3,
+      "branch": "feature/F-131-operaciones-en-celdas-numericas"
     }
   ]
 }
