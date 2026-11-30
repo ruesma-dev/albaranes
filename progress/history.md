@@ -5,6 +5,10 @@ Registro append-only. El líder mueve aquí el resumen de cada feature terminada
 
 ---
 
+## F-074 · Un albarán de varias páginas es UN albarán (cerrada 2026-11-30)
+
+Rigor `critico`, solo sv1 (más infra y `azure-apps`). La IA (Gemini `gemini-4-argon`) propone dónde empieza cada albarán de un PDF multipágina y el código solo separa (confianza < 80, sin número, número distinto, copia, proveedor u obra distintos, grupo > 10 páginas); bloque B: varios adjuntos de un mismo correo (fotos o PDF) se unen en un PDF y pasan por lo mismo. Interruptores `SEGMENTACION_ENABLED` y `SEGMENTACION_CORREO_ENABLED`. Reviews APPROVED de A y de B (B con un ciclo CHANGES_REQUESTED: PDF de 0 páginas). Mutación: A 96/100 y B 93/100, con 4 y 7 equivalentes aceptados por el humano. T12 (PDF reales, dos modelos), T22 (correo simulado) y T13/T23 (pipeline local) en verde. Desplegada el 2026-11-29 (sv1 `r20261129-1406`, A y B encendidos); verificada el 2026-11-30 con un PDF de 2 páginas juntado y un lote de 10 albaranes separado. Seguimiento: el bloque B sin caso real. Lecciones: el `.venv` local de un servicio puede ir por detrás de su manifest (sv2 sin `tzdata`); tras reiniciar Windows, WinNAT puede reservar 7941–8040 (`net stop/start winnat`).
+
 ## F-077 · «Guardar y aprobar» guarda antes las filas, «Alta en curso…», tooltip del ⚠ y motivos de línea (cerrada 2026-11-11)
 
 Rigor `estandar`, solo sv4. Review APPROVED (pasada 2), desplegada desde el sv4 `r20261018-1741`. T14 (líder en Chrome): puntos 1–3 VERDE (18-10); punto 5 aceptado con el uso real (19 aprobaciones con filas guardadas). Punto 4 (partida `zzzz`): el aviso de la spec no puede salir, porque el combo de partida devuelve el valor anterior al salir de la casilla (F-065 O6); repetido el 2026-11-11 con toda escritura bloqueada en la página: ninguna fila enviada, solo el PUT de aprobación (bloqueado). Dado por bueno por el humano el 2026-11-11: una partida no válida nunca se guarda, aunque el texto escrito se pierde sin aviso. Lección: antes de fijar una verificación manual de UI, comprobar que el componente deja llegar al estado que se quiere observar.
