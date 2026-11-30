@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **128 features**, 82 abiertas y 46 terminadas. Por columna: 0 en Review, 6 en Blocked, 1 en In progress, 5 en Spec aprobada, 0 en To do, 70 en Backlog y 46 en Done.
+Resumen: **129 features**, 83 abiertas y 46 terminadas. Por columna: 0 en Review, 6 en Blocked, 1 en In progress, 5 en Spec aprobada, 0 en To do, 71 en Backlog y 46 en Done.
 
 ## Review
 
@@ -53,6 +53,7 @@ _Nada comprometido._
 | F-120 | Banco de evals: instantánea de las partidas de cada obra (sigrid-api, solo lectura) para normalizar las partidas como producción antes de IA4 | 3 | critico | `feature/F-120-partidas-obra-banco` |
 | F-126 | Carga incompleta: el mínimo se compara con la suma de m³ de todo el albarán, no con cada partida por separado cuando el hormigón se reparte entre varias | 3 | critico | `feature/F-126-carga-incompleta-suma-albaran` |
 | F-130 | Valorar con la unidad del albarán: una cantidad en kg no se multiplica por un precio en m3 | 3 | estandar | `feature/F-130-valorar-con-unidad-del-albaran` |
+| F-131 | Operaciones en las celdas de cantidad, precio e importe de la ficha (también en el popup de dividir líneas) | 3 | estandar | `feature/F-131-operaciones-en-celdas-numericas` |
 | F-122 | La suite de tests de la raíz tarda 27 min (era ~8) y sus tests con timeout fijo de subproceso fallan con la máquina cargada: invalidan campañas de mutación | 4 | estandar | `feature/F-122-suite-raiz-lenta-timeouts-fijos` |
 | F-123 | Arnés, mejoras salidas de la review de F-100: veredicto «PENDIENTE DE REPETIR» en el inventario de mutación, informe también con salida 3 y RM2 con --con-seleccion | 5 | estandar | `feature/F-123-mejoras-arnes-review-f100` |
 | F-095 | Alta en Sigrid con el precio BRUTO y el % de descuento en su columna, no con el precio neto | 8 | critico |  |
@@ -239,6 +240,12 @@ ORIGEN (el humano, 2026-11-19): «cuando hay carga incompleta y se reparte el ho
 estado **pendiente** · prioridad 3 · rigor `estandar` · SDD sí · rama `feature/F-130-valorar-con-unidad-del-albaran`
 
 ORIGEN (prueba local de F-074, 2026-11-29): un albarán de mortero a granel trae la cantidad en Kg (la báscula), sv2 la lee bien (cantidad y contexto_linea.peso_toneladas correctos) pero la línea extraída no lleva unidad, y en la bandeja la línea sale con unidad m3 y el precio del contrato en m3: importe del orden de mil veces el real, con el albarán en «revisión requerida» pero sin aviso de unidades. Falta averiguar (spec-author): de dónde sale la unidad m3 (sv5 IA3/IA4 o reglas de sv6), si el esquema de extracción de sv2 debe recoger la unidad de cada línea y cómo convertir kg ↔ t ↔ m3 (densidad por producto, o no valorar y avisar). Evidencia: sobre de extracción en Azurite local (documento de T13 de F-074, página 4 del PDF de control). Servicios probables: sv2 (esquema), sv5/sv6 (valoración). Sin backfill decidido.
+
+### F-131 · Operaciones en las celdas de cantidad, precio e importe de la ficha (también en el popup de dividir líneas)
+
+estado **pendiente** · prioridad 3 · rigor `estandar` · SDD sí · rama `feature/F-131-operaciones-en-celdas-numericas`
+
+ORIGEN: correo de Óscar Domingo (jefe de obra), recibido por el humano el 2026-11-30. En la ficha de sv4, las celdas numéricas editables de cada línea (cantidad, precio e importe) deben aceptar una operación aritmética, por ejemplo una suma de partidas o un producto, y guardar su resultado. Lo mismo en los campos del popup de dividir líneas. Falta decidir (spec-author): qué operadores se admiten (+ − × ÷ y paréntesis como mínimo), coma o punto decimal, redondeo, qué se ve en la celda al confirmar (el resultado, o también la fórmula) y qué pasa ante una expresión inválida. Sin eval de JavaScript: un analizador propio y acotado. Debe respetar el recálculo de F-106 (cantidad, precio o dto ⇒ importe; importe ⇒ precio) y el reparto del popup de dividir. Servicio: sv4 (static/app.js y plantilla document_detail.html). El servidor sigue recibiendo números, no fórmulas.
 
 ### F-122 · La suite de tests de la raíz tarda 27 min (era ~8) y sus tests con timeout fijo de subproceso fallan con la máquina cargada: invalidan campañas de mutación
 
