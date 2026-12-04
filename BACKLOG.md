@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **130 features**, 84 abiertas y 46 terminadas. Por columna: 0 en Review, 6 en Blocked, 1 en In progress, 5 en Spec aprobada, 1 en To do, 71 en Backlog y 46 en Done.
+Resumen: **130 features**, 84 abiertas y 46 terminadas. Por columna: 0 en Review, 6 en Blocked, 1 en In progress, 6 en Spec aprobada, 0 en To do, 71 en Backlog y 46 en Done.
 
 ## Review
 
@@ -30,6 +30,7 @@ _Nada esperando revisión._
 
 | # | Feature | Spec aprobada | Prioridad | Rigor | Rama |
 |---|---|---|---|---|---|
+| F-132 | Proveedor sin CIF en sv3: buscar por nombre entre los proveedores con albaranes o facturas en la obra y luego en los últimos 2 años; la familia no elige contra un nombre leído | pendiente de tu aprobación | 2 | critico | `feature/F-132-proveedor-por-historial` |
 | F-047 | El banco de evals recorre el CICLO COMPLETO: cada IA se alimenta de la salida real de la anterior | pendiente de tu aprobación | 43 | critico |  |
 | F-003 | Tanda 2 — Albaranes valorados, match estricto y coherencia (G3+G4+G5) | pendiente de tu aprobación | 59 | estandar | `feature/F-003-valorados-match-estricto` |
 | F-004 | Tanda 3 — Hormigón fino y veto de mortero | pendiente de tu aprobación | 62 | estandar | `feature/F-004-hormigon-fino` |
@@ -38,9 +39,7 @@ _Nada esperando revisión._
 
 ## To do
 
-| # | Feature | Prioridad | Rigor | Rama |
-|---|---|---|---|---|
-| F-132 | Proveedor sin CIF en sv3: buscar por nombre entre los proveedores con albaranes o facturas en la obra y luego en los últimos 2 años; la familia no elige contra un nombre leído | 2 | critico | `feature/F-132-proveedor-por-historial` |
+_Nada comprometido._
 
 ## Backlog
 
@@ -221,7 +220,7 @@ ORIGEN (dos correos de administración, 2026-11-18 y 2026-11-19): en albaranes d
 
 ### F-132 · Proveedor sin CIF en sv3: buscar por nombre entre los proveedores con albaranes o facturas en la obra y luego en los últimos 2 años; la familia no elige contra un nombre leído
 
-estado **to do (comprometida)** · prioridad 2 · rigor `critico` · SDD sí · rama `feature/F-132-proveedor-por-historial`
+estado **spec lista** · prioridad 2 · rigor `critico` · SDD sí · rama `feature/F-132-proveedor-por-historial`
 
 INCIDENCIA DE PRODUCCIÓN (2026-12-03, correo «0716» de administración de obra, 5 albaranes de FEIMACO sin CIF en el papel): Feimaco no tiene contrato en la obra 0716, así que el atajo por nombre dentro de la obra no casa con nadie (similitud 0,00). Entonces decide la deducción por familia (_resolver_por_obra_y_familia, origen det_familia_obra): una sola palabra clave basta para elegir a un proveedor con contrato en la obra cuyo nombre no se parece en nada («TENAZA FERRALLA» ⇒ acero ⇒ MONTAJES COMPLUTUM; «SACA CONTENEDOR ESCOMBRO» ⇒ residuos ⇒ MAQUINAS OPEIN), y la canonización sustituye el nombre leído por el del contrato. En los otros 3, el paso 2 global (proveedores con algún contrato en Ruesma, sin fecha) empata a 1,00 entre dos fichas de prv con la misma razón social y no elige. Medido en el datamart (solo lectura): solo una de ellas (la de «(FEYMACO)») tiene albaranes y facturas en los últimos 2 años, y ninguna en la 0716.
 
