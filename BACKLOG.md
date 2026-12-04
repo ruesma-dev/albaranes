@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **129 features**, 83 abiertas y 46 terminadas. Por columna: 0 en Review, 6 en Blocked, 1 en In progress, 5 en Spec aprobada, 0 en To do, 71 en Backlog y 46 en Done.
+Resumen: **130 features**, 84 abiertas y 46 terminadas. Por columna: 0 en Review, 6 en Blocked, 1 en In progress, 5 en Spec aprobada, 1 en To do, 71 en Backlog y 46 en Done.
 
 ## Review
 
@@ -38,7 +38,9 @@ _Nada esperando revisión._
 
 ## To do
 
-_Nada comprometido._
+| # | Feature | Prioridad | Rigor | Rama |
+|---|---|---|---|---|
+| F-132 | Proveedor sin CIF en sv3: buscar por nombre entre los proveedores con albaranes o facturas en la obra y luego en los últimos 2 años; la familia no elige contra un nombre leído | 2 | critico | `feature/F-132-proveedor-por-historial` |
 
 ## Backlog
 
@@ -216,6 +218,14 @@ ORIGEN (el humano, 2026-11-18, «debe mandar siempre el pdf»): albarán 5d009ad
 estado **pendiente** · prioridad 2 · rigor `estandar` · SDD sí · rama `feature/F-127-aviso-formato-numero-albaran`
 
 ORIGEN (dos correos de administración, 2026-11-18 y 2026-11-19): en albaranes de un proveedor cuyos números son siempre de 7 cifras con separador de miles, el escaneo deja el primer dígito tenue o pegado al borde de la casilla y la extracción lee 6 cifras (le falta el primero). Las dos IAs de sv2 coinciden en la lectura mala, así que la revisión cruzada no lo detecta; en el escaneo del 19-11 falló 1 de 5 albaranes de ese proveedor y el 18-11 otros 2. Hoy nadie compara el número con el histórico del proveedor y el error solo se ve si alguien lo mira a mano. REGLA NUEVA: tras la extracción, comparar el patrón del nº leído (longitud de dígitos, separadores, prefijo fijo) con el de los albaranes anteriores del mismo proveedor (BBDD de albaranes; opcionalmente Sigrid vía sigrid-api, solo lectura). Si difiere del patrón dominante, el albarán va a revisión con el aviso «nº de albarán con formato distinto al habitual del proveedor» y sv4 lo muestra junto al campo. Es un AVISO: nunca se corrige ni se inventa un dígito automáticamente. A RESOLVER EN LA SPEC: (1) dónde vive el chequeo (sv3 al persistir, que ya tiene la BBDD y el proveedor resuelto, o sv2); (2) cómo se define el patrón dominante y el mínimo de histórico para fiarse (proveedores nuevos o con pocos albaranes ⇒ sin aviso); (3) proveedores con varias series o formatos legítimos; (4) si se añade además una pista genérica en el prompt de extracción sobre dígitos tenues al borde de la casilla (sin nombrar proveedores); (5) si el aviso bloquea el aprobar o solo informa. Casos de prueba: el número de 6 cifras de un proveedor de 7 (aviso), el correcto de 7 (sin aviso) y un proveedor sin histórico (sin aviso).
+
+### F-132 · Proveedor sin CIF en sv3: buscar por nombre entre los proveedores con albaranes o facturas en la obra y luego en los últimos 2 años; la familia no elige contra un nombre leído
+
+estado **to do (comprometida)** · prioridad 2 · rigor `critico` · SDD sí · rama `feature/F-132-proveedor-por-historial`
+
+INCIDENCIA DE PRODUCCIÓN (2026-12-03, correo «0716» de administración de obra, 5 albaranes de FEIMACO sin CIF en el papel): Feimaco no tiene contrato en la obra 0716, así que el atajo por nombre dentro de la obra no casa con nadie (similitud 0,00). Entonces decide la deducción por familia (_resolver_por_obra_y_familia, origen det_familia_obra): una sola palabra clave basta para elegir a un proveedor con contrato en la obra cuyo nombre no se parece en nada («TENAZA FERRALLA» ⇒ acero ⇒ MONTAJES COMPLUTUM; «SACA CONTENEDOR ESCOMBRO» ⇒ residuos ⇒ MAQUINAS OPEIN), y la canonización sustituye el nombre leído por el del contrato. En los otros 3, el paso 2 global (proveedores con algún contrato en Ruesma, sin fecha) empata a 1,00 entre dos fichas de prv con la misma razón social y no elige. Medido en el datamart (solo lectura): solo una de ellas (la de «(FEYMACO)») tiene albaranes y facturas en los últimos 2 años, y ninguna en la 0716.
+
+DECISIÓN DEL HUMANO (2026-12-04): la deducción por familia no tiene sentido en ese punto. Cadena nueva cuando no hay CIF válido: (1) nombre entre los proveedores con contrato en la obra (como hoy); (2) NUEVO: nombre entre los proveedores a los que se ha albaranado o facturado en esa obra aunque no tengan contrato; (3) NUEVO: si no, nombre entre los proveedores con albaranes o facturas en los últimos 2 años (sustituye al global actual, que mira contratos sin fecha). Mismo criterio de similitud y de empate de F-073 (umbral y margen; en empate no se elige). Familia: nunca elige contra una razón social leída; se queda solo para desempatar entre empatados por nombre (F-080) y, a decidir en la spec, cuando no se leyó nombre. Las consultas son de solo lectura vía sigrid-api /api/sql/read (tablas de albaranes y facturas de proveedor: ver azure-apps/sigrid_tablas.md); medir tiempo y filas y valorar caché de la lista de 2 años. Actualizar azure-apps/albaranes.md si se consumen tablas nuevas. Servicio: sv3. FUERA: corregir los 5 merges de la 0716 (lo hace el revisor en sv4). RELACIONADAS: F-073, F-080, F-063, F-052, F-062, F-114.
 
 ### F-104 · sv9 y sv4 entienden los códigos del contrato v8.3 de sigrid-api (F-015): proveedor_no_encontrado, proveedor_ambiguo y retencion_no_soportada a alta a mano; avisos retencion_del_contrato y cabecera_sin_dato informativos
 

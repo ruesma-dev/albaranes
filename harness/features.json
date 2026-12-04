@@ -1654,6 +1654,19 @@
       "rigor": "estandar",
       "priority": 3,
       "branch": "feature/F-131-operaciones-en-celdas-numericas"
+    },
+    {
+      "id": "F-132",
+      "title": "Proveedor sin CIF en sv3: buscar por nombre entre los proveedores con albaranes o facturas en la obra y luego en los últimos 2 años; la familia no elige contra un nombre leído",
+      "description": "INCIDENCIA DE PRODUCCIÓN (2026-12-03, correo «0716» de administración de obra, 5 albaranes de FEIMACO sin CIF en el papel): Feimaco no tiene contrato en la obra 0716, así que el atajo por nombre dentro de la obra no casa con nadie (similitud 0,00). Entonces decide la deducción por familia (_resolver_por_obra_y_familia, origen det_familia_obra): una sola palabra clave basta para elegir a un proveedor con contrato en la obra cuyo nombre no se parece en nada («TENAZA FERRALLA» ⇒ acero ⇒ MONTAJES COMPLUTUM; «SACA CONTENEDOR ESCOMBRO» ⇒ residuos ⇒ MAQUINAS OPEIN), y la canonización sustituye el nombre leído por el del contrato. En los otros 3, el paso 2 global (proveedores con algún contrato en Ruesma, sin fecha) empata a 1,00 entre dos fichas de prv con la misma razón social y no elige. Medido en el datamart (solo lectura): solo una de ellas (la de «(FEYMACO)») tiene albaranes y facturas en los últimos 2 años, y ninguna en la 0716.\n\nDECISIÓN DEL HUMANO (2026-12-04): la deducción por familia no tiene sentido en ese punto. Cadena nueva cuando no hay CIF válido: (1) nombre entre los proveedores con contrato en la obra (como hoy); (2) NUEVO: nombre entre los proveedores a los que se ha albaranado o facturado en esa obra aunque no tengan contrato; (3) NUEVO: si no, nombre entre los proveedores con albaranes o facturas en los últimos 2 años (sustituye al global actual, que mira contratos sin fecha). Mismo criterio de similitud y de empate de F-073 (umbral y margen; en empate no se elige). Familia: nunca elige contra una razón social leída; se queda solo para desempatar entre empatados por nombre (F-080) y, a decidir en la spec, cuando no se leyó nombre. Las consultas son de solo lectura vía sigrid-api /api/sql/read (tablas de albaranes y facturas de proveedor: ver azure-apps/sigrid_tablas.md); medir tiempo y filas y valorar caché de la lista de 2 años. Actualizar azure-apps/albaranes.md si se consumen tablas nuevas. Servicio: sv3. FUERA: corregir los 5 merges de la 0716 (lo hace el revisor en sv4). RELACIONADAS: F-073, F-080, F-063, F-052, F-062, F-114.",
+      "status": "todo",
+      "sdd": true,
+      "rigor": "critico",
+      "priority": 2,
+      "servicios": [
+        "sv3-persistencia"
+      ],
+      "branch": "feature/F-132-proveedor-por-historial"
     }
   ]
 }
