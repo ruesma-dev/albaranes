@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **130 features**, 84 abiertas y 46 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 6 en Spec aprobada, 0 en To do, 71 en Backlog y 46 en Done.
+Resumen: **131 features**, 85 abiertas y 46 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 6 en Spec aprobada, 0 en To do, 72 en Backlog y 46 en Done.
 
 ## Review
 
@@ -47,6 +47,7 @@ _Nada comprometido._
 |---|---|---|---|---|
 | F-121 | Importe de línea leído como precio neto unitario: la línea no cuadra; detectarlo, corregirlo y que «Recalcular importe» sea la opción por defecto | 1 | estandar | `feature/F-121-importe-leido-es-precio-neto` |
 | F-129 | Estudio previo a F-128: medir el daño del IVA y de los datos arrastrados en las altas a Sigrid y acordar con sigrid-api el IVA por línea | 1 | estandar | `feature/F-129-estudio-iva-alta-sigrid` |
+| F-133 | Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración | 1 | estandar | `feature/F-133-sin-contrato-lineas-a-sigrid` |
 | F-118 | Incremento sin tarifa: la valoración pone importe 0, no null, y el albarán se puede aprobar | 2 | estandar | `feature/F-118-incremento-sin-tarifa-importe-cero` |
 | F-119 | Línea sin unidad en el albarán: se toma la de la línea de contrato similar o la del documento del contrato y, si no, UD por defecto | 2 | estandar | `feature/F-119-unidad-por-defecto-desde-contrato` |
 | F-125 | Sin precio en el albarán, manda SIEMPRE el precio del PDF del contrato (1b) sobre el de la línea del contrato en Sigrid (1a), y se avisa de la diferencia | 2 | critico | `feature/F-125-manda-el-pdf-del-contrato` |
@@ -187,6 +188,14 @@ ORIGEN (avisos del humano, 2026-11-26): (1) un albarán sin contrato, con un pie
 estado **pendiente** · prioridad 1 · rigor `estandar` · SDD no · rama `feature/F-129-estudio-iva-alta-sigrid`
 
 ESTUDIO, sin código de producción, para poder especificar F-128 con las decisiones D1–D4 del humano (2026-11-26). (1) MEDIR, de solo lectura: cuántas altas de la app desde que se activó el alta real tienen un IVA distinto al del pie del albarán y cuántas líneas vinculadas llevan medición desglosada u otros datos heredados de otra línea; lista para corregirlas a mano en Sigrid; cuántas previsiones o proformas al 0 % son hoy la última línea de su producto y proveedor (riesgo vivo). (2) INVENTARIO de lo que sigrid-api copia de la plantilla (L8/L8b) en vinculadas y sin vincular y no sobrescribe: qué columnas de dcapro son ajenas a la línea nueva (medición desglosada, textos, pack, item, anexo, series…) y deben ir limpias. (3) CATÁLOGO de IVA: los ivaide de dbo.iva por empresa con su tasa (vía sigrid-api `sql/read`, solo lectura; según sigrid-api, 2026-11-26: conceptos `con.tip = 23` unidos a `dbo.iva` por `ide`, tasa en `iva.iva` como fracción, `cod` único solo por empresa, filtrar las de baja tras comprobar `fecbaj`), cuáles son 21, 10, 4 y 0/exento, y el de inversión del sujeto pasivo. (4) RECONOCER residuos y agua por línea (D3): con qué dato (familia del albarán, IA por línea, producto de Sigrid) y con qué acierto sobre albaranes reales. (5) PROPUESTA a sigrid-api (otro proyecto, se coordina con su sesión): campo de IVA por línea en la petición de alta y limpieza de los campos ajenos en las vinculadas, con su impacto en los demás clientes del endpoint (consultar azure-apps). ENTREGABLE: progress/explore_F-129.md con las medidas, el inventario, el catálogo y la propuesta a sigrid-api; con ello se redacta la spec de F-128.
+
+### F-133 · Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración
+
+estado **pendiente** · prioridad 1 · rigor `estandar` · SDD sí · rama `feature/F-133-sin-contrato-lineas-a-sigrid`
+
+INCIDENCIA DE PRODUCCIÓN (2026-12-09, humano, documento 70fe966a-4305-4258-b26c-5f2d12411cdf en sv4): el albarán no tiene contrato. La ficha no lleva a «Líneas a Sigrid» (granate) las líneas grises que la IA leyó del albarán, y el revisor no tiene forma rápida de pasarlas. El botón «Copiar sin casar → Nueva» no aparece: en document_detail.html va dentro de {% if valuation %}, y sin contrato no hay valoración (o no genera líneas: «Valorar ahora» solo valora sin contrato cuando el albarán trae importes). Hoy el revisor tiene que dar a «Nueva línea» (la crea en blanco) y después a «Copiar sin casar».
+
+PETICIÓN DEL HUMANO: (1) sin contrato, las líneas leídas del albarán pasan SIEMPRE a líneas granate, sin acción del revisor; (2) «Copiar sin casar → Nueva» aparece aunque no haya valoración ni ninguna línea granate todavía. A decidir en la spec: dónde nace la copia automática (sv6 al valorar sin contrato, sv3 al persistir o sv4 al abrir la ficha) y qué pasa con precio e importe cuando el albarán no los trae (F-118: importe 0, no null), partida (sin partida = almacén, F-051) e IVA por línea (F-128). Diagnóstico primero, en solo lectura: por qué este documento no tiene valoración o líneas (estado del merge y de la valoración en la BBDD). Servicios: sv4 y, según el diagnóstico, sv6. RELACIONADAS: F-051, F-065, F-106, F-118, F-121, F-125, F-128.
 
 ### F-110 · El alta en Sigrid manda el precio unitario sin descuento, el % de descuento de la línea y el importe ya descontado (albaranes de CECOIS)
 
