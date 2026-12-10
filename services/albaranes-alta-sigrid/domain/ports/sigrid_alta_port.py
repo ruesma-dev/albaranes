@@ -31,10 +31,13 @@ class SigridAltaPort(ABC):
     @abstractmethod
     def buscar_albaranes(
         self, cif: str, referencia: str, referencia_externa: str,
+        fecha_albaran: int | None = None,
     ) -> list[AlbaranSigrid]:
         """Albaranes de compra (``con.tip`` 14) con ese CIF y esa referencia
         del proveedor (comparada normalizada, v8) y otro ``synckey`` que
-        ``referencia_externa`` (R14)."""
+        ``referencia_externa`` (R14). Con ``fecha_albaran`` (``AAAAMMDD``)
+        válida, solo los del MISMO AÑO natural (``dca.fecdoc`` o, si es 0 o
+        nula, ``con.fec``); sin ella o ilegible, sin filtro de año (F-136 R1)."""
 
     @abstractmethod
     def existe_concepto(self, ide: int) -> bool:

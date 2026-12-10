@@ -3,11 +3,13 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **134 features**, 88 abiertas y 46 terminadas. Por columna: 0 en Review, 7 en Blocked, 1 en In progress, 6 en Spec aprobada, 0 en To do, 74 en Backlog y 46 en Done.
+Resumen: **134 features**, 88 abiertas y 46 terminadas. Por columna: 1 en Review, 7 en Blocked, 0 en In progress, 6 en Spec aprobada, 0 en To do, 74 en Backlog y 46 en Done.
 
 ## Review
 
-_Nada esperando revisión._
+| # | Feature | La tiene | Prioridad | Rigor | Rama |
+|---|---|---|---|---|---|
+| F-136 | Parche urgente de sv9: la búsqueda de «alta a mano» en Sigrid solo mira el mismo año, y un «Ya estaba en Sigrid» se reprocesa al volver a aprobar | humano | 1 | estandar | `feature/F-136-hotfix-duplicado-mismo-anio` |
 
 ## Blocked
 
@@ -23,9 +25,7 @@ _Nada esperando revisión._
 
 ## In progress
 
-| # | Feature | La tiene | Prioridad | Rigor | Rama |
-|---|---|---|---|---|---|
-| F-136 | Parche urgente de sv9: la búsqueda de «alta a mano» en Sigrid solo mira el mismo año, y un «Ya estaba en Sigrid» se reprocesa al volver a aprobar | implementer | 1 | estandar | `feature/F-136-hotfix-duplicado-mismo-anio` |
+_Ninguna feature en implementación._
 
 ## Spec aprobada
 
@@ -222,7 +222,7 @@ DECISIÓN DEL HUMANO (2026-12-10): (1) un albarán de Sigrid con el mismo númer
 
 ### F-136 · Parche urgente de sv9: la búsqueda de «alta a mano» en Sigrid solo mira el mismo año, y un «Ya estaba en Sigrid» se reprocesa al volver a aprobar
 
-estado **en curso** · prioridad 1 · rigor `estandar` · SDD no · rama `feature/F-136-hotfix-duplicado-mismo-anio`
+estado **en revisión humana** · prioridad 1 · rigor `estandar` · SDD no · rama `feature/F-136-hotfix-duplicado-mismo-anio`
 
 URGENCIA (2026-12-10, cierre de noviembre; decisión del humano: parche aparte de F-135, rigor estándar, sin spec). Causa en F-135: SQL_BUSCAR_ALBARANES (sv9, infrastructure/sigrid/sigrid_api_alta_client.py) casa por CIF + número sin fecha ni obra, y los proveedores que reinician la numeración cada año (Hormigones MAT) quedan en ya_en_sigrid sin registrar: 30 falsos duplicados medidos (26 MAT, 4 Forjados Marfe).
 

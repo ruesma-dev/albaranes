@@ -97,8 +97,9 @@ def test_f053_r5_decidir_estados_que_se_repiten(estado):
     assert reclamacion.alta.estado is estado
 
 
-def test_f053_r7_decidir_ya_en_sigrid_se_ignora():
-    assert _decidir(alta=_alta(EstadoAlta.YA_EN_SIGRID, 500)).decision is Decision.IGNORAR
+def test_f053_r7_decidir_ya_en_sigrid_se_procesa_desde_f136():
+    """F-136 R4: antes R7 lo ignoraba; ahora una nueva aprobación lo reprocesa."""
+    assert _decidir(alta=_alta(EstadoAlta.YA_EN_SIGRID, 500)).decision is Decision.PROCESAR
 
 
 def test_f053_r7_decidir_registrado_con_adjunto_colgado_se_ignora():
@@ -172,7 +173,6 @@ def test_f053_r6_documento_que_no_toca_se_confirma_sin_cambios(como):
 
 
 @pytest.mark.parametrize(("estado", "minutos", "adjunto"), [
-    (EstadoAlta.YA_EN_SIGRID, 500, None),
     (EstadoAlta.REGISTRADO, 500, AdjuntoEstado.COLGADO),
     (EstadoAlta.EN_CURSO, 3, None),
     (EstadoAlta.INCIERTO, 3, None),
