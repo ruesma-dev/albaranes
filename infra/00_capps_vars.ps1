@@ -24,12 +24,26 @@ $Global:BLOB_URL    = "https://$STORAGE.blob.core.windows.net"
 # drive_id, así que como mínimo necesitas SHAREPOINT_MODE y SHAREPOINT_DRIVE_ID.
 $Global:SP = [ordered]@{
   "SHAREPOINT_MODE"        = "drive_id"      # o lo que tengas
-  "SHAREPOINT_DRIVE_ID"    = "b!1MGRgCm-hU2ZQzBy5nJKU0IHpwhGorZHmWz-yozHEtpEwh0tlcBwQqMKgTOZjcR_"       # <-- de tu .env
+  "SHAREPOINT_DRIVE_ID"    = "RELLENA"         # el real, en 00_capps_vars.local.ps1
   "SHAREPOINT_FOLDER_ROOT" = "albaranes"       # <-- de tu .env (carpeta raíz)
   "SHAREPOINT_LINK_TYPE"   = "view"
   "SHAREPOINT_LINK_SCOPE"  = "organization"
   # Si usas hostname/site_path en vez de drive_id, añade:
   # "SHAREPOINT_HOSTNAME"  = "..."; "SHAREPOINT_SITE_PATH" = "..."; "SHAREPOINT_DRIVE_NAME" = "..."
+}
+
+# --- Superposición local (10-dic-2026) --------------------------------------
+# El SHAREPOINT_DRIVE_ID real NO se versiona (regla: ni IDs en el repo). Vive
+# en 00_capps_vars.local.ps1 (NO versionado, .gitignore: infra/*.local.ps1),
+# que solo hace:   $Global:SP["SHAREPOINT_DRIVE_ID"] = "<id real>"
+# Hasta el 2026-12-10 el valor real estaba escrito aquí; sigue en el historial
+# de git (reescribirlo exigiría push --force).
+$Global:CAPPS_VARS_LOCAL = Join-Path $PSScriptRoot "00_capps_vars.local.ps1"
+if (Test-Path $Global:CAPPS_VARS_LOCAL) {
+    . $Global:CAPPS_VARS_LOCAL
+    Write-Host "[capps-vars] SharePoint real cargado de 00_capps_vars.local.ps1 (no versionado)" -ForegroundColor DarkGray
+} else {
+    Write-Warning "[capps-vars] no existe $Global:CAPPS_VARS_LOCAL : SHAREPOINT_DRIVE_ID sigue en RELLENA."
 }
 
 # --- Sigrid (no secreto) ----------------------------------------------------
