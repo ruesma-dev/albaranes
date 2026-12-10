@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **131 features**, 85 abiertas y 46 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 6 en Spec aprobada, 0 en To do, 72 en Backlog y 46 en Done.
+Resumen: **132 features**, 86 abiertas y 46 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 6 en Spec aprobada, 0 en To do, 73 en Backlog y 46 en Done.
 
 ## Review
 
@@ -52,6 +52,7 @@ _Nada comprometido._
 | F-119 | Línea sin unidad en el albarán: se toma la de la línea de contrato similar o la del documento del contrato y, si no, UD por defecto | 2 | estandar | `feature/F-119-unidad-por-defecto-desde-contrato` |
 | F-125 | Sin precio en el albarán, manda SIEMPRE el precio del PDF del contrato (1b) sobre el de la línea del contrato en Sigrid (1a), y se avisa de la diferencia | 2 | critico | `feature/F-125-manda-el-pdf-del-contrato` |
 | F-127 | Aviso cuando el nº de albarán leído no tiene el formato habitual de ese proveedor (p. ej. le falta el primer dígito) | 2 | estandar | `feature/F-127-aviso-formato-numero-albaran` |
+| F-134 | El enderezado (deskew) del preproceso de imágenes no funciona con OpenCV 5: ninguna página escaneada se endereza en producción | 2 | estandar | `feature/F-134-deskew-opencv5` |
 | F-120 | Banco de evals: instantánea de las partidas de cada obra (sigrid-api, solo lectura) para normalizar las partidas como producción antes de IA4 | 3 | critico | `feature/F-120-partidas-obra-banco` |
 | F-126 | Carga incompleta: el mínimo se compara con la suma de m³ de todo el albarán, no con cada partida por separado cuando el hormigón se reparte entre varias | 3 | critico | `feature/F-126-carga-incompleta-suma-albaran` |
 | F-130 | Valorar con la unidad del albarán: una cantidad en kg no se multiplica por un precio en m3 | 3 | estandar | `feature/F-130-valorar-con-unidad-del-albaran` |
@@ -234,6 +235,14 @@ estado **spec lista** · prioridad 2 · rigor `critico` · SDD sí · rama `feat
 INCIDENCIA DE PRODUCCIÓN (2026-12-03, correo «0716» de administración de obra, 5 albaranes de FEIMACO sin CIF en el papel): Feimaco no tiene contrato en la obra 0716, así que el atajo por nombre dentro de la obra no casa con nadie (similitud 0,00). Entonces decide la deducción por familia (_resolver_por_obra_y_familia, origen det_familia_obra): una sola palabra clave basta para elegir a un proveedor con contrato en la obra cuyo nombre no se parece en nada («TENAZA FERRALLA» ⇒ acero ⇒ MONTAJES COMPLUTUM; «SACA CONTENEDOR ESCOMBRO» ⇒ residuos ⇒ MAQUINAS OPEIN), y la canonización sustituye el nombre leído por el del contrato. En los otros 3, el paso 2 global (proveedores con algún contrato en Ruesma, sin fecha) empata a 1,00 entre dos fichas de prv con la misma razón social y no elige. Medido en el datamart (solo lectura): solo una de ellas (la de «(FEYMACO)») tiene albaranes y facturas en los últimos 2 años, y ninguna en la 0716.
 
 DECISIÓN DEL HUMANO (2026-12-04): la deducción por familia no tiene sentido en ese punto. Cadena nueva cuando no hay CIF válido: (1) nombre entre los proveedores con contrato en la obra (como hoy); (2) NUEVO: nombre entre los proveedores a los que se ha albaranado o facturado en esa obra aunque no tengan contrato; (3) NUEVO: si no, nombre entre los proveedores con albaranes o facturas en los últimos 2 años (sustituye al global actual, que mira contratos sin fecha). Mismo criterio de similitud y de empate de F-073 (umbral y margen; en empate no se elige). Familia: nunca elige contra una razón social leída; se queda solo para desempatar entre empatados por nombre (F-080) y, a decidir en la spec, cuando no se leyó nombre. Las consultas son de solo lectura vía sigrid-api /api/sql/read (tablas de albaranes y facturas de proveedor: ver azure-apps/sigrid_tablas.md); medir tiempo y filas y valorar caché de la lista de 2 años. Actualizar azure-apps/albaranes.md si se consumen tablas nuevas. Servicio: sv3. FUERA: corregir los 5 merges de la 0716 (lo hace el revisor en sv4). RELACIONADAS: F-073, F-080, F-063, F-052, F-062, F-114.
+
+### F-134 · El enderezado (deskew) del preproceso de imágenes no funciona con OpenCV 5: ninguna página escaneada se endereza en producción
+
+estado **pendiente** · prioridad 2 · rigor `estandar` · SDD sí · rama `feature/F-134-deskew-opencv5`
+
+INCIDENCIA DE PRODUCCIÓN (2026-12-10, revisada por el líder a petición del humano). En OpenCV 5.0, cv2.HoughLinesP devuelve (N, 4) en vez de (N, 1, 4). En ruesma_comun/imaging/preprocess.py (_enderezar), «for x1, y1, x2, y2 in lineas[:, 0]» lanza «cannot unpack non-iterable numpy.int32 object»; el except lo deja en un aviso y la página sigue sin enderezar. sv2 pide opencv-python-headless>=4.9 sin tope, así que la imagen se construyó con OpenCV 5. Log Analytics de ca-sv2-extraccion (desde el 2026-11-10, inicio de la retención): 1808 páginas escaneadas preprocesadas, 1658 «deskew fallo» por este motivo, 0 enderezadas, en las revisiones r20261031-0054 y r20261110-1643. Impacto bajo: con el arreglo, 6 de los 60 PDF de evals se enderezarían (ángulos de 0,5° a 1°); la extracción no se rompe.
+
+PROPUESTA: (1) lineas.reshape(-1, 4), válido con los dos formatos; (2) un test con una página sintética inclinada unos 2° que compruebe que se gira (hoy ningún test lo detecta); (3) tope opencv-python-headless>=4.9,<6 en requirements.txt de sv2; (4) evals de IA1 antes de desplegar sv2, porque cambia la imagen que recibe la IA en cerca del 10 % de los escaneados. Fuera de alcance: la copia suelta PycharmProjects/albaranes-comun (anterior al monorepo, sin git), que no se despliega. Entra después de cerrar F-128.
 
 ### F-104 · sv9 y sv4 entienden los códigos del contrato v8.3 de sigrid-api (F-015): proveedor_no_encontrado, proveedor_ambiguo y retencion_no_soportada a alta a mano; avisos retencion_del_contrato y cabecera_sin_dato informativos
 
