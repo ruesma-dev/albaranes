@@ -1695,6 +1695,20 @@
         "sv2-api"
       ],
       "branch": "feature/F-134-deskew-opencv5"
+    },
+    {
+      "id": "F-135",
+      "title": "Alta en Sigrid: un número de albarán repetido de otro año u otra obra no es un duplicado; el posible duplicado se avisa con un «confirmar» y nunca impide registrar",
+      "description": "INCIDENCIA DE PRODUCCIÓN (2026-12-10, correo de Administración de Obra sobre Hormigones MAT, obra 0720, cierre de noviembre). sv9, antes de la previa (R14 de F-053), busca en Sigrid un albarán del mismo CIF con el mismo número (SQL_BUSCAR_ALBARANES en infrastructure/sigrid/sigrid_api_alta_client.py) SIN mirar fecha ni obra; si lo encuentra deja el alta en ya_en_sigrid («Ya estaba en Sigrid») y no registra. MAT reinicia la numeración cada año: 13 de los 14 albaranes del correo casan con albaranes de MAT de diciembre de 2024 de las obras 0665 y 0686, ya facturados. Medido en sv4 (solo lectura) el 2026-12-10: 65 aprobados en ya_en_sigrid, de ellos 30 casan solo con un albarán de otro año (26 de Hormigones MAT y 4 de Forjados Marfe) y 35 con altas a mano de 2026. Además: el 20636 del correo está en Sigrid como 20635 (AC26/35054): comprobar si la IA leyó mal el número.\n\nDECISIÓN DEL HUMANO (2026-12-10): (1) un albarán de Sigrid con el mismo número solo cuenta como posible duplicado si es del MISMO AÑO Y DE LA MISMA OBRA; si no, se da por bueno y se registra; (2) aun así, al registrar se avisa con un «confirmar» en la ficha (sv4) cuando haya albaranes con el mismo número en Sigrid, diciendo cuáles; (3) en ningún caso impide registrar: lo que el revisor confirma se registra. A decidir en la spec: dónde vive la consulta para el aviso previo (sv4 vía sigrid-api antes de publicar a q-feedback, o sv9 en dos pasos), qué pasa con ya_en_sigrid (deja de ser un estado que corta el alta o queda solo para el mismo año y obra sin confirmar), el año (fecha del albarán dca.fecdoc frente a con.fec) y cómo se relanzan los 30 albaranes ya marcados por error (reintentar desde la ficha o script puntual), coordinándolo con Administración si los registra a mano para el cierre. Servicios: sv9 y sv4. RELACIONADAS: F-053, F-069, F-106.",
+      "status": "pending",
+      "sdd": true,
+      "rigor": "critico",
+      "priority": 1,
+      "servicios": [
+        "sv9-alta-sigrid",
+        "sv4-front"
+      ],
+      "branch": "feature/F-135-duplicado-sigrid-anio-obra"
     }
   ]
 }
