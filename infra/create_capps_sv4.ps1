@@ -26,7 +26,7 @@ $KVURI      = "https://$KV.vault.azure.net/secrets"
 $STORAGEQ   = "https://stalbaranesrs9k2.queue.core.windows.net"
 $MI_CLIENTID= "REDACTADO-VER-COPIA-LOCAL"
 $PGHOST     = "psql-albaranes-rs9k2.postgres.database.azure.com"
-$SP_DRIVE   = "b!1MGRgCm-hU2ZQzBy5nJKU0IHpwhGorZHmWz-yozHEtpEwh0tlcBwQqMKgTOZjcR_"
+$SP_DRIVE   = "REDACTADO-VER-COPIA-LOCAL"
 $SIGRID_URL = "https://func-sigridapi-dev-huyke.azurewebsites.net"
 $SIGRID_DB  = ""   # opcional: BBDD Sigrid (misma que sv3). Vacio = dropdowns OFF, entrada manual
 
