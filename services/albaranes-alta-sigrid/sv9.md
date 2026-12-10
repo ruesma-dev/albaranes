@@ -67,6 +67,24 @@ del proveedor **normalizado** en los dos lados (mayúsculas, sin espacio, `.`,
 `-` ni `/`; `UPPER` y `REPLACE` anidados en T-SQL y `normalizar_referencia` en
 Python). `2.172.946` casa con `2172946`; un número que se queda vacío no busca.
 
+**Solo el mismo año (F-136, 2026-12-10).** Hay proveedores que reinician la
+numeración cada año: su número de este año casaba con el de años anteriores y el
+alta se quedaba en `ya_en_sigrid` sin registrar. La búsqueda solo casa albaranes
+de Sigrid cuya fecha (`dca.fecdoc`; si es 0 o nula, `con.fec`) cae en el **mismo
+año natural** que `fecha_albaran` de la petición
+(`SQL_BUSCAR_ALBARANES_MISMO_ANIO`, entre `AAAA0101` y `AAAA1231`). Sin
+`fecha_albaran` válida, la búsqueda de siempre, sin filtro de año. Uno de otro año
+ya no corta: el alta sigue a la previa. La obra y el aviso con «confirmar» en la
+ficha son de F-135.
+
+**`ya_en_sigrid` se reprocesa (F-136 R4).** Un `accion="alta"` sobre un alta en
+`ya_en_sigrid` se **procesa** de nuevo (antes R7 lo ignoraba): reclama la fila
+(`en_curso`, intentos + 1, historial), rehace la petición y vuelve a buscar, ya con
+el filtro de año. Para relanzar un falso duplicado basta **Desaprobar y Aprobar**
+en sv4: `ya_en_sigrid` no bloquea el desaprobar y el paso a aprobado publica
+`q-feedback`. `ya_en_sigrid` sigue fuera de `ESTADOS_ALTA_REPETIBLES` de comun: sv4
+no ofrece «Solicitar alta» para él.
+
 Estado de cada alta: tabla `albaran_altas_sigrid` (la crea sv3, la escribe solo
 sv9, la lee sv4). Producto de las líneas sin vincular: columna
 `albaran_line_valuations.producto_sigrid` (la crea sv6) o el del mapeo
