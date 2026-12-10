@@ -115,3 +115,40 @@ Regla de decisión propuesta:
    **D** queda como último recurso, por el coste.
 3. **Aparte, Administración:** corregir a mano en Sigrid los albaranes de Feymaco
    registrados con el número recortado.
+
+## 6. Medida de A y B (2026-12-10, pasadas del humano)
+
+IA1 con Gemini (`gemini-4-argon`), 58 casos (con FER-004), código de `dev` del
+2026-12-10. Referencia: la pasada de IA1 del 2026-12-08 (57 casos, sin FER-004),
+que lleva el preproceso actual. Informes en el scratchpad del líder, no versionados.
+
+| | Referencia | A (`PREPROCESO_ILUMINACION=false`) | B (`PREPROCESO_IMAGEN=false`) |
+|---|---|---|---|
+| Verdes | 27 de 57 | 29 de 58 | 29 de 58 |
+| Fallos de número | 12 | 11 | 11 |
+| Fallos de fecha | 3 | 1 | 3 |
+| Feymaco (FER-001 a FER-004) | 1 verde de 3 | **4 verdes de 4** | 1 verde de 4 |
+| Fallos de cantidad | 0 | **2** (HOR-017: 3 ⇒ 8; GEN-002: 22 ⇒ 29) | 0 |
+
+- **A** arregla Feymaco: FER-004 lee 2.187.820 y aciertan también las fechas de
+  FER-001 y FER-002. A cambio, **lee mal dos cantidades**. En HOR-017 se ve por
+  qué: sin normalizar, la página queda gris y con poco contraste, y el «3» de
+  «M³ solicitados» se lee «8». Una cantidad mal leída cuesta más que un número
+  de albarán.
+- **B** empeora Feymaco: falla las fechas de FER-001 y FER-002 y los números de
+  FER-002 y FER-003. Se descarta.
+- Los números de RES-010 a RES-019 fallan igual en las tres pasadas: la IA lee
+  el número largo con prefijo. No es cosa del preproceso.
+- Con una sola pasada por opción el ruido es grande, pero el patrón coincide con
+  lo que se ve en las imágenes: la normalización ayuda en papel gris y daña el
+  trazo débil.
+
+**Decisión propuesta: no cambiar ninguna variable en producción.** Ir a **C1**
+en F-134, que conserva la normalización y saca el punto blanco del fondo para
+que el trazo débil no pase a blanco. Criterio de aceptación: Feymaco como en A,
+sin perder las cantidades de la referencia.
+
+**Fallo del runner que se vio aquí:** con `--fases IA1`, `evals/runner.py` lanza
+igualmente la valoración con IA real (`_corrida_valoracion_real`, sin mirar
+`fases`). Eso alarga cada pasada en más de una hora y gasta llamadas que esta
+prueba no necesita. Se arregla dentro de F-134, con su test.
