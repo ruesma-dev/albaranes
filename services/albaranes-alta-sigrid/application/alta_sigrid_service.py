@@ -389,9 +389,12 @@ class AltaSigridService:
             paso.peticion[CLAVE_RESOLUCION] = resolucion
         self._guardar(document_id, paso, self._resultado(EstadoAlta.EN_CURSO, paso))
 
-        # 2. Alta a mano del mismo albarán en Sigrid (R14).
+        # 2. Alta a mano del mismo albarán en Sigrid (R14), solo del mismo año
+        #    natural que el albarán (F-136 R1–R3: hay proveedores que reinician
+        #    la numeración cada año).
         encontrados = self._sigrid.buscar_albaranes(
             peticion.cif_proveedor, peticion.su_referencia, peticion.referencia_externa,
+            fecha_albaran=peticion.fecha_albaran,
         )
         if encontrados:
             primero = encontrados[0]

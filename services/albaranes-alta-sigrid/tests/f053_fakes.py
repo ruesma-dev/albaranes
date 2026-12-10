@@ -32,6 +32,7 @@ from domain.ports.alta_repository import AltaRepository
 from domain.ports.pdf_port import PdfAlbaranPort, PdfNoDisponibleError
 from domain.ports.sigrid_alta_port import SigridAltaPort
 from domain.services.reclamacion import decidir
+from domain.services.validador_alta import anio_natural
 
 AHORA = datetime(2026, 10, 6, 9, 0, tzinfo=UTC)
 DESDE = datetime(2026, 10, 1, tzinfo=UTC)
@@ -130,12 +131,20 @@ class SigridFalso(SigridAltaPort):
     adjunto: ResultadoAdjunto = field(default_factory=lambda: ResultadoAdjunto(True, gra_ide=555))
     llamadas: list[tuple] = field(default_factory=list)
     fallar_en: set[str] = field(default_factory=set)
+    #: F-136 R1: la ``fecha_albaran`` de cada búsqueda de altas a mano.
+    fechas_buscadas: list = field(default_factory=list)
 
-    def buscar_albaranes(self, cif, referencia, referencia_externa):
+    def buscar_albaranes(self, cif, referencia, referencia_externa, fecha_albaran=None):
         self.llamadas.append(("buscar_albaranes", cif, referencia, referencia_externa))
+        self.fechas_buscadas.append(fecha_albaran)
         if "buscar_albaranes" in self.fallar_en:
             raise Explota("sql/read caído")
-        return list(self.encontrados)
+        # F-136 R1: como el SQL, con fecha válida solo el mismo año natural. Aquí
+        # ``fec`` hace de fecha de Sigrid; sin ella el doble no descarta (lo que
+        # importa en estos tests es el año, no el hueco de fechas).
+        anio = anio_natural(fecha_albaran)
+        return [a for a in self.encontrados
+                if anio is None or a.fec is None or a.fec // 10000 == anio]
 
     def existe_concepto(self, ide):
         self.llamadas.append(("existe_concepto", ide))

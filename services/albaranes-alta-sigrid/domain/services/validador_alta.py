@@ -132,6 +132,21 @@ def normalizar_referencia(numero: str | None) -> str:
     return texto
 
 
+def anio_natural(fecha_albaran: object) -> int | None:
+    """Año natural de una ``fecha_albaran`` ``AAAAMMDD`` (F-136 R1), o ``None``
+    si falta o no es una fecha válida: entonces la búsqueda de altas a mano va
+    sin filtro de año, como antes de F-136."""
+    if fecha_albaran is None or isinstance(fecha_albaran, bool):
+        return None
+    texto = str(fecha_albaran).strip()
+    if len(texto) != 8 or not texto.isdigit():
+        return None
+    try:
+        return date(int(texto[:4]), int(texto[4:6]), int(texto[6:])).year
+    except ValueError:
+        return None
+
+
 def _texto(valor: str | None) -> str:
     return (valor or "").strip()
 

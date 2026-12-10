@@ -43,7 +43,11 @@ from domain.models.alta_models import (
     TipoFallo,
 )
 from domain.ports.sigrid_alta_port import SigridAltaPort
-from domain.services.validador_alta import SEPARADORES_REFERENCIA, normalizar_referencia
+from domain.services.validador_alta import (
+    SEPARADORES_REFERENCIA,
+    anio_natural,
+    normalizar_referencia,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +68,16 @@ SQL_BUSCAR_ALBARANES = (
     "SELECT c.ide, c.cod, c.fec FROM dbo.con c JOIN dbo.dca d ON d.ide = c.ide "
     f"WHERE c.tip = 14 AND d.entcif = ? AND UPPER({_ENTREF_NORMALIZADO}) = ? "
     "AND ISNULL(d.synckey, '') <> ?"
+)
+#: F-136 R1: la misma búsqueda, limitada al AÑO NATURAL de ``fecha_albaran``.
+#: La fecha del albarán de Sigrid es ``dca.fecdoc`` y, si es 0 o nula,
+#: ``con.fec`` (enteros ``AAAAMMDD``; en Sigrid 0 = sin fecha). Un albarán de
+#: Sigrid sin ninguna de las dos no cae en ningún año: no casa. Parámetros
+#: extra: ``AAAA0101`` y ``AAAA1231``.
+SQL_BUSCAR_ALBARANES_MISMO_ANIO = (
+    SQL_BUSCAR_ALBARANES
+    + " AND (CASE WHEN ISNULL(d.fecdoc, 0) <> 0 THEN d.fecdoc ELSE ISNULL(c.fec, 0) END)"
+    " BETWEEN ? AND ?"
 )
 #: R28: ¿sigue en Sigrid el albarán de compra?
 SQL_EXISTE_CONCEPTO = "SELECT ide FROM dbo.con WHERE ide = ? AND tip = 14"
@@ -209,15 +223,20 @@ class SigridApiAltaClient(SigridAltaPort):
 
     def buscar_albaranes(
         self, cif: str, referencia: str, referencia_externa: str,
+        fecha_albaran: int | None = None,
     ) -> list[AlbaranSigrid]:
         numero = normalizar_referencia(referencia)
         if not numero:
             # Solo separadores: casaría con cualquier ``entref`` vacío.
             return []
-        filas = self._leer(
-            SQL_BUSCAR_ALBARANES, [cif, numero, referencia_externa],
-            "f053-altas-a-mano", MAX_FILAS_BUSQUEDA,
-        )
+        sql: str = SQL_BUSCAR_ALBARANES
+        parametros: list[Any] = [cif, numero, referencia_externa]
+        anio = anio_natural(fecha_albaran)
+        if anio is not None:
+            # F-136 R1: solo el mismo año natural; sin fecha válida, como antes.
+            sql = SQL_BUSCAR_ALBARANES_MISMO_ANIO
+            parametros += [anio * 10000 + 101, anio * 10000 + 1231]
+        filas = self._leer(sql, parametros, "f053-altas-a-mano", MAX_FILAS_BUSQUEDA)
         return [
             AlbaranSigrid(
                 ide=int(f["ide"]), cod=str(f.get("cod") or ""),
