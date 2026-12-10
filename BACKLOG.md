@@ -3,18 +3,17 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **133 features**, 87 abiertas y 46 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 6 en Spec aprobada, 0 en To do, 74 en Backlog y 46 en Done.
+Resumen: **134 features**, 88 abiertas y 46 terminadas. Por columna: 0 en Review, 7 en Blocked, 1 en In progress, 6 en Spec aprobada, 0 en To do, 74 en Backlog y 46 en Done.
 
 ## Review
 
-| # | Feature | La tiene | Prioridad | Rigor | Rama |
-|---|---|---|---|---|---|
-| F-128 | Alta en Sigrid: IVA por línea decidido por la app (21 % por defecto, 10 % residuos y agua, editable en la ficha) y sin arrastrar la medición desglosada de otra línea | humano | 1 | critico | `feature/F-128-iva-alta-sigrid` |
+_Nada esperando revisión._
 
 ## Blocked
 
 | # | Feature | Prioridad | Rigor | Rama |
 |---|---|---|---|---|
+| F-128 | Alta en Sigrid: IVA por línea decidido por la app (21 % por defecto, 10 % residuos y agua, editable en la ficha) y sin arrastrar la medición desglosada de otra línea | 1 | critico | `feature/F-128-iva-alta-sigrid` |
 | F-110 | El alta en Sigrid manda el precio unitario sin descuento, el % de descuento de la línea y el importe ya descontado (albaranes de CECOIS) | 2 | critico | `feature/F-110-descuento-linea-sigrid` |
 | F-104 | sv9 y sv4 entienden los códigos del contrato v8.3 de sigrid-api (F-015): proveedor_no_encontrado, proveedor_ambiguo y retencion_no_soportada a alta a mano; avisos retencion_del_contrato y cabecera_sin_dato informativos | 3 | critico | `feature/F-104-codigos-contrato-v83` |
 | F-086 | Opus 5.5 en IA3: sv5 valora con claude-opus-5-5 sin forzar la herramienta, cuando el banco de F-084 demuestre que mejora a gpt-6.1-sol | 6 | critico | `feature/F-086-opus-ia3` |
@@ -24,7 +23,9 @@ Resumen: **133 features**, 87 abiertas y 46 terminadas. Por columna: 1 en Review
 
 ## In progress
 
-_Ninguna feature en implementación._
+| # | Feature | La tiene | Prioridad | Rigor | Rama |
+|---|---|---|---|---|---|
+| F-136 | Parche urgente de sv9: la búsqueda de «alta a mano» en Sigrid solo mira el mismo año, y un «Ya estaba en Sigrid» se reprocesa al volver a aprobar | implementer | 1 | estandar | `feature/F-136-hotfix-duplicado-mismo-anio` |
 
 ## Spec aprobada
 
@@ -181,7 +182,7 @@ ORIGEN (el humano, 2026-11-17, «apunta como importante»): albarán db47e7b3-99
 
 ### F-128 · Alta en Sigrid: IVA por línea decidido por la app (21 % por defecto, 10 % residuos y agua, editable en la ficha) y sin arrastrar la medición desglosada de otra línea
 
-estado **en revisión humana** · spec aprobada el 2026-11-30 · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-128-iva-alta-sigrid`
+estado **bloqueada** · spec aprobada el 2026-11-30 · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-128-iva-alta-sigrid`
 
 ORIGEN (avisos del humano, 2026-11-26): (1) un albarán sin contrato, con un pie que decía IVA 21 %, se registró en Sigrid con IVA 0 %; (2) un albarán con líneas vinculadas al contrato se registró con un «detalle de unidades» (medición desglosada, «0,75 parcial») que no es suyo. CAUSA COMÚN (medida): sigrid-api monta cada dcapro partiendo de una copia de una línea anterior del producto. Sin vincular: el IVA es el de la última dcapro del mismo producto y proveedor (L8b; sin ella, L8 de cualquier proveedor), que puede ser una previsión o proforma al 0 %, y el error se contagia a la siguiente alta. Vinculada: la plantilla es la última dcapro del producto en todo Sigrid (L8, cualquier proveedor u obra, también proformas) y `med`/`canmed` no se limpian (en las sin vincular sí, `_RESETEO_SIN_VINCULAR`). sv9 no manda IVA: la petición de alta no tiene ese campo. DECISIONES DEL HUMANO (2026-11-26): D1 la línea dada de alta NO arrastra de otra línea la medición desglosada (`med`, `canmed`) ni ningún otro dato que no sea suyo (la lista de campos sale de F-129); D2 el IVA lo decide la app por línea y es 21 % por defecto; D3 10 % por defecto en las líneas de gestión de residuos y en las de agua; el resto de productos del mismo albarán (p. ej. el cartón o los envases que vienen en un albarán de agua) siguen al 21 %; D3 bis (OK del humano, 2026-11-26) los alimentos de esos albaranes (p. ej. el café) también al 10 %, y en residuos el alquiler del contenedor que va con el servicio de retirada al 10 % (pendiente de confirmar con administración); D5 (2026-11-26) PRECEDENCIA: si el albarán dice el IVA se usa ese: primero el de la línea si viene impreso por línea (hoy sv2 no lo lee: campo nuevo en la extracción), después el tipo del pie (`cabecera.tipo_iva_pct`, que ya se lee) cuando el pie trae un único tipo, y solo si el albarán no lo dice, el por defecto de D2/D3/D3 bis; D4 la ficha (sv4) tiene una COLUMNA de IVA en «Líneas a Sigrid», con el valor de D5 ya puesto, y en la ficha (sv4) el IVA se puede cambiar línea a línea antes de aprobar, y lo que quede es lo que sv9 manda a Sigrid. PIEZAS: sv4 (columna IVA editable por línea en «Líneas a Sigrid», con su valor por defecto y la cuota y el total con IVA de la previa recalculados), sv6 o sv9 (asignación del IVA por defecto por línea según D2/D3), sv9 (manda el IVA de cada línea), sigrid-api (OTRO PROYECTO: aceptar IVA por línea en la petición de alta y limpiar `med`/`canmed` y los demás campos ajenos también en las vinculadas; se propone y se coordina con su sesión, no se edita desde aquí). Complemento: aviso en la ficha cuando el IVA de la previa no cuadra con el leído en el pie. A RESOLVER EN LA SPEC (con lo que mida F-129): pie con varios tipos de IVA (no aplicar el del pie; ¿leer el desglose?); IVA leído que no es un tipo válido (avisar, no inventar); cómo se reconoce una línea de residuos o de agua (familia del albarán, IA por línea, producto de Sigrid), coherente con que la clasificación la decide la IA; si en las vinculadas manda el IVA del contrato o el de D2/D3; los tipos que ofrece el selector (21, 10, 4, 0/exento) y su ivaide en dbo.iva; el caso de inversión del sujeto pasivo; qué se hace con las altas ya registradas. Casos de prueba: albarán con IVA 10 % en el pie (todas al 10 %), albarán con IVA por línea (cada una el suyo), albarán sin IVA impreso (por defecto), sin vincular con la última línea del producto al 0 % (alta al 21 %), línea de residuos (10 %), albarán de agua con una línea de cartón (10 % y 21 %), IVA cambiado a mano en la ficha (se manda el cambiado), vinculada cuya última línea del producto tenía medición desglosada (alta sin ella). DEPENDENCIA (respuesta de sigrid-api, 2026-11-26): la petición está recibida y entrará en su backlog como pending, sin ID ni fecha, detrás de su feature activa; toca su contrato congelado y avisarán con el contrato del campo antes de implementarlo. NO se adapta sv9 hasta tener ese contrato. ACTUALIZACIÓN (2026-11-26): en sigrid-api ya es su F-025 (rama feature/F-025-albaran-iva-por-linea), comprometida con prioridad 1 y con la spec en redacción; el contrato del campo lo propone su spec y lo aprueba el humano antes de implementarlo.
 
@@ -206,6 +207,14 @@ estado **pendiente** · prioridad 1 · rigor `critico` · SDD sí · rama `featu
 INCIDENCIA DE PRODUCCIÓN (2026-12-10, correo de Administración de Obra sobre Hormigones MAT, obra 0720, cierre de noviembre). sv9, antes de la previa (R14 de F-053), busca en Sigrid un albarán del mismo CIF con el mismo número (SQL_BUSCAR_ALBARANES en infrastructure/sigrid/sigrid_api_alta_client.py) SIN mirar fecha ni obra; si lo encuentra deja el alta en ya_en_sigrid («Ya estaba en Sigrid») y no registra. MAT reinicia la numeración cada año: 13 de los 14 albaranes del correo casan con albaranes de MAT de diciembre de 2024 de las obras 0665 y 0686, ya facturados. Medido en sv4 (solo lectura) el 2026-12-10: 65 aprobados en ya_en_sigrid, de ellos 30 casan solo con un albarán de otro año (26 de Hormigones MAT y 4 de Forjados Marfe) y 35 con altas a mano de 2026. Además: el 20636 del correo está en Sigrid como 20635 (AC26/35054): comprobar si la IA leyó mal el número.
 
 DECISIÓN DEL HUMANO (2026-12-10): (1) un albarán de Sigrid con el mismo número solo cuenta como posible duplicado si es del MISMO AÑO Y DE LA MISMA OBRA; si no, se da por bueno y se registra; (2) aun así, al registrar se avisa con un «confirmar» en la ficha (sv4) cuando haya albaranes con el mismo número en Sigrid, diciendo cuáles; (3) en ningún caso impide registrar: lo que el revisor confirma se registra. A decidir en la spec: dónde vive la consulta para el aviso previo (sv4 vía sigrid-api antes de publicar a q-feedback, o sv9 en dos pasos), qué pasa con ya_en_sigrid (deja de ser un estado que corta el alta o queda solo para el mismo año y obra sin confirmar), el año (fecha del albarán dca.fecdoc frente a con.fec) y cómo se relanzan los 30 albaranes ya marcados por error (reintentar desde la ficha o script puntual), coordinándolo con Administración si los registra a mano para el cierre. Servicios: sv9 y sv4. RELACIONADAS: F-053, F-069, F-106.
+
+### F-136 · Parche urgente de sv9: la búsqueda de «alta a mano» en Sigrid solo mira el mismo año, y un «Ya estaba en Sigrid» se reprocesa al volver a aprobar
+
+estado **en curso** · prioridad 1 · rigor `estandar` · SDD no · rama `feature/F-136-hotfix-duplicado-mismo-anio`
+
+URGENCIA (2026-12-10, cierre de noviembre; decisión del humano: parche aparte de F-135, rigor estándar, sin spec). Causa en F-135: SQL_BUSCAR_ALBARANES (sv9, infrastructure/sigrid/sigrid_api_alta_client.py) casa por CIF + número sin fecha ni obra, y los proveedores que reinician la numeración cada año (Hormigones MAT) quedan en ya_en_sigrid sin registrar: 30 falsos duplicados medidos (26 MAT, 4 Forjados Marfe).
+
+CRITERIOS DE ACEPTACIÓN. R1: la búsqueda de alta a mano solo casa albaranes de Sigrid cuya fecha (dca.fecdoc; si es 0 o nula, con.fec) cae en el MISMO AÑO natural que fecha_albaran de la petición; con fecha_albaran ausente o ilegible se busca como hoy, sin filtro de año. R2: un albarán de otro año con el mismo número ya no deja el alta en ya_en_sigrid: sigue a la previa. R3: uno del mismo año sigue en ya_en_sigrid, como hoy. R4: un mensaje de q-feedback (nueva aprobación) sobre un alta en ya_en_sigrid se PROCESA de nuevo (antes R7 lo ignoraba), sin tocar el resto de reglas de reclamacion.py ni ESTADOS_ALTA_REPETIBLES de comun. R5: solo cambia sv9 (no sv4 ni comun): se despliega sv9 sola. R6: tests unitarios de R1–R4 sin red ni BBDD; init.sh en verde. FUERA: la obra y el aviso con «confirmar» (F-135). Tras desplegar, Administración relanza los 30 con Desaprobar y Aprobar.
 
 ### F-110 · El alta en Sigrid manda el precio unitario sin descuento, el % de descuento de la línea y el importe ya descontado (albaranes de CECOIS)
 
