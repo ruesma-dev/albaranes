@@ -128,12 +128,13 @@ def test_f136_r2_mismo_numero_de_otro_anio_sigue_a_la_previa(modo):
     sigrid = SigridFalso(
         encontrados=[AlbaranSigrid(ide=8800001, cod="AC24/900", fec=20241203)],
         previa=previa_ok(_peticion(d)),
-        grabacion=previa_ok(_peticion(d), estado="registrado"),
+        grabacion=previa_ok(_peticion(d), estado="creado"),
     )
     repo = RepoFalso()
     doc = repo.anadir(d)
     resultado = _servicio(repo, sigrid, modo).procesar(doc, AccionAlta.ALTA)
-    assert resultado.estado is not EstadoAlta.YA_EN_SIGRID
+    esperado = EstadoAlta.SIMULADO if modo is ModoAlta.SIMULACION else EstadoAlta.REGISTRADO
+    assert resultado.estado is esperado
     assert sigrid.operaciones()[:2] == ["buscar_albaranes", "alta_albaran"]
 
 

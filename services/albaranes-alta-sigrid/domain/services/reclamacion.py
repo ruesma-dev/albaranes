@@ -10,7 +10,9 @@ merge (``FOR UPDATE``), con lo que acaba de leer del documento y del alta.
 - ``alta``:
   - sin alta, o en ``no_admitido``/``revisar``/``error``/``simulado``/``anulado``
     ⇒ ``procesar`` (R5);
-  - ``ya_en_sigrid`` ⇒ ``ignorar`` (R7);
+  - ``ya_en_sigrid`` ⇒ ``procesar`` (F-136 R4: un mensaje de alta, la nueva
+    aprobación, lo reprocesa; antes R7 lo ignoraba). No entra en
+    ``ESTADOS_ALTA_REPETIBLES`` de comun: sv4 no ofrece «Solicitar alta»;
   - ``registrado``: con el adjunto colgado ⇒ ``ignorar`` (R7); si no,
     ``solo_adjunto`` (R23);
   - ``en_curso``/``incierto`` sin pasar la Espera desde el último intento ⇒
@@ -99,7 +101,8 @@ def _decidir(
     if alta is None or alta.estado in _REPETIBLES:
         return Reclamacion(Decision.PROCESAR, alta)
     if alta.estado is EstadoAlta.YA_EN_SIGRID:
-        return Reclamacion(Decision.IGNORAR, alta, "ya estaba en Sigrid")
+        # F-136 R4: se vuelve a buscar en Sigrid (ya solo el mismo año, R1).
+        return Reclamacion(Decision.PROCESAR, alta)
     if alta.estado is EstadoAlta.REGISTRADO:
         if alta.adjunto_estado is AdjuntoEstado.COLGADO:
             return Reclamacion(Decision.IGNORAR, alta, "registrado con el adjunto colgado")
