@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **132 features**, 86 abiertas y 46 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 6 en Spec aprobada, 0 en To do, 73 en Backlog y 46 en Done.
+Resumen: **133 features**, 87 abiertas y 46 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 6 en Spec aprobada, 0 en To do, 74 en Backlog y 46 en Done.
 
 ## Review
 
@@ -48,6 +48,7 @@ _Nada comprometido._
 | F-121 | Importe de línea leído como precio neto unitario: la línea no cuadra; detectarlo, corregirlo y que «Recalcular importe» sea la opción por defecto | 1 | estandar | `feature/F-121-importe-leido-es-precio-neto` |
 | F-129 | Estudio previo a F-128: medir el daño del IVA y de los datos arrastrados en las altas a Sigrid y acordar con sigrid-api el IVA por línea | 1 | estandar | `feature/F-129-estudio-iva-alta-sigrid` |
 | F-133 | Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración | 1 | estandar | `feature/F-133-sin-contrato-lineas-a-sigrid` |
+| F-135 | Alta en Sigrid: un número de albarán repetido de otro año u otra obra no es un duplicado; el posible duplicado se avisa con un «confirmar» y nunca impide registrar | 1 | critico | `feature/F-135-duplicado-sigrid-anio-obra` |
 | F-118 | Incremento sin tarifa: la valoración pone importe 0, no null, y el albarán se puede aprobar | 2 | estandar | `feature/F-118-incremento-sin-tarifa-importe-cero` |
 | F-119 | Línea sin unidad en el albarán: se toma la de la línea de contrato similar o la del documento del contrato y, si no, UD por defecto | 2 | estandar | `feature/F-119-unidad-por-defecto-desde-contrato` |
 | F-125 | Sin precio en el albarán, manda SIEMPRE el precio del PDF del contrato (1b) sobre el de la línea del contrato en Sigrid (1a), y se avisa de la diferencia | 2 | critico | `feature/F-125-manda-el-pdf-del-contrato` |
@@ -197,6 +198,14 @@ estado **pendiente** · prioridad 1 · rigor `estandar` · SDD sí · rama `feat
 INCIDENCIA DE PRODUCCIÓN (2026-12-09, humano, documento 70fe966a-4305-4258-b26c-5f2d12411cdf en sv4): el albarán no tiene contrato. La ficha no lleva a «Líneas a Sigrid» (granate) las líneas grises que la IA leyó del albarán, y el revisor no tiene forma rápida de pasarlas. El botón «Copiar sin casar → Nueva» no aparece: en document_detail.html va dentro de {% if valuation %}, y sin contrato no hay valoración (o no genera líneas: «Valorar ahora» solo valora sin contrato cuando el albarán trae importes). Hoy el revisor tiene que dar a «Nueva línea» (la crea en blanco) y después a «Copiar sin casar».
 
 PETICIÓN DEL HUMANO: (1) sin contrato, las líneas leídas del albarán pasan SIEMPRE a líneas granate, sin acción del revisor; (2) «Copiar sin casar → Nueva» aparece aunque no haya valoración ni ninguna línea granate todavía. A decidir en la spec: dónde nace la copia automática (sv6 al valorar sin contrato, sv3 al persistir o sv4 al abrir la ficha) y qué pasa con precio e importe cuando el albarán no los trae (F-118: importe 0, no null), partida (sin partida = almacén, F-051) e IVA por línea (F-128). Diagnóstico primero, en solo lectura: por qué este documento no tiene valoración o líneas (estado del merge y de la valoración en la BBDD). Servicios: sv4 y, según el diagnóstico, sv6. RELACIONADAS: F-051, F-065, F-106, F-118, F-121, F-125, F-128.
+
+### F-135 · Alta en Sigrid: un número de albarán repetido de otro año u otra obra no es un duplicado; el posible duplicado se avisa con un «confirmar» y nunca impide registrar
+
+estado **pendiente** · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-135-duplicado-sigrid-anio-obra`
+
+INCIDENCIA DE PRODUCCIÓN (2026-12-10, correo de Administración de Obra sobre Hormigones MAT, obra 0720, cierre de noviembre). sv9, antes de la previa (R14 de F-053), busca en Sigrid un albarán del mismo CIF con el mismo número (SQL_BUSCAR_ALBARANES en infrastructure/sigrid/sigrid_api_alta_client.py) SIN mirar fecha ni obra; si lo encuentra deja el alta en ya_en_sigrid («Ya estaba en Sigrid») y no registra. MAT reinicia la numeración cada año: 13 de los 14 albaranes del correo casan con albaranes de MAT de diciembre de 2024 de las obras 0665 y 0686, ya facturados. Medido en sv4 (solo lectura) el 2026-12-10: 65 aprobados en ya_en_sigrid, de ellos 30 casan solo con un albarán de otro año (26 de Hormigones MAT y 4 de Forjados Marfe) y 35 con altas a mano de 2026. Además: el 20636 del correo está en Sigrid como 20635 (AC26/35054): comprobar si la IA leyó mal el número.
+
+DECISIÓN DEL HUMANO (2026-12-10): (1) un albarán de Sigrid con el mismo número solo cuenta como posible duplicado si es del MISMO AÑO Y DE LA MISMA OBRA; si no, se da por bueno y se registra; (2) aun así, al registrar se avisa con un «confirmar» en la ficha (sv4) cuando haya albaranes con el mismo número en Sigrid, diciendo cuáles; (3) en ningún caso impide registrar: lo que el revisor confirma se registra. A decidir en la spec: dónde vive la consulta para el aviso previo (sv4 vía sigrid-api antes de publicar a q-feedback, o sv9 en dos pasos), qué pasa con ya_en_sigrid (deja de ser un estado que corta el alta o queda solo para el mismo año y obra sin confirmar), el año (fecha del albarán dca.fecdoc frente a con.fec) y cómo se relanzan los 30 albaranes ya marcados por error (reintentar desde la ficha o script puntual), coordinándolo con Administración si los registra a mano para el cierre. Servicios: sv9 y sv4. RELACIONADAS: F-053, F-069, F-106.
 
 ### F-110 · El alta en Sigrid manda el precio unitario sin descuento, el % de descuento de la línea y el importe ya descontado (albaranes de CECOIS)
 
