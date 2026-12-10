@@ -130,15 +130,33 @@ verificar anulación). Tras el cambio, la suite de sv9: **1220 passed in 37.62s*
 
 ## Salida de `init.sh`
 
-PENDIENTE_INIT
+`bash harness/init.sh` desde el worktree (2026-12-10): **ENTORNO LISTO**, 0 KO.
+
+- Raíz: 3741 passed, 46 skipped (26 min 56 s). Por servicio: sv1 514, sv2 586,
+  sv3 1608, sv4 2562, sv5 149, sv6 706, **sv9 1220**, comun 1489 (+5 skipped),
+  todos en verde.
+- `PUERTA COBERTURA: 100.0% de 20 líneas cambiadas cubiertas (20/20, umbral 80%)`.
+- `PUERTA CARRIL: N/A (nivel estandar)` · `PUERTA TAMAÑO` dentro de topes ·
+  `CAPA E2E: N/A`.
+- Avisos previos (no bloquean): ruff 1532, features `blocked`, marcas
+  `[ADAPTAR]` de F-034/F-035, y que los servicios importan `ruesma_comun` del
+  árbol principal (comun no cambia en F-136).
+- Primera pasada en KO solo por entorno: el worktree no tenía
+  `services/albaranes-front/.venv` (venv declarado de sv4 en
+  `harness/servicios.json`), y sin esa suite la cobertura salía 0/20. Se creó
+  una **junction** a la del árbol principal, como la `.venv` raíz. **Al retirar
+  el worktree, quitar antes las dos junctions** (`.venv` y
+  `services/albaranes-front/.venv`): `git worktree remove` las sigue y vacía el
+  venv original.
 
 ## Evidencias
 
 | Evidencia | Valor |
 |---|---|
-| Tests de sv9 | 1220 passed in 37.62s (suite del servicio) |
+| Tests de sv9 | 1220 passed (37,6 s suelto; 117 s dentro de init.sh) |
+| Tests del monorepo | raíz 3741 passed + 46 skipped; resto de servicios en verde |
 | Tests nuevos | 24 (`test_f136_mismo_anio.py`) + 10 (`test_f136_reprocesar.py`) |
-| Cobertura de líneas cambiadas | ver `PUERTA COBERTURA` arriba |
+| Cobertura de líneas cambiadas | 100 % (20/20), `PUERTA COBERTURA` |
 | Mutación | no lanzada: la lanza el líder en la pasada de campaña tras el APPROVED |
 | Capa e2e | N/A (sin UI ni cambio en sv4) |
 
