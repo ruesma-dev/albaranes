@@ -2,7 +2,7 @@
   "caso_id": "GRA-002",
   "fase": "IA1",
   "libro": "IA1_extraccion.xlsx",
-  "sha256_libro": "4ff11165e3d27b5d83f61048097a5798ebad37053b320230915e2303bf92aabe",
+  "sha256_libro": "1262ef57419bf5a73267f211eb678d0910462af02673c6fe0374d887a5624e00",
   "tablas": {
     "cabeceras": [
       {
