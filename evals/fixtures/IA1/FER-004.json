@@ -1,0 +1,49 @@
+{
+  "caso_id": "FER-004",
+  "fase": "IA1",
+  "libro": "IA1_extraccion.xlsx",
+  "sha256_libro": "1262ef57419bf5a73267f211eb678d0910462af02673c6fe0374d887a5624e00",
+  "tablas": {
+    "cabeceras": [
+      {
+        "caso_id": "FER-004",
+        "comentario": "Caso del correo de Administracion 2026-12-10: la app leia 187.820 (impresion matricial palida, el preproceso borraba el '2.'); valores aprobados y registrados en Sigrid por el administrativo (F-134)",
+        "fecha": "2026-12-01",
+        "fichero_albaran": "FER-004.pdf",
+        "forma_pago": "@@NO_COMPARAR@@",
+        "numero_albaran": "2.187.820",
+        "obra_codigo": "@@NO_COMPARAR@@",
+        "obra_nombre": "@@NO_COMPARAR@@",
+        "proveedor_cif": "A28733558",
+        "proveedor_nombre": "FERRETERIA Y MAQUINARIA PARA LA CONSTRUCCION, S.A. (FEYMACO)"
+      }
+    ],
+    "lineas": [
+      {
+        "cantidad": 2,
+        "caso_id": "FER-004",
+        "codigo_imputacion": "37.01",
+        "comentario": null,
+        "descripcion_esperada": "GAFA SAFETOP TIPO BUZO PEXTREM 10500",
+        "descuentos": 40,
+        "importe": 13.9,
+        "num_linea": 1,
+        "precio_unitario": 11.584,
+        "unidad": "@@NO_COMPARAR@@"
+      },
+      {
+        "cantidad": 12,
+        "caso_id": "FER-004",
+        "codigo_imputacion": "37.01",
+        "comentario": null,
+        "descripcion_esperada": "MASCARILLA POLVO FFP3 31330 C/FILTRO",
+        "descuentos": 40,
+        "importe": 58.11,
+        "num_linea": 2,
+        "precio_unitario": 8.071,
+        "unidad": "@@NO_COMPARAR@@"
+      }
+    ]
+  },
+  "tipologia": "Ferreteria"
+}
