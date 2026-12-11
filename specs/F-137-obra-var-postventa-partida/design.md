@@ -1,170 +1,196 @@
-# F-137 · Obras VAR y de postventa — diseño
+# F-137 · Obras VAR y de postventa — diseño (v2, enmienda del 2026-12-11)
 
-**Rigor: `estandar`.** No cumple ningún disparador de `critico` de `CHECKPOINTS.md` («Niveles de rigor»):
-- no calcula ni registra dinero: cambia la partida que lee IA1, y una persona la revisa en sv4 antes del alta;
-- no escribe en producción ni en lo compartido;
-- no toca la seguridad;
-- no cambia ningún contrato: ni schema, ni mensajes, ni variables;
-- no cambia ninguna puerta.
+**Rigor: `critico`** (subido en la enmienda). Disparador 1 de `CHECKPOINTS.md`: la feature **registra dinero que se
+contabiliza**. sv6 decide ahora, con código nuevo, la partida final de las líneas de POSTV2
+(`codigo_partida_final`), y sv9 da de alta el coste en Sigrid contra esa partida. Es el mismo criterio con el que
+F-076 y F-117 (`normalizador_partidas.py`) se declararon `critico`. Las rutas sensibles
+(`config/prompts.yaml` y `albaran-valoracion-persist/application/services/**`) exigen `progress/evals_F-137.md`.
 
-El riesgo de calidad lo cubren las evals de R11–R13. `config/prompts.yaml` es ruta sensible: hace falta
-`progress/evals_F-137.md`.
-
-**Servicios:** sv2 (prompt). Tests de caracterización en comun, sv3 y sv2. Con D1 = (a), **comun no cambia**: el
-líder puede quitar `comun` de `servicios` en `features.json` al anotar D1. Sin DDL, sin mensajes, sin variables
-nuevas. Despliegue: solo sv2, tras las evals (§7).
+**Servicios:** sv2 (prompt), comun (función nueva) y sv6 (la usa). Sin DDL, sin mensajes, sin variables nuevas.
+Despliegue: comun ⇒ sv6 ⇒ sv2 (§7).
 
 ## 1. Medida previa (2026-12-11, solo lectura)
 
-- **Albarán de Discoin** (lo midió el líder): obra VAR, 12 líneas, todas sin `codigo_imputacion` en el merge.
-- **Obra VAR** (`/api/sigrid/partidas?obra=VAR` de sv4): 125 hojas en los capítulos CD, CI y CP. En CD hay trabajos
-  pequeños numerados; el cod `30` es la hoja `CD.30`, con `cod_repetido: false`.
-- **Data mart** (`sigrid_dm`, `build_compras` y `build_postventa` del 2026-12-11 a las 03:34 y 04:06 UTC; solo
-  cuentas, sin importes):
-  - **POSTV2** (empresa 1): 252 partidas.
-    - 90 se llaman como la obra reparada: 84 con la forma `0NNN`, 3 `0NNN-B`, 2 `0NNNB` y 1 con un espacio final.
-    - El resto son CI/CP (`postventa.partida_obra_origen`).
-  - **Líneas de albarán en Sigrid**:
-    - POSTV2: 14.813 en total, el 95 % a una partida con nombre de obra. Solo 137 de 3.934 albaranes reparten sus
-      líneas en varias partidas. En 2026 hay 932 albaranes, de 151 proveedores, con 15 contratos.
-    - VAR: 60 albaranes en 2026, de 28 proveedores, con 5 contratos.
-    - POSTV (sin «2»): ningún albarán desde 2024.
-  - **En sv4 no hay ningún albarán de POSTV2** (dato del líder). O no llegan al buzón, o llegan y hoy se imputan a la
-    obra reparada. Es la pregunta P1 (§9).
+- **Discoin** (lo midió el líder): obra VAR, 12 líneas, todas sin `codigo_imputacion` en el merge.
+- **VAR** (`/api/sigrid/partidas?obra=VAR` de sv4): 125 hojas en CD, CI y CP. En CD están los trabajos numerados;
+  el cod `30` es la hoja `CD.30`, con `cod_repetido: false`.
+- **POSTV2** (data mart `sigrid_dm`, `postventa.partida_obra_origen`, carga del 2026-12-11; solo cuentas):
+  - empresa 1: 229 hojas y 23 capítulos;
+  - **90 hojas llevan el código de la obra reparada en su COD**: 84 `0NNN`, 3 `0NNN-B`, 2 `0NNNB` y 1 con un espacio
+    al final;
+  - **la descripción de esas hojas casi nunca trae el código**: solo 2 de 90 tienen un número de 3–4 cifras y ninguna
+    contiene su propio cod. Lo que trae es el nombre de la obra;
+  - la misma obra puede tener dos hojas: `0593` y `0593B`, `0613` y `0613-B`;
+  - las otras 139 hojas son CI/CP (costes indirectos de la postventa).
+- **Líneas de albarán en Sigrid** (data mart):
+  - POSTV2: el 95 % va a una hoja con código de obra; 932 albaranes en 2026, de 151 proveedores;
+  - VAR: 60 albaranes en 2026;
+  - POSTV: ninguno desde 2024;
+  - **sv4 no tiene ningún albarán de POSTV2** (P1).
 
-## 2. Ficheros
+**Consecuencia para la D2 del humano** («buscar el código de obra en las partidas (en la descripción)»): en Sigrid el
+código está en el **cod** de la hoja, no en la descripción. La búsqueda mira primero el cod (por clave, con `-B` y
+con 3 cifras) y después la descripción, por si alguna hoja nueva lo trae solo ahí (R9). Con los datos de hoy, el
+paso de la descripción no encuentra nada que el del cod no haya encontrado antes; T10 lo comprueba con la lista real.
+
+## 2. D1 revisada: dónde vive cada cosa
+
+La interpretación la sigue haciendo **IA1**:
+- qué obra es;
+- que «VAR 30» y «POSTV2-0489» son obra más código;
+- que el código va a todas las líneas (D3 = b).
+
+La **búsqueda en la lista de partidas** de POSTV2 no puede hacerla el prompt: IA1 no tiene la lista (llevarla al
+prompt es F-049, pendiente). La regla actual de F-076 no basta: `normalizar_partida` casa `489` con `0489`, pero no
+`0593-B` con `0593B`, ni nada por descripción. Por eso va en **comun**, función pura
+`resolver_partida_postventa`, y la aplica **sv6** en `NormalizadorPartidas`, que ya tiene la lista de la obra
+(`CachePartidasObra`) y ya fija la partida final que leen sv4 y sv9 (F-076).
+
+Las otras opciones de D1 se descartan:
+- en **sv3**: no tiene la lista de partidas y escribiría la decisión en `codigo_imputacion`, que es la lectura
+  (regla 6);
+- en **sv2**: necesita la lista de partidas, que es F-049.
+
+VAR no necesita código nuevo: «30» ya casa exacta en VAR (R15).
+
+## 3. Ficheros
+
+**A crear**
+- `services/albaranes-comun/ruesma_comun/sigrid/postventa.py`, con dos funciones:
+  - `clave_obra_reparada(texto) -> str | None` (R8);
+  - `resolver_partida_postventa(lista: ListaPartidasObra, lectura, alm) -> ResolucionPartida` (R9).
+
+  Son puras; reutilizan `resolver_partida_obra`. El patrón de la descripción es: código de obra entre límites que no
+  sean letra ni dígito, 3–4 cifras, letra opcional separada o no por `-`. Se exportan en `ruesma_comun/sigrid/__init__.py`.
+- Tests:
+  - `albaranes-comun/tests/test_f137_postventa.py` (R8–R10, R15 de comun; la obra con `es_obra_postventa`, sin
+    literal);
+  - `albaran-valoracion-persist/tests/test_f137_normalizador_postventa.py` (R11–R13);
+  - `albaranes-persistencia/tests/test_f137_codigo_imputacion.py` (R15 de sv3);
+  - `albaranes-api/tests/test_f137_origen_datos_var.py` (R14);
+  - `albaranes-api/tests/test_f137_prompt_obras_contenedor.py` (R1–R7, con el patrón de `test_f051_prompt_partida.py`).
 
 **A modificar**
-- `services/albaranes-api/config/prompts.yaml`, `albaran_factura_es.task`. Dos cambios:
-  - la viñeta `obra_codigo` (R3) y la sección nueva `## Obras contenedor: VAR y postventa` (R1, R2, R4), justo
-    después de esa viñeta y antes de `## Obras entre las que elegir`;
-  - en el bloque del correo (R6), una viñeta nueva tras «Del correo SOLO se lee el código de OBRA…».
-- `docs/ARCHITECTURE.md`: regla 30 (R14), tras la 29.
+- `ruesma_comun/obras/codigo.py` y `obras/__init__.py`:
+  - `OBRA_POSTVENTA` y `OBRA_VARIOS`, con `CODIGOS_OBRA_SIN_CERO = frozenset({OBRA_VARIOS, OBRA_POSTVENTA})`. El
+    conjunto no cambia y el test de F-070 sigue igual;
+  - `es_obra_postventa(codigo) -> bool`, que hace `canonizar_codigo_obra(codigo) == OBRA_POSTVENTA`.
 
-**A crear** (tests)
-- `services/albaranes-api/tests/test_f137_prompt_obras_contenedor.py`: R1–R7, con el patrón de
-  `test_f051_prompt_partida.py`, es decir, texto plano del YAML y un cliente espía para fase 1 y los cuatro de fase 2.
-- `services/albaranes-api/tests/test_f137_origen_datos_var.py`: R8, con `sellar_origen_datos` y
-  `obras_conocidas` sintéticas.
-- `services/albaranes-comun/tests/test_f137_partida_obra_contenedor.py`: R9, con `ListaPartidasObra.desde_filas` y
-  filas sintéticas (ide, padide, cod, res inventados). La obra se toma de `CODIGOS_OBRA_SIN_CERO`, sin literal:
-  la guarda R5 de F-070 no mira `tests/`, pero así no se repite.
-- `services/albaranes-persistencia/tests/test_f137_codigo_imputacion.py`: R10.
+  Los literales siguen viviendo solo ahí (F-070 R5). La versión de comun sube según su convención.
+- `albaran-valoracion-persist/application/services/normalizador_partidas.py`: en `normalizar`, si
+  `es_obra_postventa(obra)`, se usa `resolver_partida_postventa` en vez de `resolver_partida_obra`. Lo demás, igual:
+  copia del sobre, F-117 sobre `fuera_de_lista` y `anotar` con los mismos motivos.
+- `albaranes-api/config/prompts.yaml` (`albaran_factura_es.task`):
+  - la viñeta `obra_codigo` (R3);
+  - la sección nueva (R1, R2, R4), entre esa viñeta y `## Obras entre las que elegir`;
+  - una frase en `## Código de imputación manuscrito` (R5);
+  - una viñeta en el bloque del correo (R6).
+- `docs/ARCHITECTURE.md`: la regla 30 (R20), tras la 29.
 
 **NO se tocan**
-- `ruesma_comun/obras/codigo.py`: `CODIGOS_OBRA_SIN_CERO` sigue `{VAR, POSTV2}`, y POSTV no entra.
-- `ruesma_comun/sigrid/partidas.py`, `origen_datos_resolver.py`, `origen_datos.py`, `albaran_extraction_service.py`
-  y `sigrid_api_obras_client.py`. La lista de obras de IA1 sigue sin VAR/POSTV2; la sección de R1 lo dice.
-- `revision_rules.yaml` y los cuatro prompts de fase 2: reciben la regla por `{prompt_fase_1}` (R7).
-- `domain/models/albaran_models.py`, sv3, sv4, sv5, sv6, sv9 e infra.
+- `ruesma_comun/sigrid/partidas.py`: `resolver_partida_obra` y `equivalentes_partida` quedan como están.
+- `origen_datos.py` y `origen_datos_resolver.py`: R14 solo los caracteriza.
+- `albaran_extraction_service.py`, `sigrid_api_obras_client.py` (la lista de obras sigue sin VAR/POSTV2),
+  `revision_rules.yaml` y los prompts de fase 2, que reciben la regla por `{prompt_fase_1}`.
+- El schema de sv2, sv3, sv4, sv5 e infra.
+- sv9 no se toca: manda `codigo_partida_final` tal cual.
 
-## 3. Aguas abajo: lo que ya funciona y no cambia
+## 4. Aguas abajo
 
-| Paso | Qué hace hoy con obra `VAR` y `codigo_imputacion` = `30` | ¿Cambia? |
-|---|---|---|
-| sv2, resolver F-048 | Sella la obra; no mira la partida | No (R8 lo fija) |
-| sv3 | `normalize_codigo_imputacion("30")` = `30`; `"5"` = `05`. Canoniza la obra a `VAR` (F-070); la red de obra y la búsqueda de contratos la aceptan | No (R10) |
-| sv6 | `normalizador_partidas`: `resolver_partida_obra` contra la lista de la obra VAR (`CachePartidasObra`, que canoniza `VAR`). `30` exacta ⇒ partida final `30`. Fuera de lista o ambigua ⇒ como hoy (F-117, revisión). No es almacén: la línea trae partida | No (R9) |
-| sv5 (IA3/IA4) | Casa con el contrato de VAR si lo hay (5 en 2026); sin contrato, como cualquier albarán sin contrato | No |
-| sv4 | Pinta `CD.30` (`mostrar_partida`, F-098); el combo ofrece las 125 hojas de VAR | No |
-| sv9 | Manda `partida` = `codigo_partida_final` (`30`), `cod_obra` = `VAR` (F-070). `30` no está repetido en VAR, así que sigrid-api no da `partida_ambigua` | No |
+| Paso | VAR (`30`) | POSTV2 (`0489`, `593-B`) | ¿Cambia? |
+|---|---|---|---|
+| sv2, resolver F-048 | Sella la obra VAR | Sella la obra POSTV2 | No (R14) |
+| sv3 | `30` ⇒ `30`; obra `VAR` (F-070) | `0489` ⇒ `0489`; `593-B` ⇒ `593.B` | No (R15) |
+| sv6 | `resolver_partida_obra`: exacta `30` | `resolver_partida_postventa`: `0489`; `593.B` ⇒ `0593B` por clave | **Sí, solo POSTV2** (R11) |
+| sv5 (IA3/IA4) | Contrato si lo hay | Igual | No |
+| sv4 | Pinta `CD.30` (F-098) | Pinta el código completo de la hoja | No |
+| sv9 | `partida` = `30`, obra `VAR` | `partida` = cod de la hoja | No |
 
-En POSTV2 es la misma cadena: `0489` exacta, y `489` normalizada a `0489`.
+«Sin partida es almacén» no cambia. Si IA1 no pone el código, las líneas van a almacén como hoy. Si lo pone y no se
+encuentra, van a revisión (`partida_fuera_de_lista`), nunca a almacén.
 
-**«Sin partida es almacén»** no cambia: si IA1 no aplica el número, las líneas van a almacén como hoy y el revisor
-las corrige en sv4 («Almacén a todas» o el combo).
-
-## 4. Texto de la sección (borrador para el implementer)
-
-El implementer lo pega con este sentido. Los tests de R1–R6 fijan las frases clave, no la redacción entera.
+## 5. Texto de la sección (borrador para el implementer)
 
 ```
 ## Obras contenedor: VAR y postventa
 - VAR y POSTV2 son obras válidas aunque no estén en la lista de obras de abajo.
-- Si en la casilla de obra, sección o cabecera pone «VAR» seguido de un número («VAR 30», «VAR-30», «VAR.30»),
-  la obra es VAR: cabecera.obra_codigo = "VAR". El número es el código de imputación de documento: escribe solo
-  el número («30»), nunca «CD.30» ni «VAR 30».
-- Si es una obra de postventa con su número de obra («POSTV2 0489», «POSTV 489», «postventa 489»,
-  «post-venta 0593B»), la obra es POSTV2: cabecera.obra_codigo = "POSTV2". El número de obra es el código de
-  imputación de documento, con 4 cifras y el 0 inicial («489» ⇒ «0489»), conservando la letra final si la tiene.
-  Un número de obra sin ninguna mención de postventa es esa obra, no POSTV2.
-- Ese código de documento sigue las reglas de «Código de imputación manuscrito»: va a todas las líneas sin código
-  propio; una línea con su propio código manuscrito lleva el suyo; portes y complementos, el de su base.
+- «VAR» seguido de un número, separado por espacio, guion o punto («VAR 30», «VAR-30», «VAR.30»), en la casilla de
+  obra, sección o cabecera: la obra es VAR (cabecera.obra_codigo = "VAR") y el número es la partida. Escribe solo el
+  número («30»), nunca «CD.30» ni «VAR 30».
+- «POSTV2» o «POSTV» seguido del código de una obra, separado por guion o espacio («POSTV2-0489», «POSTV-489»,
+  «POSTV2 0593-B»), o «postventa» con ese código: la obra es POSTV2 (cabecera.obra_codigo = "POSTV2") y el código de
+  la obra reparada es el codigo_imputacion, con 4 cifras y el 0 inicial («489» ⇒ «0489») y la letra final como esté
+  escrita. Un número de obra sin mención de postventa es esa obra, no POSTV2.
+- En una obra contenedor ese código va a TODAS las líneas, también a las que tienen un código manuscrito propio y a
+  los complementos: manda sobre cualquier otro.
 ```
 
-En el bloque del correo, R6 dice lo mismo para «VAR 30» y «postventa 0489», con esta precedencia:
-- en `obra_codigos`, solo `VAR` o `POSTV2`;
-- el número, como código de documento solo si el papel no trae ninguno.
+El bloque del correo dice lo mismo para el correo (R6): en `obra_codigos` solo `VAR`/`POSTV2`, y el código del correo
+solo si el papel no trae una obra contenedor con el suyo.
 
-## 5. Riesgos
+## 6. Evals (R16–R19; las de pago las lanza el humano)
 
-- **Falsos positivos de VAR**: «VAR» en la descripción de una línea («VARILLA», «varios»). Se mitiga así:
-  - la regla solo mira la casilla de obra o sección y la cabecera;
-  - R12 pide que ningún caso del banco pase a VAR/POSTV2 en `comparar_obra`.
-- **Postventa sin mención de postventa** (solo «0489»): no se distingue de la obra 0489 y queda como hoy. Si P1 dice
-  que llegan así, lo resuelve el correo (D4) o una feature aparte.
-- **Partidas de POSTV2 con letra** (`0593-B`): una lectura `0593B` casa por `normalizar_partida`, pero `593B` no. Va a
-  revisión (fuera de lista), sin inventar nada. Son 5 de 90 partidas.
-- **IA1 escribe «VAR 30» en `codigo_imputacion`**: sv3 lo deja en `VAR30`, sv6 lo da fuera de lista y la línea va a
-  revisión. R1 prohíbe la forma y R11 lo mide.
-- **IA2 lo deshace**: no tiene ninguna regla de obra ni de imputación activa (`revision_rules.yaml` solo tiene
-  `importe_minimo`, `unidad_medida_camion` y `proveedor_emisor`). R12 corre también IA2.
-- **F-049 (pendiente)**: su §9 de `azure-apps/albaranes.md` dice «quedan fuera … `POSTV`, `VAR`». Es anterior a
-  F-070. Quien retome F-049 debe conservar VAR y POSTV2 (F-070 y F-137). Lo anota la regla 30.
+**Caso de Discoin, completo (D5 = b).** El líder:
+- pone el PDF en `evals/inputs/albaranes/<caso_id>.pdf` (`caso_id`: el siguiente libre del prefijo de su familia);
+- en `IA1_extraccion.xlsx`, como los demás, rellena:
+  - la cabecera: `proveedor_cif`, `proveedor_nombre`, `numero_albaran`, `fecha`, `obra_codigo` = `VAR`, y
+    `forma_pago` y el pie si están impresos;
+  - las 12 líneas: `num_linea`, `descripcion_esperada`, `cantidad`, `unidad`, `precio_unitario`, `descuentos`,
+    `importe` y `codigo_imputacion` = `30`;
+- si quiere vigilar también la partida valorada, rellena en `RESULTADO_FINAL.xlsx` `partida_final` = `30` en las 12
+  líneas (crítico);
+- ejecuta `python -m evals.conversor` y mira el resultado del barrido de F-011.
 
-## 6. Evals (R11–R13; comandos de pago, los lanza el humano)
+Comandos, con `GEMINI_MODEL`/`OPENAI_MODEL` de producción:
+- en `dev` y en la rama, el mismo día: `python -m evals.runner --con-llm --fases IA1,IA2 --feature F-137` (R16, R17);
+- `python -m evals.comparar_obra --casos <todos> --variante ambas --repeticiones 1 --resumen
+  progress/comparar_obra_F-137.md` (R17).
 
-**Caso nuevo (D5 a).** El líder:
-- deja el PDF en `evals/inputs/albaranes/<caso_id>.pdf`, ignorado por git. `caso_id` es el siguiente libre del
-  prefijo de su familia;
-- añade en `IA1_extraccion.xlsx` la cabecera con `obra_codigo` = `VAR` y el resto `?`, y 12 líneas con `num_linea`
-  1–12, `codigo_imputacion` = `30` y el resto `?`;
-- ejecuta `python -m evals.conversor`.
+**R18, solo lectura**: un script en el scratchpad pide la lista de POSTV2 por `leer_partidas_obra` (sigrid-api, las
+credenciales en la consola) y pasa cada cod de código de obra, y su forma de 3 cifras, por
+`resolver_partida_postventa`.
 
-El fixture solo lleva `caso_id`, fichero, `num_linea`, `VAR`, `30` y los centinelas `?`: ni precios, ni importes, ni
-descripciones. La entrada de `mapa_casos.json` lleva CIF y número como las demás (F-011 D1). Si el humano no la
-quiere, se deja fuera del mapa: el runner no la necesita.
-
-Los comandos:
-- **Referencia y rama, el mismo día.** Con `GEMINI_MODEL`/`OPENAI_MODEL` fijados a los de producción (memoria
-  «evals locales»), en `dev` y en la rama:
-  `python -m evals.runner --con-llm --fases IA1,IA2 --feature F-137`
-  - R11: el caso nuevo sin críticos y con 0 avisos de `codigo_imputacion`.
-  - R12: ningún crítico nuevo en la rama.
-- **Obra.** `python -m evals.comparar_obra --casos <todos> --variante ambas --repeticiones 1 --resumen
-  progress/comparar_obra_F-137.md`. Ninguno pasa a VAR/POSTV2, y el caso nuevo sale VAR en la rama.
-- La pasada completa de `harness/rutas_sensibles.json` es `aviso`. Se documenta en `progress/evals_F-137.md` con las
-  dos pasadas de arriba.
+POSTV2 no tiene caso en el banco porque no hay ningún albarán real; lo cubren R10 y R18.
 
 ## 7. Despliegue (humano)
 
-Primero en local con Azurite (memoria «probar en local antes de producción»): el PDF de Discoin por el pipeline
-local. En sv4 hay que ver obra VAR, `CD.30` en las 12 líneas y la partida final `30` tras valorar. Después,
-`.\infra\deploy.ps1 -Only sv2` y `.\check_deploy.ps1`. Solo sv2: el prompt viaja en su imagen. Vuelta atrás: la
-imagen anterior de sv2.
+1. Prueba en local con Azurite: el PDF de Discoin, y en sv4 obra VAR y `CD.30` en las 12 líneas.
+2. `.\infra\deploy.ps1 -Only sv6`, `.\check_deploy.ps1` y después `-Only sv2`.
 
-## 8. Frontera
+sv6 va primero porque es inocuo sin lecturas de POSTV2. sv3, sv4 y sv9 llevan comun pero no usan la función nueva.
+Vuelta atrás: las imágenes anteriores, en orden inverso.
 
-**¿Cruza la frontera del proyecto? No.** No cambia ningún endpoint, tabla, columna, variable ni mensaje. sv9 sigue
-llamando a `sigrid/albaran` con los mismos campos, ahora con más líneas con partida en VAR y POSTV2.
-`azure-apps/albaranes.md` no cambia. Sobre su §9 (F-049, pendiente) solo hay una nota en el riesgo F-049 de §5, para
-quien retome F-049; no se toca ahora.
+## 8. Riesgos
 
-## 9. Decisiones
+- **Falsos positivos de VAR o postventa**: «VAR» en una descripción («VARILLA»). La regla mira solo la casilla de
+  obra o sección y la cabecera; R17 lo mide en todo el banco.
+- **D3 = b pisa códigos de línea buenos**: en VAR, una línea con `CI.01.02` manuscrito pasa a `30`. Es la regla del
+  humano, y el revisor la cambia en sv4.
+- **Descripción que cita otra obra** («repaso como en 0489»): con dos hojas, `ambigua`, a revisión. Con una sola,
+  normalizada sin revisión: es la D7.
+- **IA1 escribe «VAR 30» o «POSTV2-0489» en `codigo_imputacion`**: sv3 lo deja como `VAR30` o `POSTV2.0489`, y
+  `clave_obra_reparada` da `None`. Va a revisión (fuera de lista). R1 y R2 lo prohíben y R16 lo mide.
+- **F-049 (pendiente)**: su §9 de `azure-apps/albaranes.md` excluye VAR y POSTV. Quien la retome debe conservarlas
+  (F-070, F-137). Lo anota la regla 30.
+
+## 9. Frontera
+
+**¿Cruza la frontera del proyecto? No.** No cambian endpoints, tablas, columnas, variables ni mensajes. sv9 llama a
+`sigrid/albaran` con los mismos campos. `azure-apps/albaranes.md` no se toca. La contradicción con su §9 (F-049) se
+anota en la regla 30 para quien retome F-049.
+
+## 10. Decisiones
 
 | Decisión | Opciones | Recomendado | Decidido |
 |---|---|---|---|
-| D1 Dónde vive la regla | (a) solo en el prompt de IA1, texto literal en `prompts.yaml`; (b) prompt con un marcador `{obras_contenedor}` generado desde `ruesma_comun.obras` (una fuente, como F-064); (c) (a) más una red determinista en sv2 que parta «VAR nn» de `obra_codigo` | (a): criterio del humano (la IA interpreta); (b) solo compensa si hay más obras contenedor; (c) es la regex que el humano no quiere | |
-| D2 Postventa | (a) cualquier mención de postventa («POSTV2», «POSTV», «postventa», «post-venta») + número ⇒ POSTV2 y partida = número a 4 cifras con 0 (letra conservada); (b) solo con «POSTV2»/«POSTV» escrito; (c) postventa fuera de F-137, solo VAR | (a), pendiente de P1–P2 | |
-| D3 Línea con código propio además del de la obra | (a) manda el de la línea (código de documento de F-051, D9); sv6 lo valida contra la obra y lo de fuera de lista va a revisión; (b) manda el de la obra en todas las líneas («imputar a la partida 30 todo»); (c) manda el de la línea y la línea va siempre a revisión | (a) | |
-| D4 «VAR 30» o «postventa 0489» en el CORREO | (a) la obra sale por F-048 (`obra_codigos` = `VAR`) y el número va como código de documento solo si el papel no trae ninguno (única excepción a «del correo, nunca la partida»); (b) del correo solo la obra, y las líneas sin código del papel van a almacén; (c) correo fuera de F-137 | (a) | |
-| D5 Caso de eval | (a) solo `obra_codigo` y `codigo_imputacion` comparados, el resto `?`; `codigo_imputacion` sigue laxo y se exigen 0 avisos en el caso; (b) caso completo como los demás (cantidades, descripciones); (c) (a) + criticidad por caso en `evals/` (código nuevo) | (a) | |
+| D1 (revisada) Dónde vive cada cosa | (a) IA1 interpreta (prompt) y la búsqueda de la partida de POSTV2 es código en comun, aplicado por sv6 (§2); (b) búsqueda en sv3 al persistir; (c) solo prompt, con la normalización actual (no resuelve `-B` ni descripción); (d) lista de partidas en el prompt de sv2 (F-049) | (a) | pendiente de confirmar (cambia por D2: añade comun y sv6 y sube el rigor a `critico`) |
+| D2 Postventa | (a) mención de postventa + código de obra ⇒ POSTV2, partida = la obra a 4 cifras; (b) solo «POSTV2»/«POSTV» escrito; (c) fuera de F-137 | (a) | (a) ampliada: guion o espacio entre POSTV/POSTV2 y la obra («POSTV2-0489», «POSTV-489»); en POSTV2 la partida se busca en la lista de partidas de la obra (cod y descripción, R9); en VAR el número final es la partida |
+| D3 Línea con código propio | (a) manda el de la línea; (b) manda el de la obra contenedor en todas; (c) el de la línea, a revisión | (a) | (b) |
+| D4 Obra contenedor en el CORREO | (a) obra por F-048 y el código a las líneas si el papel no trae el suyo; (b) solo la obra; (c) fuera | (a) | (a) |
+| D5 Caso de eval | (a) solo obra e imputación; (b) caso completo como los demás; (c) (a) + criticidad por caso | (a) | (b) |
+| D7 Partida de POSTV2 hallada solo por la descripción | (a) se aplica sin revisión, con el rastro `partida_normalizada`; (b) se aplica y va a revisión | (a): coincidencia exacta y única de clave, y hoy no ocurre (§1) | |
 
-**Preguntas para el humano** (no bloquean la (a) de D1, D3, D4 y D5; sí afinan D2):
-- **P1.** ¿Llegan al buzón albaranes de postventa? En Sigrid hay 932 de POSTV2 en 2026 y en sv4 ninguno. Si llegan,
-  hoy irían a la obra reparada.
-- **P2.** ¿Cómo se escribe la postventa en el papel y en el correo? (`POSTV2 0489`, «Postventa 489», `PV 489`, solo
-  `0489`…). Y la partida, ¿es siempre la obra reparada (4 cifras, a veces `-B`)? El data mart dice que sí en el 95 %
-  de las líneas.
-- **P3.** Un albarán de postventa que va a CI/CP de POSTV2 (162 partidas): ¿llega con el código CI/CP manuscrito
-  (D3 a lo cubre) o sin código?
+**Preguntas sin contestar:**
+- **P1.** ¿Llegan albaranes de postventa al buzón? En Sigrid hay 932 en 2026; en sv4, ninguno.
+- **P2.** ¿La partida de POSTV2 es siempre la de la obra reparada? En el 95 % de las líneas de Sigrid, sí.
+- **P3.** Un albarán de postventa que va a CI/CP: con D3 = b, el código de obra manda igualmente. ¿Es así?

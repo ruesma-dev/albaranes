@@ -1,123 +1,149 @@
-# F-137 · Obras VAR y de postventa: el número que acompaña a la obra es la partida de todas las líneas — requisitos
+# F-137 · Obras VAR y de postventa: el código de la obra contenedor va a todas las líneas — requisitos
 
-Rigor **estandar**. Servicio que cambia: **sv2-api** (solo el prompt de IA1, `config/prompts.yaml`). Tests de
-caracterización en **comun**, **sv3** y **sv2**, sin código de producción nuevo fuera del prompt. Además, un caso
-nuevo en el banco de `evals/`. Prioridad 1. Diseño, medida previa y decisiones D1–D5: `design.md`.
+Rigor **critico** desde la enmienda del 2026-12-11 (motivo en la cabecera de design). Servicios: **sv2-api** (prompt
+de IA1), **comun** (búsqueda de la partida de postventa) y **sv6-valoracion-persist** (la aplica). Además, un caso
+nuevo en `evals/`. Prioridad 1. Diseño, medida y decisiones: `design.md`.
 
-## Origen y regla del humano (2026-12-11)
+## Origen y reglas del humano (2026-12-11)
 
-Llegó un albarán de Discoin con «VAR 30» escrito a mano en «Sección/Obra». Regla literal: la app «debe entender que
-es obra de código VAR e imputar a la partida 30 todo. Es como las obras de postventa». Hoy IA1 lee «VAR» como obra
+Llegó un albarán de Discoin con «VAR 30» escrito a mano en «Sección/Obra». La regla, literal: la app «debe entender
+que es obra de código VAR e imputar a la partida 30 todo. Es como las obras de postventa». Hoy IA1 lee «VAR» como obra
 (F-070 la canoniza) y descarta el «30»: las 12 líneas llegan sin `codigo_imputacion` y van a almacén.
 
-La interpreta **IA1, con la regla en su prompt**, como F-048 con la obra del correo. No hay expresión regular aparte
-(D1). Lo de aguas abajo (sv3, sv6, sv4, sv9) ya resuelve «30» contra las partidas de la obra VAR sin cambios
-(design §3): por eso aquí solo hay tests de caracterización.
+Respuestas del humano a la spec v1:
+- **D2**: «a y además que tenga guiones para separar código de POSTV del código de la obra. En POSTV2 se indica el
+  código POSTV2 y el de la obra, por lo que hay que buscar el código de obra en las partidas (en la descripción). En
+  VAR el código final indica el número de partida.»
+- **D3**: (b), el código de la obra contenedor manda en **todas** las líneas. **D4**: (a). **D5**: (b).
 
-Las **R1–R7** valen tal como están escritas si el humano elige la (a) en D1–D4. Con otra opción, el líder las ajusta
-en el mismo commit en que anota la decisión.
+**IA1 interpreta** el papel y el correo con la regla en su prompt (sin expresiones regulares sobre lo leído); la
+**búsqueda en la lista de partidas** de POSTV2 es código en comun que aplica sv6 (D1 revisada, pendiente de confirmar).
 
 ## A. El prompt de IA1 (sv2, `config/prompts.yaml`, `albaran_factura_es.task`)
 
 R1. El task de fase 1 debe tener una sección `## Obras contenedor: VAR y postventa`, entre la viñeta `obra_codigo` y
-`## Obras entre las que elegir`. Esa sección debe decir lo siguiente:
-- VAR y POSTV2 son códigos de obra válidos aunque no figuren en la lista de obras;
-- si la casilla de obra o la cabecera traen «VAR» seguido de un número («VAR 30», «VAR-30», «VAR.30»),
-  `cabecera.obra_codigo` es `VAR`;
-- ese número es el código de imputación de documento: se escribe solo el número («30»), nunca con capítulo ni con la
-  obra («CD.30», «VAR 30»).
+`## Obras entre las que elegir`. La sección debe decir lo siguiente:
+- VAR y POSTV2 son obras válidas aunque no estén en la lista de obras.
+- Puede aparecer «VAR» seguido de un número, separado por espacio, guion o punto («VAR 30», «VAR-30», «VAR.30»), en
+  la casilla de obra o sección o en la cabecera. Entonces `cabecera.obra_codigo` es `VAR` y el número es la partida.
+- De ese número se escribe solo el número («30»), nunca «CD.30» ni «VAR 30».
 
 (capa: unit)
 
-R2. (D2) La misma sección debe decir lo siguiente:
-- si la obra es de postventa con un número de obra, `cabecera.obra_codigo` es `POSTV2`. Se reconoce por «POSTV2»,
-  «POSTV», «postventa» o «post-venta» junto al número;
-- ese número es el código de imputación de documento, a 4 cifras con el 0 inicial («489» ⇒ «0489») y con su letra
-  final si la lleva («0593B»);
-- un número de obra sin ninguna mención de postventa es la obra de siempre, no POSTV2.
+R2. La misma sección debe decir lo siguiente:
+- Puede aparecer «POSTV2» o «POSTV» seguido del código de una obra, separado por guion o espacio («POSTV2-0489»,
+  «POSTV-489», «POSTV2 0593-B»). También «postventa» o «post-venta» con ese código. Entonces `cabecera.obra_codigo` es
+  `POSTV2`.
+- El código de la obra reparada va como `codigo_imputacion`, con 4 cifras y el 0 inicial («489» ⇒ «0489»). Si lleva
+  letra final, se conserva tal como está en el papel («0593-B», «0593B»).
+- Un número de obra sin ninguna mención de postventa es esa obra, no POSTV2.
 
 (capa: unit)
 
-R3. La viñeta `obra_codigo` debe conservar su frase actual, «código de 4 números que empieza por 0», y añadir la
+R3. La viñeta `obra_codigo` debe conservar su frase actual, «código de 4 números que empieza por 0». Debe añadir la
 excepción de las obras contenedor, remitiendo a la sección de R1. (capa: unit)
 
-R4. (D3) La sección de R1 debe decir que el número de la obra contenedor se comporta como un **código de documento**
-de F-051:
-- se aplica a todas las líneas que no tengan código propio;
-- una línea con su propio código manuscrito lleva el suyo;
-- los complementos sin código llevan el de su base.
+R4. (D3 = b) La sección de R1 debe decir que el código de la obra contenedor va a **todas** las líneas del albarán.
+Eso incluye las que traen un código manuscrito propio y los complementos: en una obra contenedor manda sobre cualquier
+otro código. (capa: unit)
 
-(capa: unit)
+R5. La sección `## Código de imputación manuscrito` debe conservar todas sus viñetas y añadir una sola frase, que
+remita a R4 para las obras contenedor. Siguen en verde, sin tocarlos, `tests/test_f051_prompt_partida.py` y
+`test_f064_prompt_ia1_proveedor.py`. (capa: unit)
 
-R5. La sección `## Código de imputación manuscrito` debe conservar todas sus viñetas actuales. Siguen en verde, sin
-tocarlos, `tests/test_f051_prompt_partida.py` y las frases de `test_f064_prompt_ia1_proveedor.py`. (capa: unit)
-
-R6. (D4) El bloque del correo debe decir lo siguiente:
-- si el correo designa una obra contenedor con número («VAR 30», «postventa 0489»), en `lectura_correo.obra_codigos`
-  va **solo** el código de la obra (`VAR`, `POSTV2`), nunca el número;
-- el número se usa como código de documento **solo si el papel no trae ninguno**;
-- la frase «nunca la partida» de F-048 se queda, con esta única excepción escrita junto a ella.
+R6. (D4 = a) El bloque del correo debe decir lo siguiente:
+- Si el correo designa una obra contenedor con su código («VAR 30», «POSTV2-0489»), en `lectura_correo.obra_codigos`
+  va **solo** `VAR` o `POSTV2`.
+- El código que acompaña a la obra va a todas las líneas (R4) solo si el papel no trae una obra contenedor con su
+  propio código. Si la trae, manda el del papel.
+- La frase «nunca la partida» de F-048 se queda, con esta única excepción escrita junto a ella.
 
 Siguen en verde, sin tocarlos, los tests de `tests/test_f048_r16_prompt_yaml.py`. (capa: unit)
 
 R7. CUANDO sv2 renderiza las instructions de fase 1 y las de los cuatro prompts de fase 2 (`{prompt_fase_1}`), estas
 deben contener la sección de R1 entera, sin copia propia en ningún prompt de fase 2. (capa: unit)
 
-## B. Caracterización de lo que no cambia
+## B. La partida de postventa en la lista de la obra (comun)
 
-R8. CUANDO la lectura del correo trae `["VAR"]` y la lista de obras conocidas contiene `VAR`, el resolver de F-048
-(`sellar_origen_datos`) debe sellar `correo_unico` con la obra final `VAR`. CUANDO trae `["VAR 30"]`, debe sellar
-`correo_fuera_de_lista` y no tocar la obra del papel. Esto deja escrito por qué R6 pide solo el código.
+R8. `clave_obra_reparada(texto)` debe dar la clave de comparación de un código de obra: NFKC, mayúsculas, sin nada
+que no sea letra o dígito; 3 o 4 cifras seguidas, como mucho, de una letra; con 3 cifras, `0` delante.
+
+Ejemplos: `489`, `0489`, `0489 ` ⇒ `0489`; `0593-B`, `0593.B`, `593B`, `0593 b` ⇒ `0593B`; `48`, `12345`,
+`CI.4.18`, vacío y `None` ⇒ `None`.
+
+(capa: unit, comun)
+
+R9. `resolver_partida_postventa(lista, lectura, alm)` debe devolver una `ResolucionPartida`, en este orden:
+1. Si `resolver_partida_obra` da `exacta` o `normalizada`, eso.
+2. Si no, las hojas cuyo **cod** tiene la misma `clave_obra_reparada` que la lectura: con una, `normalizada` con su
+   cod; con dos o más, `ambigua`.
+3. Si no hay ninguna, las hojas cuya **descripción** contiene un código de obra con esa clave, con límite de palabra
+   a cada lado. Cuenta su `descripcion`, no la agregada. Con una, `normalizada` con su cod (D7); con dos o más,
+   `ambigua`.
+4. Si no, `fuera_de_lista`.
+
+Nunca casa por prefijo: `0593` no casa con `0593B`, ni al revés. La lectura vacía o la de almacén dan `no_aplica`.
+(capa: unit, comun)
+
+R10. Con una lista sintética de POSTV2, R9 debe dar los resultados de abajo. La lista tiene las hojas `0489`, `0593`,
+`0593B` y `0613-B`, una hoja de cod `PV.01` cuya descripción cita `0711`, y hojas CI/CP.
+`489` ⇒ `0489`; `0593` ⇒ `0593`; `593-B` ⇒ `0593B`; `0613B` ⇒ `0613-B`; `711` ⇒ `PV.01`; `0999` ⇒
+`fuera_de_lista`; y con dos hojas `0489`, `489` ⇒ `ambigua`.
+
+(capa: unit, comun)
+
+## C. sv6 aplica la búsqueda (normalizador de F-076)
+
+R11. CUANDO la obra del documento, canonizada, es POSTV2, `NormalizadorPartidas.normalizar` debe resolver cada
+lectura con `resolver_partida_postventa`. En cualquier otra obra, VAR incluida, debe seguir con
+`resolver_partida_obra`, como hoy. (capa: unit, sv6)
+
+R12. El rastro y la revisión son los de F-076 y F-117, sin motivos nuevos:
+- `normalizada` ⇒ `partida_normalizada:<leída>><cod>`, sin revisión;
+- `ambigua` ⇒ `partida_ambigua_en_obra`, a revisión;
+- `fuera_de_lista` ⇒ primero las equivalentes de F-117 y, si no hay, `partida_fuera_de_lista`, a revisión.
+
+Una línea nunca va a almacén por esta búsqueda. (capa: unit, sv6)
+
+R13. SI la lista de POSTV2 no está disponible, ENTONCES sv6 debe valorar como hoy: `partidas_obra_no_disponibles` y
+sin normalizar (F-076 R11). (capa: unit, sv6)
+
+## D. Caracterización de lo que no cambia
+
+R14. El resolver de F-048 debe sellar `correo_unico` y obra `VAR` con `["VAR"]` en `obra_codigos` y `VAR` en las
+obras conocidas, y `correo_fuera_de_lista` con `["VAR 30"]`, sin tocar la obra del papel.
+
 (capa: unit, sv2)
 
-R9. Dada una lista de partidas sintética de una obra contenedor (capítulo `CD` con hojas de cod `30` y `05`, y
-capítulos `CI`/`CP`), `resolver_partida_obra` debe dar lo siguiente:
-- `30` ⇒ `exacta`, `30`;
-- `CD.30` ⇒ `normalizada`, `30`;
-- `5` ⇒ `normalizada`, `05`.
+R15. Con una lista sintética de VAR (hoja `30` en CD), `resolver_partida_obra` debe dar `exacta` para `30` y
+`normalizada` (`30`) para `CD.30`, y `mostrar_partida` debe dar `CD.30`.
+`normalize_codigo_imputacion` de sv3 debe dejar `30` ⇒ `30`, `0489` ⇒ `0489` y `0593-B` ⇒ `0593.B` (que sv6 casa por
+el paso 2 de R9).
 
-Con una lista sintética de postventa (hojas `0489` y `0593B` en `CD`) debe dar lo siguiente:
-- `489` ⇒ `normalizada`, `0489`;
-- `0489` ⇒ `exacta`.
+(capa: unit, comun y sv3)
 
-`mostrar_partida(lista, "30")` debe dar `CD.30`. (capa: unit, comun)
+## E. Evals y verificación manual (las de pago, las lanza el humano)
 
-R10. `AlbaranNormalizer.normalize_codigo_imputacion` de sv3 debe dejar `30` ⇒ `30`, `0489` ⇒ `0489`, `0593B` ⇒
-`0593B` y `5` ⇒ `05`. (capa: unit, sv3)
+R16. (D5 = b) El banco debe tener un caso de IA1 completo con el albarán de Discoin, como los demás (design §6). Al
+correrlo con la rama debe salir sin fallos críticos (obra `VAR`, cantidades, precios e importes) y sin avisos de
+`codigo_imputacion` (`30` en las 12 líneas). (capa: integración; MANUAL)
 
-## C. Evals (de pago, los lanza el humano)
+R17. Con IA1 e IA2 sobre el banco entero, la rama no debe dar ningún fallo crítico nuevo frente a `dev`, comparando
+pasadas del mismo día. En `evals.comparar_obra`, ningún caso puede pasar a VAR ni a POSTV2. (capa: integración;
+MANUAL)
 
-R11. (D5) El banco debe tener un caso de IA1 nuevo con el albarán de Discoin. Sus valores comparados:
-- `obra_codigo` = `VAR` (crítico por el patrón `*obra*`);
-- `codigo_imputacion` = `30` en sus 12 líneas (`num_linea` 1–12);
-- todo lo demás a `?` (sin precios, importes, cantidades ni descripciones).
+R18. Con la lista real de POSTV2 (solo lectura), `resolver_partida_postventa` debe dar su propia hoja en dos casos:
+para el cod de cada hoja cuyo cod es un código de obra, y para la forma de 3 cifras de ese cod. Si sale alguna
+ambigua, se lista en el informe. (capa: integración; MANUAL del líder)
 
-CUANDO se corre IA1 sobre ese caso con el prompt de la rama, debe salir:
-- sin fallos críticos;
-- sin ningún aviso de `codigo_imputacion`.
+R19. SI R16, R17 o R18 fallan, ENTONCES no se despliega. (capa: integración; MANUAL)
 
-(capa: integración; MANUAL del humano)
+## F. Documentación
 
-R12. CUANDO se corren IA1 e IA2 sobre el banco entero con la rama, no debe aparecer ningún fallo crítico nuevo
-respecto de una pasada de `dev` del mismo día. Y en `evals.comparar_obra`, ningún caso del banco puede pasar a `VAR`
-ni a `POSTV2`. (capa: integración; MANUAL del humano)
-
-R13. SI las R11 o R12 no se cumplen, ENTONCES sv2 no se despliega: se ajusta el texto de la sección y se repite.
-(capa: integración; MANUAL)
-
-## D. Documentación
-
-R14. `docs/ARCHITECTURE.md` debe tener la regla 30, «Obras contenedor: VAR y postventa». Debe recoger:
-- lo que lee IA1 (R1, R2, R4, R6);
-- que la resolución a la partida de Sigrid es la de F-076/F-098, sin código nuevo;
-- lo que no cambia aguas abajo (design §3).
-
-(capa: unit, revisión del reviewer)
+R20. `docs/ARCHITECTURE.md` debe tener la regla 30, «Obras contenedor: VAR y postventa». Debe recoger R1–R6, R9 y
+R11, y lo que no cambia (design §3). (capa: unit, revisión del reviewer)
 
 ## Fuera de alcance
 
-- Cualquier regla determinista que separe «VAR 30» detrás de IA1 (D1 b/c).
-- Las partidas de postventa con letra que se leen sin ella (`593B` frente a `0593-B`): `normalizar_partida` no las
-  casa y la línea va a revisión, como hoy (design §5).
-- Revalorar o reprocesar los albaranes de VAR ya guardados (se corrigen a mano en sv4).
-- Cambiar la lista de obras de IA1 (`filtrar_obras_activas`) para que pinte VAR/POSTV2: lo dice la sección de R1.
+Revalorar los albaranes de VAR ya guardados; POSTV (sin «2», sin uso desde 2024); pintar VAR/POSTV2 en la lista de
+obras de IA1 (lo dice la sección de R1).

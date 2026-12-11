@@ -67,3 +67,55 @@ Preguntas:
   convierta ninguna obra del banco en VAR o POSTV2). **No se despliega sv2 sin ellas** (R13).
 - **T9**: prueba en local con Azurite antes de producción.
 - **T10**: solo sv2.
+
+## Enmienda 2026-12-11
+
+Respuestas del humano: D2 = (a) ampliada (guiones; en POSTV2 la partida se busca en las partidas de la obra; en
+VAR el número final es la partida), D3 = (b), D4 = (a), D5 = (b). D1 y P1–P3 sin contestar. Spec v2: requirements
+149 líneas (R1–R20), design 196 y tasks con 15 tareas. `python -m harness.tamano --feature F-137` en verde. Sigue en
+`spec_ready`.
+
+Qué cambia:
+
+- **D1 cambia (revisada, «pendiente de confirmar» en la tabla).** La interpretación la sigue haciendo IA1. La
+  **búsqueda de la partida de POSTV2** no la puede hacer el prompt: IA1 no tiene la lista de partidas, y llevársela
+  es F-049. La normalización actual tampoco basta, porque no casa `0593-B` con `0593B` ni busca en la descripción.
+  Recomendada (a):
+  - función pura en comun, `ruesma_comun/sigrid/postventa.py`, con `clave_obra_reparada` y
+    `resolver_partida_postventa`;
+  - aplicada por **sv6** en el normalizador de F-076, que ya tiene la lista de la obra y fija la partida final que
+    leen sv4 y sv9.
+
+  Descartadas: sv3 (sin lista, y escribiría la decisión en la lectura, regla 6) y sv2 (es F-049). VAR no necesita
+  código: «30» ya casa exacta.
+- **Rigor subido a `critico`** en `features.json`, y servicios con `sv6-valoracion-persist`. Disparador 1:
+  - la partida final de POSTV2 la decide ahora código nuevo de sv6;
+  - sv9 da de alta el coste contra ella;
+  - es el criterio con el que se declararon F-076 y F-117 sobre el mismo fichero.
+
+  Lleva mutación exigida (T8). Si el líder o el humano no lo ven así, se baja a `estandar` en el mismo commit en que
+  se confirme D1.
+- **Hallazgo sobre «buscar en la descripción»** (data mart, carga del 2026-12-11, solo cuentas):
+  - en POSTV2 el código de la obra reparada está en el **COD** de la hoja en las 90 que lo tienen (`0NNN`, `0NNN-B`,
+    `0NNNB`);
+  - en la descripción casi nunca: 2 de 90 tienen un número y ninguna su propio cod. La descripción es el nombre de la
+    obra;
+  - por eso la búsqueda (R9) mira primero el cod, por clave (4 cifras, letra con o sin guion, nunca por prefijo:
+    `0593` ≠ `0593B`), y después la descripción, con la misma clave y límite de palabra;
+  - no encontrada ⇒ revisión (`partida_fuera_de_lista`, más las equivalentes de F-117), nunca almacén. En varias ⇒
+    `partida_ambigua_en_obra`, a revisión.
+
+  Conviene que el líder se lo cuente al humano: lo que pidió («en la descripción») se cumple, pero quien encuentra es
+  el cod.
+- **D3 = (b)**: R4 dice que el código de la obra contenedor va a TODAS las líneas, manuscritas y complementos
+  incluidos. R5 añade una frase a la sección de F-051, sin quitarle nada.
+- **D4 = (a)** con D3 = (b): el código del correo va a todas las líneas salvo que el papel traiga una obra contenedor
+  con su propio código (R6).
+- **D5 = (b)**: caso completo, con la cabecera y las 12 líneas (cantidad, unidad, precio, descuentos, importe,
+  descripción e imputación `30`). Opcionalmente, `partida_final` = `30` en `RESULTADO_FINAL` (design §6). El fixture
+  lo rellena el líder (T9).
+- **Nueva D7** (pendiente): una partida de POSTV2 hallada solo por la descripción. Recomendada (a): se aplica sin
+  revisión, con el rastro `partida_normalizada`.
+- **Nueva T10** (líder, solo lectura): pasar la lista real de POSTV2 por `resolver_partida_postventa` (R18) antes de
+  desplegar.
+- **Despliegue**: comun ⇒ sv6 ⇒ sv2 (T14).
