@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **134 features**, 88 abiertas y 46 terminadas. Por columna: 1 en Review, 7 en Blocked, 0 en In progress, 7 en Spec aprobada, 0 en To do, 73 en Backlog y 46 en Done.
+Resumen: **135 features**, 89 abiertas y 46 terminadas. Por columna: 1 en Review, 7 en Blocked, 0 en In progress, 7 en Spec aprobada, 0 en To do, 74 en Backlog y 46 en Done.
 
 ## Review
 
@@ -51,6 +51,7 @@ _Nada comprometido._
 | F-129 | Estudio previo a F-128: medir el daño del IVA y de los datos arrastrados en las altas a Sigrid y acordar con sigrid-api el IVA por línea | 1 | estandar | `feature/F-129-estudio-iva-alta-sigrid` |
 | F-133 | Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración | 1 | estandar | `feature/F-133-sin-contrato-lineas-a-sigrid` |
 | F-135 | Alta en Sigrid: un número de albarán repetido de otro año u otra obra no es un duplicado; el posible duplicado se avisa con un «confirmar» y nunca impide registrar | 1 | critico | `feature/F-135-duplicado-sigrid-anio-obra` |
+| F-137 | Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa | 1 | estandar | `feature/F-137-obra-var-postventa-partida` |
 | F-118 | Incremento sin tarifa: la valoración pone importe 0, no null, y el albarán se puede aprobar | 2 | estandar | `feature/F-118-incremento-sin-tarifa-importe-cero` |
 | F-119 | Línea sin unidad en el albarán: se toma la de la línea de contrato similar o la del documento del contrato y, si no, UD por defecto | 2 | estandar | `feature/F-119-unidad-por-defecto-desde-contrato` |
 | F-125 | Sin precio en el albarán, manda SIEMPRE el precio del PDF del contrato (1b) sobre el de la línea del contrato en Sigrid (1a), y se avisa de la diferencia | 2 | critico | `feature/F-125-manda-el-pdf-del-contrato` |
@@ -227,6 +228,12 @@ estado **en revisión humana** · prioridad 1 · rigor `estandar` · SDD no · r
 URGENCIA (2026-12-10, cierre de noviembre; decisión del humano: parche aparte de F-135, rigor estándar, sin spec). Causa en F-135: SQL_BUSCAR_ALBARANES (sv9, infrastructure/sigrid/sigrid_api_alta_client.py) casa por CIF + número sin fecha ni obra, y los proveedores que reinician la numeración cada año (Hormigones MAT) quedan en ya_en_sigrid sin registrar: 30 falsos duplicados medidos (26 MAT, 4 Forjados Marfe).
 
 CRITERIOS DE ACEPTACIÓN. R1: la búsqueda de alta a mano solo casa albaranes de Sigrid cuya fecha (dca.fecdoc; si es 0 o nula, con.fec) cae en el MISMO AÑO natural que fecha_albaran de la petición; con fecha_albaran ausente o ilegible se busca como hoy, sin filtro de año. R2: un albarán de otro año con el mismo número ya no deja el alta en ya_en_sigrid: sigue a la previa. R3: uno del mismo año sigue en ya_en_sigrid, como hoy. R4: un mensaje de q-feedback (nueva aprobación) sobre un alta en ya_en_sigrid se PROCESA de nuevo (antes R7 lo ignoraba), sin tocar el resto de reglas de reclamacion.py ni ESTADOS_ALTA_REPETIBLES de comun. R5: solo cambia sv9 (no sv4 ni comun): se despliega sv9 sola. R6: tests unitarios de R1–R4 sin red ni BBDD; init.sh en verde. FUERA: la obra y el aviso con «confirmar» (F-135). Tras desplegar, Administración relanza los 30 con Desaprobar y Aprobar.
+
+### F-137 · Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa
+
+estado **pendiente** · prioridad 1 · rigor `estandar` · SDD sí · rama `feature/F-137-obra-var-postventa-partida`
+
+ORIGEN (humano, 2026-12-11): llegó un albarán de Discoin con «VAR 30» escrito a mano en «Sección/Obra». La regla del humano: «debe entender que es obra de código VAR e imputar a la partida 30 todo. Es como las obras de postventa». QUÉ HACE HOY (diagnóstico del líder, solo lectura): sv4 muestra obra VAR (bien, F-070 la canoniza) y las 12 líneas SIN código de imputación: IA1 lee «VAR» como obra y descarta el «30». En Sigrid la obra VAR tiene 125 partidas; las de costes directos son trabajos pequeños numerados (CD.01…CD.30…; CD.30 existe) y el código corto «30» no está repetido. La obra POSTV2 (postventa) tiene 229 partidas cuyo código es el de la obra original (por ejemplo 0489): el mismo patrón «obra contenedor + número = partida». No hay ninguna lógica de VAR ni de postventa más allá de la canonización de F-070, y en sv4 no hay ningún albarán de POSTV2. QUÉ SE PIDE: cuando la obra del albarán (papel o correo, F-048) sea «VAR <n>» o de postventa con un número, la obra es VAR / POSTV2 y TODAS las líneas llevan ese número como código de imputación, resuelto a la partida de Sigrid de esa obra (VAR 30 ⇒ CD.30). Lo decide IA1 con la regla en el prompt, no una expresión regular aparte (criterio del humano: la IA interpreta; ver F-048). PREGUNTAS PARA LA SPEC: cómo se escribe la postventa en los albaranes reales (POSTV, POSTV2, «postventa 0489»…) y si la partida de POSTV2 es siempre el código de obra de 4 cifras; qué pasa si una línea trae su propio código de imputación además del de la obra (¿manda el de la línea?); qué hace la valoración (sv5/sv6) con contrato en obra VAR; si sv9 da de alta bien en VAR con partida CD.nn. Eval: añadir este albarán de Discoin a IA1 (obra VAR, código de imputación 30 en todas las líneas). Evals de IA1 antes de desplegar sv2.
 
 ### F-110 · El alta en Sigrid manda el precio unitario sin descuento, el % de descuento de la línea y el importe ya descontado (albaranes de CECOIS)
 
