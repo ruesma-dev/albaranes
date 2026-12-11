@@ -5,6 +5,11 @@ Registro append-only. El líder mueve aquí el resumen de cada feature terminada
 
 ---
 
+
+## F-110 · Descuento por línea en el alta en Sigrid (cerrada 2026-12-12)
+
+Rigor `critico`, sv9 y sv4 (más comun, infra y `azure-apps`). Las líneas con descuento van a Sigrid con el precio bruto, el `dto` y el importe neto, tras la guarda `ALTA_SIGRID_ENVIAR_DTO`. Review APPROVED el 2026-11-02; desplegada el 2026-11-08 (sv9 y sv4 `r20261108-1033`) con la guarda encendida por el humano. T22 verde el 2026-12-12 en el datamart de Sigrid: desde el encendido, 137 de 564 altas de la app con bruto > neto (las 86 de FEYMACO); antes, 0 de 11 de FEYMACO; las líneas suman el neto en el 100 %. Al cerrar, `infra/00_capps_vars.ps1` versiona `"true"` junto con su test (`chore/f-110-cierre`). Las 16 altas grabadas en neto antes del encendido se quedan así (D5). Detalle en `progress/manual_F-110.md` §T22.
+
 ## F-074 · Un albarán de varias páginas es UN albarán (cerrada 2026-11-30)
 
 Rigor `critico`, solo sv1 (más infra y `azure-apps`). La IA (Gemini `gemini-4-argon`) propone dónde empieza cada albarán de un PDF multipágina y el código solo separa (confianza < 80, sin número, número distinto, copia, proveedor u obra distintos, grupo > 10 páginas); bloque B: varios adjuntos de un mismo correo (fotos o PDF) se unen en un PDF y pasan por lo mismo. Interruptores `SEGMENTACION_ENABLED` y `SEGMENTACION_CORREO_ENABLED`. Reviews APPROVED de A y de B (B con un ciclo CHANGES_REQUESTED: PDF de 0 páginas). Mutación: A 96/100 y B 93/100, con 4 y 7 equivalentes aceptados por el humano. T12 (PDF reales, dos modelos), T22 (correo simulado) y T13/T23 (pipeline local) en verde. Desplegada el 2026-11-29 (sv1 `r20261129-1406`, A y B encendidos); verificada el 2026-11-30 con un PDF de 2 páginas juntado y un lote de 10 albaranes separado. Seguimiento: el bloque B sin caso real. Lecciones: el `.venv` local de un servicio puede ir por detrás de su manifest (sv2 sin `tzdata`); tras reiniciar Windows, WinNAT puede reservar 7941–8040 (`net stop/start winnat`).
