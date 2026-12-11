@@ -1,6 +1,10 @@
 <!-- progress/current.md -->
 # Trabajo en curso
 
+**F-134 · `todo` (2026-12-11, comprometida por el humano).** Spec encargada al spec-author. Base: `progress/analisis_preproceso_F-134.md` (§6: A y B medidas, ninguna se aplica; se va a C1). Al pasar a `in_progress`, F-136 tiene que haber cerrado o pasar a `blocked` (una activa a la vez).
+
+**F-136 · sv9 desplegado el 2026-12-10 (`r20261210-1654`, sana).** A 2026-12-11 Pilar aún no ha relanzado ninguno de los 30 (sv9 sin mensajes desde el despliegue): punto pendiente.
+
 **F-136 · `human_review` (2026-12-10, URGENCIA).** Reviewer APROBADO (`progress/review_F-136.md`), init.sh en verde sin caché. Integrada en `dev`. Falta (humano): desplegar SOLO sv9 con `.\infra\deploy.ps1 -Only sv9` (el script enseña antes `ALTA_SIGRID_COMMIT`, que está en true: modo real) y, tras desplegar, relanzar uno de los 30 de Hormigones MAT (0720) con Desaprobar y Aprobar y comprobar en la ficha que pasa de «Ya estaba en Sigrid» a la previa; luego los otros 29. Observaciones del reviewer para F-135: O1 (un albarán de finales de diciembre metido a mano en enero sin `fecdoc` cae en el año siguiente y no se detecta), O3 (`azure-apps/albaranes.md` líneas 463 y 785: «CIF + número del mismo año»), O4 (docstring de sv4 `alta_sigrid.py:113-115`). Worktree `../albaranes-F-136`: antes de retirarlo, quitar las junctions `.venv` y `services/albaranes-front/.venv` con `cmd /c rmdir`. Al cerrar F-136, F-128 vuelve a `human_review`.
 
 **F-128 · `blocked` (2026-12-10) por decisión del humano: en pausa por la urgencia F-136 (una feature activa a la vez). No hay ningún fallo; al cerrar F-136 vuelve a `human_review`.** T19: primera pasada hecha (26 de 26 líneas bien, sin casos de agua, ISP ni IVA impreso); segunda pasada con 7 albaranes de Sigrid preparada (`scratchpad/t19/t19_bajar_sigrid.py`), pendiente de que la lance el humano.

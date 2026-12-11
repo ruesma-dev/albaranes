@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **134 features**, 88 abiertas y 46 terminadas. Por columna: 1 en Review, 7 en Blocked, 0 en In progress, 6 en Spec aprobada, 0 en To do, 74 en Backlog y 46 en Done.
+Resumen: **134 features**, 88 abiertas y 46 terminadas. Por columna: 1 en Review, 7 en Blocked, 0 en In progress, 6 en Spec aprobada, 1 en To do, 73 en Backlog y 46 en Done.
 
 ## Review
 
@@ -40,7 +40,9 @@ _Ninguna feature en implementación._
 
 ## To do
 
-_Nada comprometido._
+| # | Feature | Prioridad | Rigor | Rama |
+|---|---|---|---|---|
+| F-134 | Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5 | 1 | estandar | `feature/F-134-deskew-opencv5` |
 
 ## Backlog
 
@@ -49,7 +51,6 @@ _Nada comprometido._
 | F-121 | Importe de línea leído como precio neto unitario: la línea no cuadra; detectarlo, corregirlo y que «Recalcular importe» sea la opción por defecto | 1 | estandar | `feature/F-121-importe-leido-es-precio-neto` |
 | F-129 | Estudio previo a F-128: medir el daño del IVA y de los datos arrastrados en las altas a Sigrid y acordar con sigrid-api el IVA por línea | 1 | estandar | `feature/F-129-estudio-iva-alta-sigrid` |
 | F-133 | Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración | 1 | estandar | `feature/F-133-sin-contrato-lineas-a-sigrid` |
-| F-134 | Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5 | 1 | estandar | `feature/F-134-deskew-opencv5` |
 | F-135 | Alta en Sigrid: un número de albarán repetido de otro año u otra obra no es un duplicado; el posible duplicado se avisa con un «confirmar» y nunca impide registrar | 1 | critico | `feature/F-135-duplicado-sigrid-anio-obra` |
 | F-118 | Incremento sin tarifa: la valoración pone importe 0, no null, y el albarán se puede aprobar | 2 | estandar | `feature/F-118-incremento-sin-tarifa-importe-cero` |
 | F-119 | Línea sin unidad en el albarán: se toma la de la línea de contrato similar o la del documento del contrato y, si no, UD por defecto | 2 | estandar | `feature/F-119-unidad-por-defecto-desde-contrato` |
@@ -202,7 +203,7 @@ PETICIÓN DEL HUMANO: (1) sin contrato, las líneas leídas del albarán pasan S
 
 ### F-134 · Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5
 
-estado **pendiente** · prioridad 1 · rigor `estandar` · SDD sí · rama `feature/F-134-deskew-opencv5`
+estado **to do (comprometida)** · prioridad 1 · rigor `estandar` · SDD sí · rama `feature/F-134-deskew-opencv5`
 
 AMPLIADA el 2026-12-10 por el humano («si el preproceso empeora la imagen hay que arreglarlo ya»). Análisis completo: progress/analisis_preproceso_F-134.md.
 
