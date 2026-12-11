@@ -1726,7 +1726,7 @@
     {
       "id": "F-137",
       "title": "Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa",
-      "status": "todo",
+      "status": "spec_ready",
       "sdd": true,
       "rigor": "estandar",
       "priority": 1,
