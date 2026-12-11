@@ -785,7 +785,7 @@
     {
       "id": "F-066",
       "title": "Edición de líneas tipo hoja de cálculo en la ficha de detalle (sv4)",
-      "description": "PETICIÓN DEL HUMANO (2026-10-09, PARADA 1 de F-065): ficha para revisar después, sin spec. Filas X12–X21 y R4 de progress/propuestas_ficha_detalle.md (detalle y fichero:línea en progress/explore_front_detalle.md §4–§6): sumatorio del importe al pie frente al total del albarán (X12); guardado sin recarga repintando fila y sumatorio (X13); combos con teclado completo (X14); Enter guarda y baja, flechas entre filas, Tab solo por editables (X15); «Aprobar y siguiente» (Ctrl+Enter) con filtros conservados (X16); aviso al salir con cambios pendientes (X17); PDF fijo y redimensionable, columnas poco usadas ocultas (X18); borrar sin confirmación con «Deshacer» en línea (X19); deshacer agrupado y sin recarga (X20); error del producto Sigrid en la fila (X21); un solo modelo de guardado: guardar por línea (bloquea) + «Aprobar», desaparece «Guardar todas» (R4). DEPENDE de F-065 (fases 1 y 2): sobre el modelo anterior, guardar más a menudo multiplicaba los fallos de integridad.",
+      "description": "PETICIÓN DEL HUMANO (2026-10-09, PARADA 1 de F-065): ficha para revisar después, sin spec. Filas X12–X21 y R4 de progress/propuestas_ficha_detalle.md (detalle y fichero:línea en progress/explore_front_detalle.md §4–§6): sumatorio del importe al pie frente al total del albarán (X12); guardado sin recarga repintando fila y sumatorio (X13); combos con teclado completo (X14); Enter guarda y baja (X15; la navegación con Tab y flechas entre celdas editables sale a F-138 el 2026-12-11); «Aprobar y siguiente» (Ctrl+Enter) con filtros conservados (X16); aviso al salir con cambios pendientes (X17); PDF fijo y redimensionable, columnas poco usadas ocultas (X18); borrar sin confirmación con «Deshacer» en línea (X19); deshacer agrupado y sin recarga (X20); error del producto Sigrid en la fila (X21); un solo modelo de guardado: guardar por línea (bloquea) + «Aprobar», desaparece «Guardar todas» (R4). DEPENDE de F-065 (fases 1 y 2): sobre el modelo anterior, guardar más a menudo multiplicaba los fallos de integridad.",
       "status": "pending",
       "sdd": true,
       "rigor": "critico",
@@ -1736,6 +1736,19 @@
       ],
       "branch": "feature/F-137-obra-var-postventa-partida",
       "description": "ORIGEN (humano, 2026-12-11): llegó un albarán de Discoin con «VAR 30» escrito a mano en «Sección/Obra». La regla del humano: «debe entender que es obra de código VAR e imputar a la partida 30 todo. Es como las obras de postventa». QUÉ HACE HOY (diagnóstico del líder, solo lectura): sv4 muestra obra VAR (bien, F-070 la canoniza) y las 12 líneas SIN código de imputación: IA1 lee «VAR» como obra y descarta el «30». En Sigrid la obra VAR tiene 125 partidas; las de costes directos son trabajos pequeños numerados (CD.01…CD.30…; CD.30 existe) y el código corto «30» no está repetido. La obra POSTV2 (postventa) tiene 229 partidas cuyo código es el de la obra original (por ejemplo 0489): el mismo patrón «obra contenedor + número = partida». No hay ninguna lógica de VAR ni de postventa más allá de la canonización de F-070, y en sv4 no hay ningún albarán de POSTV2. QUÉ SE PIDE: cuando la obra del albarán (papel o correo, F-048) sea «VAR <n>» o de postventa con un número, la obra es VAR / POSTV2 y TODAS las líneas llevan ese número como código de imputación, resuelto a la partida de Sigrid de esa obra (VAR 30 ⇒ CD.30). Lo decide IA1 con la regla en el prompt, no una expresión regular aparte (criterio del humano: la IA interpreta; ver F-048). PREGUNTAS PARA LA SPEC: cómo se escribe la postventa en los albaranes reales (POSTV, POSTV2, «postventa 0489»…) y si la partida de POSTV2 es siempre el código de obra de 4 cifras; qué pasa si una línea trae su propio código de imputación además del de la obra (¿manda el de la línea?); qué hace la valoración (sv5/sv6) con contrato en obra VAR; si sv9 da de alta bien en VAR con partida CD.nn. Eval: añadir este albarán de Discoin a IA1 (obra VAR, código de imputación 30 en todas las líneas). Evals de IA1 antes de desplegar sv2."
+    },
+    {
+      "id": "F-138",
+      "title": "Ficha de detalle: con el tabulador y los cursores se pasa de celda editable en celda editable en la tabla de líneas",
+      "status": "pending",
+      "sdd": false,
+      "rigor": "estandar",
+      "priority": 2,
+      "servicios": [
+        "sv4-front"
+      ],
+      "branch": "feature/F-138-teclado-celdas-editables",
+      "description": "PETICIÓN DEL HUMANO (2026-12-11): «que con los cursores o el tabulador pueda pasar de celda editable en celda editable». Sale de F-066 (fila X15 de progress/propuestas_ficha_detalle.md), que la agrupaba con otras doce mejoras de la ficha y estaba en prioridad 32; aquí va sola. QUÉ SE PIDE: en la tabla de líneas de la ficha de sv4, Tab / Mayús+Tab avanza / retrocede solo por las celdas editables (se salta las grises y los botones), pasando de una fila a la siguiente al final; las flechas arriba/abajo van a la misma columna de la fila de al lado y las de izquierda/derecha a la celda editable anterior/siguiente cuando el cursor está al principio/final del texto (para no impedir moverse dentro del texto). CUIDADO: los combos (partida, producto, unidad, IVA) ya usan las flechas arriba/abajo para moverse por su lista desplegada (app.js, varios keydown): con la lista abierta mandan ellos. Salir de una celda dispara el autoguardado de F-116 como hoy (blur), sin cambios. Pruebas: unitarias de la función que calcula la siguiente celda y prueba de navegador del líder (Chrome)."
     }
   ]
 }
