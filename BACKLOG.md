@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **134 features**, 88 abiertas y 46 terminadas. Por columna: 1 en Review, 7 en Blocked, 0 en In progress, 6 en Spec aprobada, 1 en To do, 73 en Backlog y 46 en Done.
+Resumen: **134 features**, 88 abiertas y 46 terminadas. Por columna: 1 en Review, 7 en Blocked, 0 en In progress, 7 en Spec aprobada, 0 en To do, 73 en Backlog y 46 en Done.
 
 ## Review
 
@@ -31,6 +31,7 @@ _Ninguna feature en implementación._
 
 | # | Feature | Spec aprobada | Prioridad | Rigor | Rama |
 |---|---|---|---|---|---|
+| F-134 | Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5 | pendiente de tu aprobación | 1 | estandar | `feature/F-134-deskew-opencv5` |
 | F-132 | Proveedor sin CIF en sv3: buscar por nombre entre los proveedores con albaranes o facturas en la obra y luego en los últimos 2 años; la familia no elige contra un nombre leído | pendiente de tu aprobación | 2 | critico | `feature/F-132-proveedor-por-historial` |
 | F-047 | El banco de evals recorre el CICLO COMPLETO: cada IA se alimenta de la salida real de la anterior | pendiente de tu aprobación | 43 | critico |  |
 | F-003 | Tanda 2 — Albaranes valorados, match estricto y coherencia (G3+G4+G5) | pendiente de tu aprobación | 59 | estandar | `feature/F-003-valorados-match-estricto` |
@@ -40,9 +41,7 @@ _Ninguna feature en implementación._
 
 ## To do
 
-| # | Feature | Prioridad | Rigor | Rama |
-|---|---|---|---|---|
-| F-134 | Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5 | 1 | estandar | `feature/F-134-deskew-opencv5` |
+_Nada comprometido._
 
 ## Backlog
 
@@ -203,7 +202,7 @@ PETICIÓN DEL HUMANO: (1) sin contrato, las líneas leídas del albarán pasan S
 
 ### F-134 · Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5
 
-estado **to do (comprometida)** · prioridad 1 · rigor `estandar` · SDD sí · rama `feature/F-134-deskew-opencv5`
+estado **spec lista** · prioridad 1 · rigor `estandar` · SDD sí · rama `feature/F-134-deskew-opencv5`
 
 AMPLIADA el 2026-12-10 por el humano («si el preproceso empeora la imagen hay que arreglarlo ya»). Análisis completo: progress/analisis_preproceso_F-134.md.
 
