@@ -369,10 +369,16 @@ def corrida_completa(
 
     (F-084 R19) Si `fases` no pide IA1 ni IA2, sv2 no se invoca ni se exigen
     sus claves. Las de sv5 se comprueban siempre ANTES de nada.
+
+    (F-134 R15, R16) Si `fases` no pide IA3, IA4 ni E2E (`--fases IA1`), la
+    valoración real no se lanza —ni sv5 ni el build de sv6— ni se exige la
+    clave de su proveedor, y solo vuelven las fases de sv2. Hasta F-134 una
+    pasada de IA1 pagaba además la valoración entera.
     """
     criticidad = cargar_criticidad()
     con_sv2 = fases is None or bool(FASES_SOLO_CON_LLM & set(fases))
-    proveedor, modelo = valoracion_por_defecto(proveedores)
+    con_valoracion = fases is None or bool(set(FASES_VALORACION) & set(fases))
+    proveedor, modelo = valoracion_por_defecto(proveedores) if con_valoracion else ("", "")
     inputs = cargar_inputs(fixtures, casos_pedidos)
     ia1 = _filtrar(cargar_fixtures(fixtures, "IA1"), casos_pedidos)
     ia2 = _filtrar(cargar_fixtures(fixtures, "IA2"), casos_pedidos)
@@ -382,7 +388,8 @@ def corrida_completa(
 
     invocados_ia1 = sv2_extraccion.proveedores_a_invocar("IA1", proveedores) if con_sv2 else []
     invocados_ia2 = sv2_extraccion.proveedores_a_invocar("IA2", proveedores) if con_sv2 else []
-    sv5_valoracion.comprobar_claves(sorted({*invocados_ia1, *invocados_ia2, proveedor}))
+    de_valoracion = {proveedor} if con_valoracion else set()
+    sv5_valoracion.comprobar_claves(sorted({*invocados_ia1, *invocados_ia2, *de_valoracion}))
 
     fase_ia1 = ResultadoFase(nombre="IA1", proveedores=invocados_ia1)
     fase_ia2 = ResultadoFase(nombre="IA2", proveedores=invocados_ia2)
@@ -414,6 +421,9 @@ def corrida_completa(
             criticidad,
             no_observables,
         )
+
+    if not con_valoracion:
+        return [fase_ia1, fase_ia2], sorted(set(no_observables))
 
     fases_valoracion, no_observables_valoracion = _corrida_valoracion_real(
         inputs, ia3, ia4, final, criticidad, proveedores,
