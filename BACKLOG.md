@@ -31,7 +31,7 @@ _Ninguna feature en implementación._
 
 | # | Feature | Spec aprobada | Prioridad | Rigor | Rama |
 |---|---|---|---|---|---|
-| F-134 | Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5 | pendiente de tu aprobación | 1 | estandar | `feature/F-134-deskew-opencv5` |
+| F-134 | Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5 | pendiente de tu aprobación | 1 | estandar | `feature/F-134-preproceso-impresion-palida` |
 | F-132 | Proveedor sin CIF en sv3: buscar por nombre entre los proveedores con albaranes o facturas en la obra y luego en los últimos 2 años; la familia no elige contra un nombre leído | pendiente de tu aprobación | 2 | critico | `feature/F-132-proveedor-por-historial` |
 | F-047 | El banco de evals recorre el CICLO COMPLETO: cada IA se alimenta de la salida real de la anterior | pendiente de tu aprobación | 43 | critico |  |
 | F-003 | Tanda 2 — Albaranes valorados, match estricto y coherencia (G3+G4+G5) | pendiente de tu aprobación | 59 | estandar | `feature/F-003-valorados-match-estricto` |
@@ -202,7 +202,7 @@ PETICIÓN DEL HUMANO: (1) sin contrato, las líneas leídas del albarán pasan S
 
 ### F-134 · Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5
 
-estado **spec lista** · prioridad 1 · rigor `estandar` · SDD sí · rama `feature/F-134-deskew-opencv5`
+estado **spec lista** · prioridad 1 · rigor `estandar` · SDD sí · rama `feature/F-134-preproceso-impresion-palida`
 
 AMPLIADA el 2026-12-10 por el humano («si el preproceso empeora la imagen hay que arreglarlo ya»). Análisis completo: progress/analisis_preproceso_F-134.md.
 

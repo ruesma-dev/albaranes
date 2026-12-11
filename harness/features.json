@@ -1694,7 +1694,7 @@
         "comun",
         "sv2-api"
       ],
-      "branch": "feature/F-134-deskew-opencv5"
+      "branch": "feature/F-134-preproceso-impresion-palida"
     },
     {
       "id": "F-135",
