@@ -132,6 +132,8 @@ Lo que hace el runner con eso:
   `evals/precios_modelos.json`, que vigila `infra/create_capps.ps1`. El informe
   dice el modelo y el documento con que se valoró cada fase.
 - Con `--fases IA3,IA4,E2E`, sv2 no se invoca ni se le piden claves.
+- Con `--fases IA1` (o `IA1,IA2`), sv5 y sv6 no se invocan ni se piden sus
+  claves (F-134).
 - **El determinista no mide el emparejamiento** y lo dice en su informe: una
   línea sin emparejar en el ground truth sigue sin emparejar, porque emparejar
   es trabajo de IA3/IA4 y solo lo mide la corrida con LLM.
