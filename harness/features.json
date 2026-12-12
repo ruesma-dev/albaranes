@@ -1109,14 +1109,19 @@
     {
       "id": "F-092",
       "title": "Gestión de almacén: crear la gestión del almacén (acopios) de las obras",
-      "description": "ORIGEN: petición del humano, 2026-10-22: «crear gestión de almacén». HOY: una línea sin partida va a almacén de la obra (paride 0, almide/cenide de la obra en el alta de sv9; F-051 almacén por línea con botón «almacén a todas las líneas»); no hay ninguna vista ni lógica que gestione lo que hay en almacén después del alta. BLOQUEADA POR ALCANCE (regla LÍMITE DE SERVICIO): «gestión de almacén» puede ser una responsabilidad nueva (otro dominio: existencias, entradas y salidas de almacén a partida, traspasos entre obras) que no es el pipeline de albaranes. Antes de la spec el humano decide: (a) qué es exactamente (solo una vista de lo que entró a almacén desde albaranes, o gestión de existencias con salidas a partida/obra), (b) si se hace en este monorepo como servicio nuevo o como proyecto aparte, y (c) si escribe en Sigrid (y con qué endpoint de sigrid-api) o solo lee. RELACIONADAS: F-051, la ficha de tipología de líneas acopiables, F-089 (vista Obra).",
-      "status": "blocked",
+      "description": "ORIGEN: petición del humano, 2026-10-22: «crear gestión de almacén». HOY: una línea sin partida va a almacén de la obra (paride 0, almide/cenide de la obra en el alta de sv9; F-051 almacén por línea con botón «almacén a todas las líneas»); no hay ninguna vista ni lógica que gestione lo que hay en almacén después del alta. BLOQUEADA POR ALCANCE (regla LÍMITE DE SERVICIO): «gestión de almacén» puede ser una responsabilidad nueva (otro dominio: existencias, entradas y salidas de almacén a partida, traspasos entre obras) que no es el pipeline de albaranes. Antes de la spec el humano decide: (a) qué es exactamente (solo una vista de lo que entró a almacén desde albaranes, o gestión de existencias con salidas a partida/obra), (b) si se hace en este monorepo como servicio nuevo o como proyecto aparte, y (c) si escribe en Sigrid (y con qué endpoint de sigrid-api) o solo lee. RELACIONADAS: F-051, la ficha de tipología de líneas acopiables, F-089 (vista Obra). ALCANCE DECIDIDO POR EL HUMANO (2026-12-12): «la gestión de almacén consiste en una ventana donde pueda coger las partidas que están en almacén en cada obra y pueda enviar a partidas de forma sencilla y rápida. Puedo hacer envíos parciales (envío cantidad). Esto hace que se cambie la partida de imputación mediante albarán de reimputación». SPEC (2026-12-12): specs/F-092-gestion-almacen/; ventana en sv4, escritura por sv9 con un endpoint nuevo que se propone a sigrid-api; decisiones D1-D9 abiertas en progress/spec_F-092.md (D9 propone partir la entrega en dos features).",
+      "status": "spec_ready",
       "sdd": true,
       "rigor": "critico",
       "priority": 21,
       "servicios": [
-        "por-decidir"
-      ]
+        "sv4-front",
+        "sv9-alta-sigrid",
+        "sv3-persistencia",
+        "comun",
+        "infra"
+      ],
+      "branch": "feature/F-092-gestion-almacen"
     },
     {
       "id": "F-093",

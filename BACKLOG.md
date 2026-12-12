@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **136 features**, 90 abiertas y 46 terminadas. Por columna: 1 en Review, 7 en Blocked, 0 en In progress, 7 en Spec aprobada, 0 en To do, 75 en Backlog y 46 en Done.
+Resumen: **136 features**, 90 abiertas y 46 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 8 en Spec aprobada, 0 en To do, 75 en Backlog y 46 en Done.
 
 ## Review
 
@@ -21,7 +21,6 @@ Resumen: **136 features**, 90 abiertas y 46 terminadas. Por columna: 1 en Review
 | F-086 | Opus 5.5 en IA3: sv5 valora con claude-opus-5-5 sin forzar la herramienta, cuando el banco de F-084 demuestre que mejora a gpt-6.1-sol | 6 | critico | `feature/F-086-opus-ia3` |
 | F-100 | IA3 solo valora e IA4 casa TODAS las líneas valoradas: candidatas del contrato con el mismo precio unitario (±0,02 €) y la misma partida, y entre ellas por significado de la descripción | 7 | critico | `feature/F-100-ia3-valora-ia4-casa` |
 | F-083 | Comparar modelos de IA por fase (IA1–IA4): Claude ≥ 4.8, Gemini ≥ Flash 3.7, OpenAI ≥ 5.5 y «Luna», con acierto y coste por albarán | 13 | critico | `feature/F-083-comparar-modelos` |
-| F-092 | Gestión de almacén: crear la gestión del almacén (acopios) de las obras | 21 | critico |  |
 
 ## In progress
 
@@ -33,6 +32,7 @@ _Ninguna feature en implementación._
 |---|---|---|---|---|---|
 | F-134 | Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5 | pendiente de tu aprobación | 1 | estandar | `feature/F-134-preproceso-impresion-palida` |
 | F-132 | Proveedor sin CIF en sv3: buscar por nombre entre los proveedores con albaranes o facturas en la obra y luego en los últimos 2 años; la familia no elige contra un nombre leído | pendiente de tu aprobación | 2 | critico | `feature/F-132-proveedor-por-historial` |
+| F-092 | Gestión de almacén: crear la gestión del almacén (acopios) de las obras | pendiente de tu aprobación | 21 | critico | `feature/F-092-gestion-almacen` |
 | F-047 | El banco de evals recorre el CICLO COMPLETO: cada IA se alimenta de la salida real de la anterior | pendiente de tu aprobación | 43 | critico |  |
 | F-003 | Tanda 2 — Albaranes valorados, match estricto y coherencia (G3+G4+G5) | pendiente de tu aprobación | 59 | estandar | `feature/F-003-valorados-match-estricto` |
 | F-004 | Tanda 3 — Hormigón fino y veto de mortero | pendiente de tu aprobación | 62 | estandar | `feature/F-004-hormigon-fino` |
@@ -452,9 +452,9 @@ ORIGEN: petición del humano, 2026-10-22: «apunta feature para que forma de pag
 
 ### F-092 · Gestión de almacén: crear la gestión del almacén (acopios) de las obras
 
-estado **bloqueada** · prioridad 21 · rigor `critico` · SDD sí
+estado **spec lista** · prioridad 21 · rigor `critico` · SDD sí · rama `feature/F-092-gestion-almacen`
 
-ORIGEN: petición del humano, 2026-10-22: «crear gestión de almacén». HOY: una línea sin partida va a almacén de la obra (paride 0, almide/cenide de la obra en el alta de sv9; F-051 almacén por línea con botón «almacén a todas las líneas»); no hay ninguna vista ni lógica que gestione lo que hay en almacén después del alta. BLOQUEADA POR ALCANCE (regla LÍMITE DE SERVICIO): «gestión de almacén» puede ser una responsabilidad nueva (otro dominio: existencias, entradas y salidas de almacén a partida, traspasos entre obras) que no es el pipeline de albaranes. Antes de la spec el humano decide: (a) qué es exactamente (solo una vista de lo que entró a almacén desde albaranes, o gestión de existencias con salidas a partida/obra), (b) si se hace en este monorepo como servicio nuevo o como proyecto aparte, y (c) si escribe en Sigrid (y con qué endpoint de sigrid-api) o solo lee. RELACIONADAS: F-051, la ficha de tipología de líneas acopiables, F-089 (vista Obra).
+ORIGEN: petición del humano, 2026-10-22: «crear gestión de almacén». HOY: una línea sin partida va a almacén de la obra (paride 0, almide/cenide de la obra en el alta de sv9; F-051 almacén por línea con botón «almacén a todas las líneas»); no hay ninguna vista ni lógica que gestione lo que hay en almacén después del alta. BLOQUEADA POR ALCANCE (regla LÍMITE DE SERVICIO): «gestión de almacén» puede ser una responsabilidad nueva (otro dominio: existencias, entradas y salidas de almacén a partida, traspasos entre obras) que no es el pipeline de albaranes. Antes de la spec el humano decide: (a) qué es exactamente (solo una vista de lo que entró a almacén desde albaranes, o gestión de existencias con salidas a partida/obra), (b) si se hace en este monorepo como servicio nuevo o como proyecto aparte, y (c) si escribe en Sigrid (y con qué endpoint de sigrid-api) o solo lee. RELACIONADAS: F-051, la ficha de tipología de líneas acopiables, F-089 (vista Obra). ALCANCE DECIDIDO POR EL HUMANO (2026-12-12): «la gestión de almacén consiste en una ventana donde pueda coger las partidas que están en almacén en cada obra y pueda enviar a partidas de forma sencilla y rápida. Puedo hacer envíos parciales (envío cantidad). Esto hace que se cambie la partida de imputación mediante albarán de reimputación». SPEC (2026-12-12): specs/F-092-gestion-almacen/; ventana en sv4, escritura por sv9 con un endpoint nuevo que se propone a sigrid-api; decisiones D1-D9 abiertas en progress/spec_F-092.md (D9 propone partir la entrega en dos features).
 
 ### F-096 · Ficha: guardar una línea no debe deshacer las partidas cambiadas y aún sin guardar en las demás (vuelven a almacén)
 
