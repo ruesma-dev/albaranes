@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **136 features**, 90 abiertas y 46 terminadas. Por columna: 1 en Review, 7 en Blocked, 0 en In progress, 7 en Spec aprobada, 0 en To do, 75 en Backlog y 46 en Done.
+Resumen: **136 features**, 89 abiertas y 47 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 7 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
 
 ## Review
 
@@ -16,7 +16,6 @@ Resumen: **136 features**, 90 abiertas y 46 terminadas. Por columna: 1 en Review
 | # | Feature | Prioridad | Rigor | Rama |
 |---|---|---|---|---|
 | F-128 | Alta en Sigrid: IVA por línea decidido por la app (21 % por defecto, 10 % residuos y agua, editable en la ficha) y sin arrastrar la medición desglosada de otra línea | 1 | critico | `feature/F-128-iva-alta-sigrid` |
-| F-110 | El alta en Sigrid manda el precio unitario sin descuento, el % de descuento de la línea y el importe ya descontado (albaranes de CECOIS) | 2 | critico | `feature/F-110-descuento-linea-sigrid` |
 | F-104 | sv9 y sv4 entienden los códigos del contrato v8.3 de sigrid-api (F-015): proveedor_no_encontrado, proveedor_ambiguo y retencion_no_soportada a alta a mano; avisos retencion_del_contrato y cabecera_sin_dato informativos | 3 | critico | `feature/F-104-codigos-contrato-v83` |
 | F-086 | Opus 5.5 en IA3: sv5 valora con claude-opus-5-5 sin forzar la herramienta, cuando el banco de F-084 demuestre que mejora a gpt-6.1-sol | 6 | critico | `feature/F-086-opus-ia3` |
 | F-100 | IA3 solo valora e IA4 casa TODAS las líneas valoradas: candidatas del contrato con el mismo precio unitario (±0,02 €) y la misma partida, y entre ellas por significado de la descripción | 7 | critico | `feature/F-100-ia3-valora-ia4-casa` |
@@ -158,6 +157,7 @@ _Nada comprometido._
 | F-069 | Lista de equivalencias usuario de la app ↔ usuario Y EMPLEADO de Sigrid para el alta (sv9): usu y empide de quien aprueba | sin fecha | sin anotar | 2 | critico |
 | F-084 | El banco de evals valora de verdad: IA3/IA4 producen líneas valoradas (hoy el 93 % de los fallos de IA3 son «obtenido None») | sin fecha | sin anotar | 2 | critico |
 | F-108 | Fecha y número de albarán editables con normalidad en la ficha, con un calendario para la fecha | sin fecha | sin anotar | 2 | estandar |
+| F-110 | El alta en Sigrid manda el precio unitario sin descuento, el % de descuento de la línea y el importe ya descontado (albaranes de CECOIS) | sin fecha | sin anotar | 2 | critico |
 | F-111 | Residuos: contenedores de 3, 6 o 9 m³ con el precio general del contrato, y partida del capítulo de gestión de residuos en vez de almacén | sin fecha | sin anotar | 2 | critico |
 | F-112 | Año del albarán mal leído: la IA lee la fecha con la del correo como referencia | sin fecha | sin anotar | 2 | estandar |
 | F-117 | Partida equivalente en la obra cuando la del albarán no existe (CI.03.08 ⇒ CI.03A.8) | sin fecha | sin anotar | 2 | critico |
@@ -235,12 +235,6 @@ CRITERIOS DE ACEPTACIÓN. R1: la búsqueda de alta a mano solo casa albaranes de
 estado **pendiente** · prioridad 1 · rigor `estandar` · SDD sí · rama `feature/F-137-obra-var-postventa-partida`
 
 ORIGEN (humano, 2026-12-11): llegó un albarán de Discoin con «VAR 30» escrito a mano en «Sección/Obra». La regla del humano: «debe entender que es obra de código VAR e imputar a la partida 30 todo. Es como las obras de postventa». QUÉ HACE HOY (diagnóstico del líder, solo lectura): sv4 muestra obra VAR (bien, F-070 la canoniza) y las 12 líneas SIN código de imputación: IA1 lee «VAR» como obra y descarta el «30». En Sigrid la obra VAR tiene 125 partidas; las de costes directos son trabajos pequeños numerados (CD.01…CD.30…; CD.30 existe) y el código corto «30» no está repetido. La obra POSTV2 (postventa) tiene 229 partidas cuyo código es el de la obra original (por ejemplo 0489): el mismo patrón «obra contenedor + número = partida». No hay ninguna lógica de VAR ni de postventa más allá de la canonización de F-070, y en sv4 no hay ningún albarán de POSTV2. QUÉ SE PIDE: cuando la obra del albarán (papel o correo, F-048) sea «VAR <n>» o de postventa con un número, la obra es VAR / POSTV2 y TODAS las líneas llevan ese número como código de imputación, resuelto a la partida de Sigrid de esa obra (VAR 30 ⇒ CD.30). Lo decide IA1 con la regla en el prompt, no una expresión regular aparte (criterio del humano: la IA interpreta; ver F-048). PREGUNTAS PARA LA SPEC: cómo se escribe la postventa en los albaranes reales (POSTV, POSTV2, «postventa 0489»…) y si la partida de POSTV2 es siempre el código de obra de 4 cifras; qué pasa si una línea trae su propio código de imputación además del de la obra (¿manda el de la línea?); qué hace la valoración (sv5/sv6) con contrato en obra VAR; si sv9 da de alta bien en VAR con partida CD.nn. Eval: añadir este albarán de Discoin a IA1 (obra VAR, código de imputación 30 en todas las líneas). Evals de IA1 antes de desplegar sv2.
-
-### F-110 · El alta en Sigrid manda el precio unitario sin descuento, el % de descuento de la línea y el importe ya descontado (albaranes de CECOIS)
-
-estado **bloqueada** · prioridad 2 · rigor `critico` · SDD sí · rama `feature/F-110-descuento-linea-sigrid`
-
-ORIGEN: el humano, 2026-10-28 («si a F-110»): en las líneas con descuento (albaranes de CECOIS) Sigrid recibe el unitario con el descuento ya aplicado. DEBE recibir lo mismo que la línea de la plataforma: precio unitario SIN descuento, el % de descuento como campo de Sigrid (`dcapro.dto`), la cantidad y el importe con el descuento aplicado. CAUSA (leída por el líder): sv9 calcula `precio = round(abs(importe)/cantidad, 6)` (`validador_alta.py`, `_linea_peticion`) y el alta de sigrid-api (`sigrid/albaran` extendido) no admite descuento por línea (solo `cantidad` y `precio`). QUÉ SE PIDE: (1) sigrid-api acepta `dto?` por línea y lo escribe en `dcapro.dto` con `pre` bruto (cambio SUYO: albaranes no edita sigrid-api; petición enviada a su sesión el 2026-10-28 con el sí del humano); (2) sv9 manda `precio` = precio unitario final sin descuento, `dto` = % de la línea y comprueba cantidad × precio × (1 − dto/100) = importe (tolerancia como F-106 D5); (3) sv4 y el panel del alta muestran lo enviado. DEPENDE de F-106 (misma función de sv9 y misma regla de edición: cantidad/precio/dto mueven el importe) y del contrato nuevo de sigrid-api; azure-apps (albaranes y el consumo de sigrid-api) al día.
 
 ### F-118 · Incremento sin tarifa: la valoración pone importe 0, no null, y el albarán se puede aprobar
 
@@ -1359,6 +1353,12 @@ SPEC (2026-10-20, specs/F-084-banco-valoracion/, PARADA 1 resuelta, design §11)
 estado **terminada** · sin fecha de cierre · prioridad 2 · rigor `estandar` · SDD sí · rama `feature/F-108-fecha-numero-editables`
 
 ORIGEN: el humano, 2026-10-28: «los campos de fecha, numero de albaran tiene que poder editarse con normalidad (fecha con un desplegable de calendario como adicional)». HOY (leído por el líder): en `document_detail.html` los dos son `input type=text` editables salvo con el documento no editable (aprobado / dado de alta); no se ve en el código nada que bloquee el teclado. A RESOLVER EN LA SPEC: el síntoma exacto (preguntado al humano: no deja escribir / se pierde al guardar / formato de la fecha) reproduciéndolo en solo lectura; cómo se guardan y validan (`fecha` en el PUT de la ficha, formato ISO frente a dd/mm/aaaa) y su efecto en sv9 (`fecha_albaran` AAAAMMDD, `fecha_no_plausible`); calendario adicional sin perder la escritura a mano (botón junto al campo de texto que abre el selector de fecha del navegador).
+
+### F-110 · El alta en Sigrid manda el precio unitario sin descuento, el % de descuento de la línea y el importe ya descontado (albaranes de CECOIS)
+
+estado **terminada** · sin fecha de cierre · prioridad 2 · rigor `critico` · SDD sí · rama `feature/F-110-descuento-linea-sigrid`
+
+ORIGEN: el humano, 2026-10-28 («si a F-110»): en las líneas con descuento (albaranes de CECOIS) Sigrid recibe el unitario con el descuento ya aplicado. DEBE recibir lo mismo que la línea de la plataforma: precio unitario SIN descuento, el % de descuento como campo de Sigrid (`dcapro.dto`), la cantidad y el importe con el descuento aplicado. CAUSA (leída por el líder): sv9 calcula `precio = round(abs(importe)/cantidad, 6)` (`validador_alta.py`, `_linea_peticion`) y el alta de sigrid-api (`sigrid/albaran` extendido) no admite descuento por línea (solo `cantidad` y `precio`). QUÉ SE PIDE: (1) sigrid-api acepta `dto?` por línea y lo escribe en `dcapro.dto` con `pre` bruto (cambio SUYO: albaranes no edita sigrid-api; petición enviada a su sesión el 2026-10-28 con el sí del humano); (2) sv9 manda `precio` = precio unitario final sin descuento, `dto` = % de la línea y comprueba cantidad × precio × (1 − dto/100) = importe (tolerancia como F-106 D5); (3) sv4 y el panel del alta muestran lo enviado. DEPENDE de F-106 (misma función de sv9 y misma regla de edición: cantidad/precio/dto mueven el importe) y del contrato nuevo de sigrid-api; azure-apps (albaranes y el consumo de sigrid-api) al día.
 
 ### F-111 · Residuos: contenedores de 3, 6 o 9 m³ con el precio general del contrato, y partida del capítulo de gestión de residuos en vez de almacén
 

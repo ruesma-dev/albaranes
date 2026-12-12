@@ -103,3 +103,24 @@ CECOIS: se usó el de FEYMACO `20bc59dd…` (líneas con −40 %), desaprobado e
 - **T20 / D5**: las 16 altas ya grabadas en neto (37 líneas) **quedan así**; no se corrigen en Sigrid.
 - **Mutación (rigor `critico`)**: acepta los 3 equivalentes (6, 15 y 16).
 - **Aviso 2 de sigrid-api**: se deja como está (0 casos; el peor caso es `revisar`). Repetir `q2.py` si entra un contrato con dto.
+
+## T22 · primera alta real con descuento (líder, solo lectura, 2026-12-12)
+
+Fuente: el datamart de Sigrid (MCP `bbdd-ruesma-azure`, carga del 2026-12-11), que publica la `dca`/`dcapro` de
+Sigrid. Las altas de la app se reconocen por llevar el PDF adjunto (`compras.documento_adjuntos`, familia ALBARAN):
+la práctica no está implantada a mano (0,2 % histórico). Solo recuentos; ningún importe.
+
+| Altas de la app (por fecha del adjunto) | Albaranes | Con bruto ≠ neto en cabecera | Suma de líneas = neto |
+|---|---|---|---|
+| Antes del 2026-11-08 (guarda apagada) | 140 | 1 (de 11 de FEYMACO, 0) | 140 |
+| Desde el 2026-11-08 (guarda encendida) | 564 | 137 (los 86 de FEYMACO, los 10 de CECOIS) | 564 |
+
+- Con la guarda encendida, Sigrid guarda el bruto (`dca.impbru`) por encima del neto (`dca.impnet`): recibe y aplica el
+  `dto` de línea. Antes, en neto, no. Relación neto/bruto entre 0,45 y 0,997 (FEYMACO, −40 %, cerca de 0,6).
+- El importe de las líneas suma el neto en el 100 %: el `tot` de Sigrid casa con el importe de la plataforma.
+- Azure, leído el 2026-12-12: `ALTA_SIGRID_ENVIAR_DTO = true` en sv9 (`r20261210-1654`) y sv4 (`--0000005`).
+- No se leyó `peticion_json` en PostgreSQL ni la `dcapro` por sigrid-api (necesitan credenciales que solo carga el
+  humano); el datamart es la misma `dcapro` y basta para la verificación de T22. Ningún `dto_distinto` visto en sv9.
+
+Veredicto: **T22 VERDE**. Cierre: `infra/00_capps_vars.ps1` versiona `"true"` y `test_f110_r20` se actualiza a la vez
+(rama `chore/f-110-cierre`), para que relanzar `set_alta_sigrid.ps1` no apague el descuento.

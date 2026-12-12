@@ -66,10 +66,12 @@ $Global:ALTA_SIGRID_DESDE_UTC            = "2026-10-15T11:55:00Z"   # T51 paso 2
 $Global:ALTA_SIGRID_ESPERA_INCIERTO_MIN  = "15"
 # F-110 - guarda del descuento por linea (sv4 Y sv9, mismo valor). "true" = las
 # lineas con descuento van a Sigrid con el precio bruto y su dto; cualquier otro
-# valor = precio neto sin dto (F-106). Solo la enciende el humano, despues de
-# desplegar F-110 y con la F-018 de sigrid-api desplegada (contrato v8.4); la
-# vuelta atras es ponerla a "false" y relanzar set_alta_sigrid.ps1.
-$Global:ALTA_SIGRID_ENVIAR_DTO           = "false"
+# valor = precio neto sin dto (F-106). La encendio el humano el 2026-11-08,
+# despues de desplegar F-110 y con la F-018 de sigrid-api desplegada (contrato
+# v8.4); verificada en Sigrid el 2026-12-12 (T22). Versionada en "true" para que
+# relanzar set_alta_sigrid.ps1 no la apague. La vuelta atras es ponerla a
+# "false" y relanzar set_alta_sigrid.ps1.
+$Global:ALTA_SIGRID_ENVIAR_DTO           = "true"
 # Mapeo familia -> producto (JSON con clave "*"). VACIO = el defecto del codigo,
 # igual en sv4 y sv9: {"alquiler_maquinaria": "QA9999", "medios_auxiliares":
 # "XA9999", "*": "MA9999"}. Si lo cambias, set_alta_sigrid.ps1 lo pasa con las

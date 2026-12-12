@@ -4,11 +4,13 @@
 Tests de texto sobre los ``.ps1`` (como los de F-053 y F-069): nadie los
 ejecuta aquí.
 
-- ``00_capps_vars.ps1`` versiona ``ALTA_SIGRID_ENVIAR_DTO = "false"`` y la pasa
-  dentro de ``AltaSigridEnvComun`` (sv4 y sv9 con el mismo valor).
+- ``00_capps_vars.ps1`` versiona ``ALTA_SIGRID_ENVIAR_DTO = "true"`` desde el
+  cierre de F-110 (encendida por el humano el 2026-11-08, T22 verificada el
+  2026-12-12) y la pasa dentro de ``AltaSigridEnvComun`` (sv4 y sv9 con el
+  mismo valor).
 - ``set_alta_sigrid.ps1`` la relee en las dos apps y avisa si difieren.
-- Ningún ``.ps1`` la pone a ``true``; los ``create_capps`` no la nombran (crean
-  sin ella ⇒ apagada).
+- Ningún otro ``.ps1`` la pone a ``true``; los ``create_capps`` no la nombran
+  (crean sin ella ⇒ apagada hasta ``set_alta_sigrid.ps1``).
 """
 from __future__ import annotations
 
@@ -35,10 +37,10 @@ def _funcion_comun() -> str:
     return comun[:comun.index("\n}") + 2]
 
 
-def test_f110_r20_vars_versiona_la_guarda_apagada():
+def test_f110_r20_vars_versiona_la_guarda_encendida():
     texto = _ps1("00_capps_vars.ps1")
     valores = re.findall(rf"^\$Global:{VARIABLE}\s*=\s*(\S+)", texto, re.MULTILINE)
-    assert valores == ['"false"']
+    assert valores == ['"true"']
     # El comentario dice quién la enciende y cuándo.
     bloque = texto[texto.index(f"$Global:{VARIABLE}") - 700: texto.index(f"$Global:{VARIABLE}")]
     assert "humano" in bloque and "F-018" in bloque
@@ -67,7 +69,9 @@ def test_f110_r20_set_alta_sigrid_la_pasa_a_las_dos_apps():
     assert VARIABLE not in solo_sv9
 
 
-@pytest.mark.parametrize("script", sorted(p.name for p in INFRA.glob("*.ps1")))
+@pytest.mark.parametrize(
+    "script", sorted(p.name for p in INFRA.glob("*.ps1") if p.name != "00_capps_vars.ps1")
+)
 def test_f110_r20_ningun_script_la_pone_a_true(script):
     codigo = _sin_comentarios(_ps1(script))
     assert not re.search(rf"{VARIABLE}\s*=\s*[\"']?true", codigo, re.IGNORECASE)
