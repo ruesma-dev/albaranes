@@ -1,7 +1,7 @@
 <!-- progress/current.md -->
 # Trabajo en curso
 
-**F-137 · implementer en curso (2026-12-12, worktree `../albaranes-F-137`).** Tarea en curso: T1-T7 hechas. Suites con `PYTHONPATH` a la comun del worktree. Desviaciones: ninguna por ahora.
+**F-137 · implementer en curso (2026-12-12, worktree `../albaranes-F-137`).** Tarea en curso: T1-T8 hechas; falta T15 (init.sh). Mutación: 15 evaluados, 13 muertos, 2 equivalentes con demostración (pendientes de aceptación escrita del humano). Suites con `PYTHONPATH` a la comun del worktree. Desviaciones: ninguna por ahora.
 
 **F-137 · `in_progress` (2026-12-12, implementer lanzado), spec v2 APROBADA el 2026-12-12 (D1 revisada = a, rigor `critico`, D2 = a ampliada, D3 = b, D4 = a, D5 = b, D7 = a; P1: sí llegan albaranes de postventa; P3 aceptada; P2 abierta). No pasa a `in_progress` mientras F-134 sea la activa; T11 y T12 (de pago) necesitan crédito en Gemini.** Spec en `specs/F-137-obra-var-postventa-partida/` (rama y worktree `../albaranes-F-137`), informe `progress/spec_F-137.md` (apartado «Enmienda 2026-12-11»). IA1 interpreta «VAR 30» y «POSTV2-0489» y pone el código en TODAS las líneas; la partida de POSTV2 se busca con código en comun (`resolver_partida_postventa`: primero el cod por clave, luego la descripción) y la aplica sv6. **D1 revisada pendiente de confirmar** (añade comun y sv6), rigor subido a `critico`, D7 nueva (partida hallada solo por descripción: sin revisión, recomendado). Hallazgo para el humano: en Sigrid el código de la obra reparada está en el COD de la hoja de POSTV2, no en la descripción. P1–P3 sin contestar. MANUAL: T9–T10 (líder: caso completo de Discoin y prueba con la lista real de POSTV2), T11–T12 (humano, evals de pago), T13 (local), T14 (humano, sv6 y después sv2).
 
