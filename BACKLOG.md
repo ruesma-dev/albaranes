@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **137 features**, 90 abiertas y 47 terminadas. Por columna: 1 en Review, 5 en Blocked, 0 en In progress, 9 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
+Resumen: **137 features**, 90 abiertas y 47 terminadas. Por columna: 1 en Review, 6 en Blocked, 1 en In progress, 7 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
 
 ## Review
 
@@ -16,6 +16,7 @@ Resumen: **137 features**, 90 abiertas y 47 terminadas. Por columna: 1 en Review
 | # | Feature | Prioridad | Rigor | Rama |
 |---|---|---|---|---|
 | F-128 | Alta en Sigrid: IVA por línea decidido por la app (21 % por defecto, 10 % residuos y agua, editable en la ficha) y sin arrastrar la medición desglosada de otra línea | 1 | critico | `feature/F-128-iva-alta-sigrid` |
+| F-134 | Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5 | 1 | estandar | `feature/F-134-preproceso-impresion-palida` |
 | F-104 | sv9 y sv4 entienden los códigos del contrato v8.3 de sigrid-api (F-015): proveedor_no_encontrado, proveedor_ambiguo y retencion_no_soportada a alta a mano; avisos retencion_del_contrato y cabecera_sin_dato informativos | 3 | critico | `feature/F-104-codigos-contrato-v83` |
 | F-086 | Opus 5.5 en IA3: sv5 valora con claude-opus-5-5 sin forzar la herramienta, cuando el banco de F-084 demuestre que mejora a gpt-6.1-sol | 6 | critico | `feature/F-086-opus-ia3` |
 | F-100 | IA3 solo valora e IA4 casa TODAS las líneas valoradas: candidatas del contrato con el mismo precio unitario (±0,02 €) y la misma partida, y entre ellas por significado de la descripción | 7 | critico | `feature/F-100-ia3-valora-ia4-casa` |
@@ -23,14 +24,14 @@ Resumen: **137 features**, 90 abiertas y 47 terminadas. Por columna: 1 en Review
 
 ## In progress
 
-_Ninguna feature en implementación._
+| # | Feature | La tiene | Prioridad | Rigor | Rama |
+|---|---|---|---|---|---|
+| F-137 | Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa | implementer | 1 | critico | `feature/F-137-obra-var-postventa-partida` |
 
 ## Spec aprobada
 
 | # | Feature | Spec aprobada | Prioridad | Rigor | Rama |
 |---|---|---|---|---|---|
-| F-134 | Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5 | pendiente de tu aprobación | 1 | estandar | `feature/F-134-preproceso-impresion-palida` |
-| F-137 | Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa | 2026-12-12 | 1 | critico | `feature/F-137-obra-var-postventa-partida` |
 | F-132 | Proveedor sin CIF en sv3: buscar por nombre entre los proveedores con albaranes o facturas en la obra y luego en los últimos 2 años; la familia no elige contra un nombre leído | pendiente de tu aprobación | 2 | critico | `feature/F-132-proveedor-por-historial` |
 | F-092 | Gestión de almacén (fase A): ventana de lo que está en almacén por obra y previa del envío a partida | 2026-12-12 | 21 | estandar | `feature/F-092-gestion-almacen` |
 | F-047 | El banco de evals recorre el CICLO COMPLETO: cada IA se alimenta de la salida real de la anterior | pendiente de tu aprobación | 43 | critico |  |
@@ -205,7 +206,7 @@ PETICIÓN DEL HUMANO: (1) sin contrato, las líneas leídas del albarán pasan S
 
 ### F-134 · Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5
 
-estado **spec lista** · prioridad 1 · rigor `estandar` · SDD sí · rama `feature/F-134-preproceso-impresion-palida`
+estado **bloqueada** · prioridad 1 · rigor `estandar` · SDD sí · rama `feature/F-134-preproceso-impresion-palida`
 
 AMPLIADA el 2026-12-10 por el humano («si el preproceso empeora la imagen hay que arreglarlo ya»). Análisis completo: progress/analisis_preproceso_F-134.md.
 
@@ -233,7 +234,7 @@ CRITERIOS DE ACEPTACIÓN. R1: la búsqueda de alta a mano solo casa albaranes de
 
 ### F-137 · Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa
 
-estado **spec lista** · spec aprobada el 2026-12-12 · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-137-obra-var-postventa-partida`
+estado **en curso** · spec aprobada el 2026-12-12 · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-137-obra-var-postventa-partida`
 
 ORIGEN (humano, 2026-12-11): llegó un albarán de Discoin con «VAR 30» escrito a mano en «Sección/Obra». La regla del humano: «debe entender que es obra de código VAR e imputar a la partida 30 todo. Es como las obras de postventa». QUÉ HACE HOY (diagnóstico del líder, solo lectura): sv4 muestra obra VAR (bien, F-070 la canoniza) y las 12 líneas SIN código de imputación: IA1 lee «VAR» como obra y descarta el «30». En Sigrid la obra VAR tiene 125 partidas; las de costes directos son trabajos pequeños numerados (CD.01…CD.30…; CD.30 existe) y el código corto «30» no está repetido. La obra POSTV2 (postventa) tiene 229 partidas cuyo código es el de la obra original (por ejemplo 0489): el mismo patrón «obra contenedor + número = partida». No hay ninguna lógica de VAR ni de postventa más allá de la canonización de F-070, y en sv4 no hay ningún albarán de POSTV2. QUÉ SE PIDE: cuando la obra del albarán (papel o correo, F-048) sea «VAR <n>» o de postventa con un número, la obra es VAR / POSTV2 y TODAS las líneas llevan ese número como código de imputación, resuelto a la partida de Sigrid de esa obra (VAR 30 ⇒ CD.30). Lo decide IA1 con la regla en el prompt, no una expresión regular aparte (criterio del humano: la IA interpreta; ver F-048). PREGUNTAS PARA LA SPEC: cómo se escribe la postventa en los albaranes reales (POSTV, POSTV2, «postventa 0489»…) y si la partida de POSTV2 es siempre el código de obra de 4 cifras; qué pasa si una línea trae su propio código de imputación además del de la obra (¿manda el de la línea?); qué hace la valoración (sv5/sv6) con contrato en obra VAR; si sv9 da de alta bien en VAR con partida CD.nn. Eval: añadir este albarán de Discoin a IA1 (obra VAR, código de imputación 30 en todas las líneas). Evals de IA1 antes de desplegar sv2. APROBADA (2026-12-12): el humano aprueba la spec v2 con D1 revisada en (a) (IA1 interpreta; la partida de POSTV2 la busca ruesma_comun.sigrid.postventa y la aplica sv6), rigor critico, D7 en (a) y P3 aceptada (con D3 = b manda el código de la obra contenedor también a CI/CP). P1: sí llegan albaranes de postventa al buzón. VAR y POSTV2 ya se pueden asignar a mano en la ficha (F-070 y el selector de obras de sv4); F-137 es el reconocimiento automático. P2 sigue abierta.
 
