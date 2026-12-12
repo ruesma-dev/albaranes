@@ -1734,7 +1734,7 @@
       "id": "F-136",
       "title": "Parche urgente de sv9: la búsqueda de «alta a mano» en Sigrid solo mira el mismo año, y un «Ya estaba en Sigrid» se reprocesa al volver a aprobar",
       "description": "URGENCIA (2026-12-10, cierre de noviembre; decisión del humano: parche aparte de F-135, rigor estándar, sin spec). Causa en F-135: SQL_BUSCAR_ALBARANES (sv9, infrastructure/sigrid/sigrid_api_alta_client.py) casa por CIF + número sin fecha ni obra, y los proveedores que reinician la numeración cada año (Hormigones MAT) quedan en ya_en_sigrid sin registrar: 30 falsos duplicados medidos (26 MAT, 4 Forjados Marfe).\n\nCRITERIOS DE ACEPTACIÓN. R1: la búsqueda de alta a mano solo casa albaranes de Sigrid cuya fecha (dca.fecdoc; si es 0 o nula, con.fec) cae en el MISMO AÑO natural que fecha_albaran de la petición; con fecha_albaran ausente o ilegible se busca como hoy, sin filtro de año. R2: un albarán de otro año con el mismo número ya no deja el alta en ya_en_sigrid: sigue a la previa. R3: uno del mismo año sigue en ya_en_sigrid, como hoy. R4: un mensaje de q-feedback (nueva aprobación) sobre un alta en ya_en_sigrid se PROCESA de nuevo (antes R7 lo ignoraba), sin tocar el resto de reglas de reclamacion.py ni ESTADOS_ALTA_REPETIBLES de comun. R5: solo cambia sv9 (no sv4 ni comun): se despliega sv9 sola. R6: tests unitarios de R1–R4 sin red ni BBDD; init.sh en verde. FUERA: la obra y el aviso con «confirmar» (F-135). Tras desplegar, Administración relanza los 30 con Desaprobar y Aprobar.",
-      "status": "human_review",
+      "status": "blocked",
       "sdd": false,
       "rigor": "estandar",
       "priority": 1,

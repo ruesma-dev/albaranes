@@ -3,13 +3,11 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **137 features**, 90 abiertas y 47 terminadas. Por columna: 1 en Review, 6 en Blocked, 1 en In progress, 7 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
+Resumen: **137 features**, 90 abiertas y 47 terminadas. Por columna: 0 en Review, 7 en Blocked, 1 en In progress, 7 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
 
 ## Review
 
-| # | Feature | La tiene | Prioridad | Rigor | Rama |
-|---|---|---|---|---|---|
-| F-136 | Parche urgente de sv9: la búsqueda de «alta a mano» en Sigrid solo mira el mismo año, y un «Ya estaba en Sigrid» se reprocesa al volver a aprobar | humano | 1 | estandar | `feature/F-136-hotfix-duplicado-mismo-anio` |
+_Nada esperando revisión._
 
 ## Blocked
 
@@ -17,6 +15,7 @@ Resumen: **137 features**, 90 abiertas y 47 terminadas. Por columna: 1 en Review
 |---|---|---|---|---|
 | F-128 | Alta en Sigrid: IVA por línea decidido por la app (21 % por defecto, 10 % residuos y agua, editable en la ficha) y sin arrastrar la medición desglosada de otra línea | 1 | critico | `feature/F-128-iva-alta-sigrid` |
 | F-134 | Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5 | 1 | estandar | `feature/F-134-preproceso-impresion-palida` |
+| F-136 | Parche urgente de sv9: la búsqueda de «alta a mano» en Sigrid solo mira el mismo año, y un «Ya estaba en Sigrid» se reprocesa al volver a aprobar | 1 | estandar | `feature/F-136-hotfix-duplicado-mismo-anio` |
 | F-104 | sv9 y sv4 entienden los códigos del contrato v8.3 de sigrid-api (F-015): proveedor_no_encontrado, proveedor_ambiguo y retencion_no_soportada a alta a mano; avisos retencion_del_contrato y cabecera_sin_dato informativos | 3 | critico | `feature/F-104-codigos-contrato-v83` |
 | F-086 | Opus 5.5 en IA3: sv5 valora con claude-opus-5-5 sin forzar la herramienta, cuando el banco de F-084 demuestre que mejora a gpt-6.1-sol | 6 | critico | `feature/F-086-opus-ia3` |
 | F-100 | IA3 solo valora e IA4 casa TODAS las líneas valoradas: candidatas del contrato con el mismo precio unitario (±0,02 €) y la misma partida, y entre ellas por significado de la descripción | 7 | critico | `feature/F-100-ia3-valora-ia4-casa` |
@@ -226,7 +225,7 @@ DECISIÓN DEL HUMANO (2026-12-10): (1) un albarán de Sigrid con el mismo númer
 
 ### F-136 · Parche urgente de sv9: la búsqueda de «alta a mano» en Sigrid solo mira el mismo año, y un «Ya estaba en Sigrid» se reprocesa al volver a aprobar
 
-estado **en revisión humana** · prioridad 1 · rigor `estandar` · SDD no · rama `feature/F-136-hotfix-duplicado-mismo-anio`
+estado **bloqueada** · prioridad 1 · rigor `estandar` · SDD no · rama `feature/F-136-hotfix-duplicado-mismo-anio`
 
 URGENCIA (2026-12-10, cierre de noviembre; decisión del humano: parche aparte de F-135, rigor estándar, sin spec). Causa en F-135: SQL_BUSCAR_ALBARANES (sv9, infrastructure/sigrid/sigrid_api_alta_client.py) casa por CIF + número sin fecha ni obra, y los proveedores que reinician la numeración cada año (Hormigones MAT) quedan en ya_en_sigrid sin registrar: 30 falsos duplicados medidos (26 MAT, 4 Forjados Marfe).
 
