@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **136 features**, 90 abiertas y 46 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 8 en Spec aprobada, 0 en To do, 75 en Backlog y 46 en Done.
+Resumen: **137 features**, 91 abiertas y 46 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 8 en Spec aprobada, 0 en To do, 76 en Backlog y 46 en Done.
 
 ## Review
 
@@ -32,7 +32,7 @@ _Ninguna feature en implementación._
 |---|---|---|---|---|---|
 | F-134 | Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5 | pendiente de tu aprobación | 1 | estandar | `feature/F-134-preproceso-impresion-palida` |
 | F-132 | Proveedor sin CIF en sv3: buscar por nombre entre los proveedores con albaranes o facturas en la obra y luego en los últimos 2 años; la familia no elige contra un nombre leído | pendiente de tu aprobación | 2 | critico | `feature/F-132-proveedor-por-historial` |
-| F-092 | Gestión de almacén: crear la gestión del almacén (acopios) de las obras | pendiente de tu aprobación | 21 | critico | `feature/F-092-gestion-almacen` |
+| F-092 | Gestión de almacén (fase A): ventana de lo que está en almacén por obra y previa del envío a partida | 2026-12-12 | 21 | estandar | `feature/F-092-gestion-almacen` |
 | F-047 | El banco de evals recorre el CICLO COMPLETO: cada IA se alimenta de la salida real de la anterior | pendiente de tu aprobación | 43 | critico |  |
 | F-003 | Tanda 2 — Albaranes valorados, match estricto y coherencia (G3+G4+G5) | pendiente de tu aprobación | 59 | estandar | `feature/F-003-valorados-match-estricto` |
 | F-004 | Tanda 3 — Hormigón fino y veto de mortero | pendiente de tu aprobación | 62 | estandar | `feature/F-004-hormigon-fino` |
@@ -75,6 +75,7 @@ _Nada comprometido._
 | F-088 | Bandeja: filtro de varias obras a la vez y TODOS los filtros se recuerdan al navegar, volver atrás o recargar | 18 | estandar |  |
 | F-089 | Vista Obra con el formato Ruesma (como en partes): entrar en una obra muestra la bandeja general filtrada por esa obra | 19 | estandar |  |
 | F-091 | Forma de pago desde el contrato: si el albarán tiene contrato, la forma de pago se toma del contrato y no de lo leído | 20 | critico |  |
+| F-139 | Gestión de almacén (fase B): enviar a partida desde la ventana de almacén con un albarán de reimputación en Sigrid | 21 | critico |  |
 | F-096 | Ficha: guardar una línea no debe deshacer las partidas cambiadas y aún sin guardar en las demás (vuelven a almacén) | 22 | estandar |  |
 | F-097 | Proveedor no identificado cuando el papel trae el CIF del transportista o solo el nombre comercial (Anfersa) | 23 | critico |  |
 | F-101 | Hormigón: no crear incrementos que el contrato no tarifa o que salen a 0 € (cemento SR sin precio, exceso de tiempo de descarga), caso Hormigones del Jarama | 24 | critico |  |
@@ -450,11 +451,17 @@ EVIDENCIA DE USUARIO (Óscar Domingo, obra 0692, 2026-10-22): en los albaranes d
 
 ORIGEN: petición del humano, 2026-10-22: «apunta feature para que forma de pago salga de contrato». HOY: forma_pago es un campo de cabecera que extrae IA1/IA2 del papel (casi nunca viene: en el ground truth de IA1 está a NO_COMPARAR en los 59 casos), sv3 lo persiste en el merge, el front lo enseña como texto libre editable con «Guardar» y sv9 NO lo manda a Sigrid en el alta. A DECIDIR EN LA SPEC: (1) de dónde sale la forma de pago del contrato en Sigrid (en sigrid_tablas.md no aparece un campo forpag en ctr; puede estar en el proveedor, en otra tabla del contrato o solo en el documento del contrato, MD/PDF), consultado SOLO vía sigrid-api y en lectura; (2) precedencia: contrato > leído, o contrato solo si no se leyó nada, y qué pasa si discrepan (aviso de revisión o no); (3) sin contrato, qué queda (lo leído, o la del proveedor); (4) si el alta de sv9 debe enviarla a Sigrid y en qué campo (coordinar con la sesión sigrid-api si el endpoint no la admite: contrato-sigrid-api-consumos); (5) cómo se ve en la ficha (origen del dato). RELACIONADAS: enriquecimiento de contrato de sv3, F-087 (Aprobar/Registrar).
 
-### F-092 · Gestión de almacén: crear la gestión del almacén (acopios) de las obras
+### F-092 · Gestión de almacén (fase A): ventana de lo que está en almacén por obra y previa del envío a partida
 
-estado **spec lista** · prioridad 21 · rigor `critico` · SDD sí · rama `feature/F-092-gestion-almacen`
+estado **spec lista** · spec aprobada el 2026-12-12 · prioridad 21 · rigor `estandar` · SDD sí · rama `feature/F-092-gestion-almacen`
 
-ORIGEN: petición del humano, 2026-10-22: «crear gestión de almacén». HOY: una línea sin partida va a almacén de la obra (paride 0, almide/cenide de la obra en el alta de sv9; F-051 almacén por línea con botón «almacén a todas las líneas»); no hay ninguna vista ni lógica que gestione lo que hay en almacén después del alta. BLOQUEADA POR ALCANCE (regla LÍMITE DE SERVICIO): «gestión de almacén» puede ser una responsabilidad nueva (otro dominio: existencias, entradas y salidas de almacén a partida, traspasos entre obras) que no es el pipeline de albaranes. Antes de la spec el humano decide: (a) qué es exactamente (solo una vista de lo que entró a almacén desde albaranes, o gestión de existencias con salidas a partida/obra), (b) si se hace en este monorepo como servicio nuevo o como proyecto aparte, y (c) si escribe en Sigrid (y con qué endpoint de sigrid-api) o solo lee. RELACIONADAS: F-051, la ficha de tipología de líneas acopiables, F-089 (vista Obra). ALCANCE DECIDIDO POR EL HUMANO (2026-12-12): «la gestión de almacén consiste en una ventana donde pueda coger las partidas que están en almacén en cada obra y pueda enviar a partidas de forma sencilla y rápida. Puedo hacer envíos parciales (envío cantidad). Esto hace que se cambie la partida de imputación mediante albarán de reimputación». SPEC (2026-12-12): specs/F-092-gestion-almacen/; ventana en sv4, escritura por sv9 con un endpoint nuevo que se propone a sigrid-api; decisiones D1-D9 abiertas en progress/spec_F-092.md (D9 propone partir la entrega en dos features).
+ORIGEN: petición del humano, 2026-10-22: «crear gestión de almacén». HOY: una línea sin partida va a almacén de la obra (paride 0, almide/cenide de la obra en el alta de sv9; F-051 almacén por línea con botón «almacén a todas las líneas»); no hay ninguna vista ni lógica que gestione lo que hay en almacén después del alta. BLOQUEADA POR ALCANCE (regla LÍMITE DE SERVICIO): «gestión de almacén» puede ser una responsabilidad nueva (otro dominio: existencias, entradas y salidas de almacén a partida, traspasos entre obras) que no es el pipeline de albaranes. Antes de la spec el humano decide: (a) qué es exactamente (solo una vista de lo que entró a almacén desde albaranes, o gestión de existencias con salidas a partida/obra), (b) si se hace en este monorepo como servicio nuevo o como proyecto aparte, y (c) si escribe en Sigrid (y con qué endpoint de sigrid-api) o solo lee. RELACIONADAS: F-051, la ficha de tipología de líneas acopiables, F-089 (vista Obra). ALCANCE DECIDIDO POR EL HUMANO (2026-12-12): «la gestión de almacén consiste en una ventana donde pueda coger las partidas que están en almacén en cada obra y pueda enviar a partidas de forma sencilla y rápida. Puedo hacer envíos parciales (envío cantidad). Esto hace que se cambie la partida de imputación mediante albarán de reimputación». SPEC (2026-12-12): specs/F-092-gestion-almacen/; ventana en sv4, escritura por sv9 con un endpoint nuevo que se propone a sigrid-api; decisiones D1-D9 abiertas en progress/spec_F-092.md (D9 propone partir la entrega en dos features). APROBADA (2026-12-12): el humano aprueba la spec con D1-D9 en (a). Por D9 (a) la entrega se parte: F-092 = fase A (T1-T11 y T27: ventana /almacen en sv4, selección, cantidad y previa; no escribe en Sigrid), rigor estandar y servicios sv4, comun e infra; la fase B (envío y albarán de reimputación por sv9, R16-R36 y T12-T26 de la misma spec) pasa a F-139.
+
+### F-139 · Gestión de almacén (fase B): enviar a partida desde la ventana de almacén con un albarán de reimputación en Sigrid
+
+estado **pendiente** · prioridad 21 · rigor `critico` · SDD sí
+
+ORIGEN: D9 (a) de F-092, aprobada por el humano el 2026-12-12: la gestión de almacén se entrega en dos features. ESTA es la fase B: el envío (entero o por cantidad) desde la ventana de F-092 graba en Sigrid, por sv9 y en simulación hasta que el humano active ALMACEN_ENVIO_COMMIT, un albarán de reimputación a cero por proveedor de origen (referencia IMPUT-A<aammdd>-<n>), con una línea de salida sin partida y otra de entrada en la partida. SPEC: la de F-092 (specs/F-092-gestion-almacen/), requisitos R16-R36 y tareas T12-T26, con D1-D9 decididas en (a). DEPENDENCIA: arranca cuando el contrato con sigrid-api (design.md §6 de F-092, endpoint nuevo) esté acordado y enlazado (T12); y después de cerrar F-092. Rigor critico: escribe en Sigrid.
 
 ### F-096 · Ficha: guardar una línea no debe deshacer las partidas cambiadas y aún sin guardar en las demás (vuelven a almacén)
 

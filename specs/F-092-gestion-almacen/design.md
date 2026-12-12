@@ -236,12 +236,12 @@ albaranes en Sigrid.
 
 | Decisión | Opciones | Recomendado | Decidido |
 |---|---|---|---|
-| D1 Cómo se reimputa en Sigrid | (a) albarán de reimputación nuevo, a cero, como los `IMPUT` manuales; (b) cambiar la partida de la línea original, partiéndola en los parciales; (c) desglose `dcapropar` | (a) | |
-| D2 Qué enseña la ventana | (a) todo lo que Sigrid tiene sin partida en la obra, lo diera de alta la app o no, sin límite de fecha (`ALMACEN_DESDE` vacía); (b) solo lo que dio de alta la app | (a) | |
-| D3 Dónde vive | (a) sv4 (ventana) + sv9 (escritura) + sv3 (tabla) + comun; (b) servicio nuevo en este monorepo; (c) proyecto aparte | (a) | |
-| D4 Con qué se escribe | (a) endpoint de dominio nuevo en sigrid-api, propuesto y coordinado con su sesión (§6); (b) reutilizar `sigrid/albaran` abriendo su lista blanca de productos | (a) | |
-| D5 Quién puede enviar | (a) cualquier usuario de sv4, como aprobar (lista `ALMACEN_USUARIOS` vacía); (b) lista cerrada desde el primer día | (a) | |
-| D6 Deshacer un envío | (a) anulando en Sigrid el albarán de reimputación: la ventana lo refleja sola; (b) botón «devolver a almacén» (albarán inverso) en esta feature; (c) pedir borrado a sigrid-api | (a) | |
-| D7 Proveedor y referencia del albarán | (a) un albarán por proveedor de origen, referencia `IMPUT-A<aammdd>-<n>`; (b) uno solo con el proveedor genérico | (a) | |
-| D8 Salidas hechas a mano en Sigrid | (a) se enseñan aparte y no restan; (b) se restan por producto y precio, las más antiguas primero | (a) | |
-| D9 Entrega | (a) dos features: F-092 = fase A (ventana y previa, sin escribir) y una nueva para la fase B, que arranca con el contrato de sigrid-api acordado; (b) una sola, `blocked` entre fases | (a) | |
+| D1 Cómo se reimputa en Sigrid | (a) albarán de reimputación nuevo, a cero, como los `IMPUT` manuales; (b) cambiar la partida de la línea original, partiéndola en los parciales; (c) desglose `dcapropar` | (a) || (a), humano 2026-12-12 |
+| D2 Qué enseña la ventana | (a) todo lo que Sigrid tiene sin partida en la obra, lo diera de alta la app o no, sin límite de fecha (`ALMACEN_DESDE` vacía); (b) solo lo que dio de alta la app | (a) || (a), humano 2026-12-12 |
+| D3 Dónde vive | (a) sv4 (ventana) + sv9 (escritura) + sv3 (tabla) + comun; (b) servicio nuevo en este monorepo; (c) proyecto aparte | (a) || (a), humano 2026-12-12 |
+| D4 Con qué se escribe | (a) endpoint de dominio nuevo en sigrid-api, propuesto y coordinado con su sesión (§6); (b) reutilizar `sigrid/albaran` abriendo su lista blanca de productos | (a) || (a), humano 2026-12-12 |
+| D5 Quién puede enviar | (a) cualquier usuario de sv4, como aprobar (lista `ALMACEN_USUARIOS` vacía); (b) lista cerrada desde el primer día | (a) || (a), humano 2026-12-12 |
+| D6 Deshacer un envío | (a) anulando en Sigrid el albarán de reimputación: la ventana lo refleja sola; (b) botón «devolver a almacén» (albarán inverso) en esta feature; (c) pedir borrado a sigrid-api | (a) || (a), humano 2026-12-12 |
+| D7 Proveedor y referencia del albarán | (a) un albarán por proveedor de origen, referencia `IMPUT-A<aammdd>-<n>`; (b) uno solo con el proveedor genérico | (a) || (a), humano 2026-12-12 |
+| D8 Salidas hechas a mano en Sigrid | (a) se enseñan aparte y no restan; (b) se restan por producto y precio, las más antiguas primero | (a) || (a), humano 2026-12-12 |
+| D9 Entrega | (a) dos features: F-092 = fase A (ventana y previa, sin escribir) y una nueva para la fase B, que arranca con el contrato de sigrid-api acordado; (b) una sola, `blocked` entre fases | (a) || (a), humano 2026-12-12 |
