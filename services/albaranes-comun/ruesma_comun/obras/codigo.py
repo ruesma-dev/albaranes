@@ -19,9 +19,15 @@ hay y, si no, el valor recortado tal cual.
 """
 from __future__ import annotations
 
+#: (F-137) Obra contenedor de los trabajos varios: «VAR 30» es la obra VAR y
+#: la partida 30.
+OBRA_VARIOS = "VAR"
+#: (F-137) Obra contenedor de la postventa: «POSTV2-0489» es la obra POSTV2 y
+#: la partida de la obra reparada 0489 (``ruesma_comun.sigrid.postventa``).
+OBRA_POSTVENTA = "POSTV2"
 #: Códigos de obra válidos SIN el 0 inicial (regla del humano, F-070). Único
 #: sitio del repositorio donde se escriben estos literales.
-CODIGOS_OBRA_SIN_CERO: frozenset[str] = frozenset({"VAR", "POSTV2"})
+CODIGOS_OBRA_SIN_CERO: frozenset[str] = frozenset({OBRA_VARIOS, OBRA_POSTVENTA})
 
 
 def normalizar_codigo_obra(valor: str | None) -> str | None:
@@ -77,3 +83,20 @@ def canonizar_codigo_obra(valor: str | None) -> str | None:
     if valor is None:
         return None
     return str(valor).strip() or None
+
+
+def es_obra_postventa(codigo: str | None) -> bool:
+    """(F-137) ``True`` si la obra, canonizada, es la de postventa.
+
+    En esa obra la partida de cada línea es la hoja de la obra reparada, que
+    se busca con :func:`ruesma_comun.sigrid.resolver_partida_postventa`.
+
+    Ejemplos:
+        >>> es_obra_postventa(" postv2 ")
+        True
+        >>> es_obra_postventa("VAR")
+        False
+        >>> es_obra_postventa(None)
+        False
+    """
+    return canonizar_codigo_obra(codigo) == OBRA_POSTVENTA
