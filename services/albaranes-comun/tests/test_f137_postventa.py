@@ -19,6 +19,13 @@ from pathlib import Path
 
 import pytest
 import ruesma_comun
+from ruesma_comun.obras import (
+    CODIGOS_OBRA_SIN_CERO,
+    OBRA_POSTVENTA,
+    OBRA_VARIOS,
+    canonizar_codigo_obra,
+    es_obra_postventa,
+)
 from ruesma_comun.sigrid import (
     ListaPartidasObra,
     PartidaObra,
@@ -26,14 +33,9 @@ from ruesma_comun.sigrid import (
     mostrar_partida,
     resolver_partida_obra,
 )
-from ruesma_comun.sigrid.postventa import clave_obra_reparada, resolver_partida_postventa
-
-from ruesma_comun.obras import (
-    CODIGOS_OBRA_SIN_CERO,
-    OBRA_POSTVENTA,
-    OBRA_VARIOS,
-    canonizar_codigo_obra,
-    es_obra_postventa,
+from ruesma_comun.sigrid.postventa import (
+    clave_obra_reparada,
+    resolver_partida_postventa,
 )
 
 

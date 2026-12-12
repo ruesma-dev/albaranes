@@ -41,7 +41,7 @@ def _entradas():
     for n in range(1, 6):
         for tupla in itertools.product(alfabeto, repeat=n):
             yield "".join(tupla)
-    for n in range(0, 8):
+    for n in range(8):
         yield "0" * n
         yield "9" * n + "Z"
     yield from string.printable

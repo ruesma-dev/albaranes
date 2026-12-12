@@ -21,8 +21,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-from ruesma_comun.contratos import familias as cat
-
 from application.services.albaran_extraction_service import (
     AlbaranExtractionService,
     ProviderClientSpec,
@@ -31,6 +29,7 @@ from application.services.schema_registry import SchemaRegistry
 from domain.models.albaran_models import DocumentoAlbaran
 from infrastructure.prompts.revision_rules_repository import RevisionRulesRepository
 from infrastructure.prompts.yaml_prompt_repository import YamlPromptRepository
+from ruesma_comun.contratos import familias as cat
 
 RAIZ = Path(__file__).resolve().parents[1]
 PROMPTS_REALES = RAIZ / "config" / "prompts.yaml"
@@ -44,19 +43,25 @@ IMPUTACION = "## Código de imputación manuscrito"
 #: R1 · VAR.
 FRASES_R1 = (
     "VAR y POSTV2 son obras válidas aunque no estén en la lista de obras",
-    "«VAR» seguido de un número, separado por espacio, guion o punto "
-    "(«VAR 30», «VAR-30», «VAR.30»), en la casilla de obra o sección o en la cabecera",
+    (
+        "«VAR» seguido de un número, separado por espacio, guion o punto "
+        "(«VAR 30», «VAR-30», «VAR.30»), en la casilla de obra o sección o en la cabecera"
+    ),
     'Entonces cabecera.obra_codigo es "VAR" y el número es la partida',
     "escribe solo el número («30»), nunca «CD.30» ni «VAR 30»",
 )
 #: R2 · postventa.
 FRASES_R2 = (
-    "«POSTV2» o «POSTV» seguido del código de una obra, separado por guion o espacio "
-    "(«POSTV2-0489», «POSTV-489», «POSTV2 0593-B»)",
+    (
+        "«POSTV2» o «POSTV» seguido del código de una obra, separado por guion o espacio "
+        "(«POSTV2-0489», «POSTV-489», «POSTV2 0593-B»)"
+    ),
     "«postventa» o «post-venta» con ese código",
     'Entonces cabecera.obra_codigo es "POSTV2"',
-    "el código de la obra reparada es el codigo_imputacion, con 4 cifras y el 0 inicial "
-    "(«489» ⇒ «0489»)",
+    (
+        "el código de la obra reparada es el codigo_imputacion, con 4 cifras y el 0 inicial "
+        "(«489» ⇒ «0489»)"
+    ),
     "si lleva letra final, consérvala tal como está en el papel («0593-B», «0593B»)",
     "Un número de obra sin ninguna mención de postventa es esa obra, no POSTV2.",
 )

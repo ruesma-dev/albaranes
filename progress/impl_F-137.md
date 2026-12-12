@@ -1,0 +1,156 @@
+<!-- progress/impl_F-137.md -->
+# F-137 · Informe del implementer (T1–T8 y T15)
+
+Rama `feature/F-137-obra-var-postventa-partida`, worktree `../albaranes-F-137`. Rigor `critico`. Un commit por
+tarea: `dec6b470` T1, `75d92e2e` T2, `2151a3fb` T3, `1dfdb421` T4, `fb6fe230` T5, `c24bea9f` T6, `1153b16d` T7,
+`7a66f24c` T8. Sin tocar: T9, T10, T13 (líder), T11, T12, T14 (humano). Sin IA de pago, sin Azure, sin BBDD real.
+
+## 1. Qué cambió
+
+- **IA1 (sv2, `config/prompts.yaml`, `albaran_factura_es.task`)**: sección nueva «## Obras contenedor: VAR y
+  postventa» entre la viñeta `obra_codigo` y «## Obras entre las que elegir» (R1, R2, R4); la viñeta `obra_codigo`
+  conserva su frase y remite a la sección (R3); una frase en «## Código de imputación manuscrito» (R5); en el
+  correo, la «única excepción» justo tras «NUNCA la partida» (R6). Fase 2 la recibe por `{prompt_fase_1}` (R7).
+  Añadí una frase no pedida literalmente, del riesgo de design §8: «VAR» dentro de otra palabra («VARILLA») o en la
+  descripción de una línea no es la obra.
+- **comun 0.15.0**: `OBRA_VARIOS`, `OBRA_POSTVENTA` y `es_obra_postventa` en `ruesma_comun/obras/codigo.py`
+  (`CODIGOS_OBRA_SIN_CERO` se construye con ellas y no cambia); `ruesma_comun/sigrid/postventa.py` con
+  `clave_obra_reparada` (R8) y `resolver_partida_postventa` (R9), exportadas en `ruesma_comun.sigrid`.
+- **sv6**: `NormalizadorPartidas.normalizar` usa `resolver_partida_postventa` si `es_obra_postventa(obra)`; si no,
+  `resolver_partida_obra` como hoy (R11). `anotar`, F-117 y la degradación sin lista, intactos (R12, R13).
+- **docs**: regla 30 de `docs/ARCHITECTURE.md` (R20), con la nota para F-049.
+
+## 2. Ficheros tocados
+
+- `services/albaranes-comun/ruesma_comun/obras/codigo.py`, `obras/__init__.py`: constantes y `es_obra_postventa`.
+- `services/albaranes-comun/ruesma_comun/sigrid/postventa.py` (nuevo), `sigrid/__init__.py`: exportación.
+- `services/albaranes-comun/pyproject.toml`, `ruesma_comun/__init__.py`: 0.14.0 ⇒ 0.15.0.
+- `services/albaranes-comun/tests/test_f117_equivalentes_partida.py`: su test de versión pasa de «== 0.14.0» a
+  «>= 0.14.0 y pyproject igual al paquete», como hizo F-117 con el de F-111 (ninguna otra aserción tocada).
+- `services/albaran-valoracion-persist/application/services/normalizador_partidas.py`: la rama de postventa.
+- `services/albaranes-api/config/prompts.yaml`: 32 líneas añadidas, ninguna quitada.
+- `docs/ARCHITECTURE.md`: regla 30.
+- Tests nuevos: `albaranes-comun/tests/test_f137_postventa.py` (T1, T2), `albaranes-comun/tests/test_f137_t8_equivalentes.py`
+  (T8), `albaran-valoracion-persist/tests/test_f137_normalizador_postventa.py` (T3),
+  `albaranes-persistencia/tests/test_f137_codigo_imputacion.py` (T4), `albaranes-api/tests/test_f137_origen_datos_var.py`
+  (T5), `albaranes-api/tests/test_f137_prompt_obras_contenedor.py` (T6).
+- `progress/mutacion_F-137.md` (T8), `progress/current.md`, `specs/.../tasks.md` (T1–T8 marcadas).
+
+## 3. Decisiones y desviaciones (justificadas)
+
+1. **Paso 4 de R9: si los pasos 2 y 3 no encuentran nada, se devuelve lo del paso 1** (`fuera_de_lista`, o
+   `ambigua` si F-076 ya la veía ambigua), y una lectura **sin clave de obra** (`CI.4.18`) no pasa por 2 ni 3. La
+   letra de R9 dice «Si no, `fuera_de_lista`». Motivo: con la letra, una lectura de CI/CP que F-076 ve ambigua
+   (`CI.004.18` con hojas `CI.4.18` y `CI.04.18`) pasaría a `fuera_de_lista` solo por estar en POSTV2, y su rastro
+   cambiaría de `partida_ambigua_en_obra` a `partida_fuera_de_lista` (design §3: «lo demás, igual»). Tests:
+   `test_f137_r9_lectura_sin_clave_no_busca_y_conserva_f076` y `..._con_clave_y_sin_hoja_conserva_la_ambigua_de_f076`.
+2. **R10 «con dos hojas `0489`, `489` ⇒ `ambigua`»**: con dos hojas de cod literalmente igual, el paso 1
+   (`resolver_partida_obra`, F-076) ya da `normalizada` (cuenta cods distintos) y R9 manda devolver eso. Lo probé con
+   `0489` y `0489 ` (el cod con espacio final medido en Sigrid, design §1): dos cods con la misma clave ⇒ `ambigua`.
+   Los pasos 2 y 3 sí cuentan **hojas**, como dice R9 (`test_f137_r9_paso_2_mismo_cod_repetido_cuenta_cada_hoja`).
+   **A confirmar por el líder/humano** si R10 quería otra cosa.
+3. Los pasos 2 y 3 solo miran hojas: un código NO hoja con la clave nunca es candidato.
+4. El patrón de la descripción considera el `_` como límite (no es letra ni dígito, R9), igual que
+   `clave_obra_reparada`, que lo quita.
+5. La sección del prompt sigue el borrador de design §5 con las frases de R1–R6; la obra contenedor del correo se
+   escribe «SOLO VAR o POSTV2» (sin comillas) para no chocar con «tal y como aparecen» de la viñeta `obra_codigos`.
+
+## 4. Fase RED (trazas reales)
+
+Todas con `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-137\services\albaranes-comun` y el `.venv` raíz.
+
+**T1 (R11 base: `es_obra_postventa`)** — `python -m pytest -q tests/test_f070_codigo_obra.py tests/test_f137_postventa.py -k "obra_postventa or f070"` en `services/albaranes-comun`:
+```
+tests\test_f137_postventa.py:14: in <module>
+    from ruesma_comun.obras import (
+E   ImportError: cannot import name 'OBRA_POSTVENTA' from 'ruesma_comun.obras' (...\albaranes-F-137\services\albaranes-comun\ruesma_comun\obras\__init__.py)
+ERROR tests/test_f137_postventa.py
+1 error in 1.40s
+```
+Verde tras el cambio: `67 passed, 8 deselected`; el fichero entero, `13 passed`.
+
+**T2 (R8–R10)** — `python -m pytest -q tests/test_f137_postventa.py`. Primero sin módulo:
+```
+E   ModuleNotFoundError: No module named 'ruesma_comun.sigrid.postventa'
+ERROR tests/test_f137_postventa.py
+1 error in 1.22s
+```
+Después con un esqueleto que lanza `NotImplementedError` (sustituido en el mismo commit):
+```
+FAILED tests/test_f137_postventa.py::test_f137_r8_clave_obra_reparada[489-0489_0]
+FAILED tests/test_f137_postventa.py::test_f137_r8_clave_obra_reparada[0489-0489]
+FAILED tests/test_f137_postventa.py::test_f137_r8_clave_obra_reparada[0593-B-0593B]
+FAILED tests/test_f137_postventa.py::test_f137_r8_lo_que_no_es_codigo_de_obra_da_none[48]
+...
+81 failed, 16 passed in 4.02s
+```
+Los 16 que pasaban: los 13 de T1 y los 3 de R15 (caracterización de VAR, pasan desde el principio). Verde:
+`test_f137_postventa.py + test_f117_* + test_f076_* + test_f111_*`: `319 passed`. Al escribir el verde corregí un
+test mío mal planteado (`593.B` casa ya por F-076 con `0593-B`; pasé a `593B`).
+
+**T3 (R11, R12)** — `python -m pytest -q tests/test_f137_normalizador_postventa.py` en `services/albaran-valoracion-persist`:
+```
+E       AssertionError: assert {1: '593.B', ...: '0489', ...} == {1: '0593B', ...: '0489', ...}
+E       AssertionError: assert '593.B' == '0593B'
+E       AssertionError: assert 'partida_ambigua_en_obra' in ['contract_unit_unknown', 'albaran_unitario_manda_derivado_coincide', 'no_ia_match_derived', 'ia_no_match', 'partida_fuera_de_lista']
+FAILED tests/test_f137_normalizador_postventa.py::test_f137_r11_postventa_resuelve_por_la_clave_de_la_obra[POSTV2]
+FAILED tests/test_f137_normalizador_postventa.py::test_f137_r11_postventa_resuelve_por_la_clave_de_la_obra[postv2]
+FAILED tests/test_f137_normalizador_postventa.py::test_f137_r11_postventa_resuelve_por_la_clave_de_la_obra[ POSTV2 ]
+FAILED tests/test_f137_normalizador_postventa.py::test_f137_r11_el_sobre_original_no_se_muta
+FAILED tests/test_f137_normalizador_postventa.py::test_f137_r12_normalizada_deja_el_rastro_de_f076_sin_revision
+FAILED tests/test_f137_normalizador_postventa.py::test_f137_r12_fuera_de_lista_o_ambigua_a_revision_nunca_a_almacen[ambigua_por_cod]
+FAILED tests/test_f137_normalizador_postventa.py::test_f137_r12_fuera_de_lista_o_ambigua_a_revision_nunca_a_almacen[ambigua_por_descripcion]
+7 failed, 10 passed in 3.63s
+```
+Los 10 que pasaban son R11 en otras obras (VAR incluida), R12 de `fuera_de_lista`/F-117/almacén y R13: lo que no
+debe cambiar. Verde: `test_f137_normalizador_postventa.py + test_f076_* + test_f117_*`: `160 passed`.
+
+**T6 (R1–R6)** — `python -m pytest -q tests/test_f137_prompt_obras_contenedor.py` en `services/albaranes-api`:
+```
+FAILED tests/test_f137_prompt_obras_contenedor.py::test_f137_r1_la_seccion_esta_una_vez_entre_obra_codigo_y_la_lista_de_obras
+FAILED tests/test_f137_prompt_obras_contenedor.py::test_f137_r1_var_es_obra_y_su_numero_la_partida[VAR y POSTV2 son obras v\xe1lidas aunque no est\xe9n en la lista de obras]
+FAILED tests/test_f137_prompt_obras_contenedor.py::test_f137_r2_postventa_es_obra_y_la_obra_reparada_su_codigo[Entonces cabecera.obra_codigo es "POSTV2"]
+FAILED tests/test_f137_prompt_obras_contenedor.py::test_f137_r3_vineta_obra_codigo_conserva_su_frase_y_anade_la_excepcion
+FAILED tests/test_f137_prompt_obras_contenedor.py::test_f137_r4_el_codigo_de_la_obra_contenedor_va_a_todas_las_lineas
+FAILED tests/test_f137_prompt_obras_contenedor.py::test_f137_r5_imputacion_remite_a_la_seccion_con_una_sola_frase
+FAILED tests/test_f137_prompt_obras_contenedor.py::test_f137_r6_correo_nunca_la_partida_con_su_unica_excepcion_al_lado
+FAILED tests/test_f137_prompt_obras_contenedor.py::test_f137_r7_fase_1_entrega_la_seccion_entera
+FAILED tests/test_f137_prompt_obras_contenedor.py::test_f137_r7_fase_2_recibe_la_seccion_una_sola_vez[albaran_revision_fase2_es]
+...
+20 failed, 5 passed in 6.36s
+```
+(lista recortada: 20 FAILED; los 5 que pasaban son «hay cuatro prompts de fase 2» y «fase 2 sin copia propia» ×4,
+de no regresión.) Verde, la verificación de T6 entera (f137, f051, f048_r16, f064, f043, f002): `114 passed`.
+
+**Caracterización (pasan desde el principio, sin RED por diseño)**: R14 (T5, `18 passed`), R15 de sv3 (T4,
+`13 passed`) y de comun (3 tests en T2), R5/R6 de no regresión (`test_f051_prompt_partida.py`,
+`test_f048_r16_prompt_yaml.py`, `test_f064_prompt_ia1_proveedor.py` sin tocar, en verde).
+
+## 5. Tests y salida de `init.sh`
+
+- comun entera, con PYTHONPATH del worktree, tras T2: `1586 passed, 5 skipped in 165.90s`.
+- `python -m harness.tamano --feature F-137`: `PUERTA TAMAÑO: F-137 dentro de los topes (requirements 149/150, design 196/250)`.
+- `bash harness/init.sh` (T15): ver §7.
+
+## 6. Verificaciones MANUAL pendientes (no mías)
+
+- T9 (líder): caso de Discoin en el banco. T10 (líder, solo lectura): R18 con la lista real de POSTV2.
+- T11, T12 (humano, de pago): evals IA1/IA2 en `dev` y en la rama el mismo día, y `evals.comparar_obra`.
+- T13 (líder + humano): Discoin por el pipeline local con Azurite. T14 (humano): despliegue sv6 ⇒ sv2.
+- **Aceptación escrita del humano** de los 2 mutantes equivalentes (rigor `critico`, §Evidencias).
+- Confirmar las desviaciones 1 y 2 de §3.
+- Frontera: design §9 dice «No cruza»; no toqué `azure-apps`.
+
+## 7. Estado de `init.sh` (T15)
+
+PENDIENTE_INIT
+
+## Evidencias
+
+| Evidencia | Valor |
+|---|---|
+| Tests ejecutados | PENDIENTE_TESTS |
+| Cobertura de las líneas cambiadas | PENDIENTE_COBERTURA |
+| Mutantes | 22 generados, 15 evaluados (uno por línea, campaña completa), 13 muertos, **2 supervivientes equivalentes** con demostración ejecutable (`test_f137_t8_equivalentes.py`), 0 timeouts; `progress/mutacion_F-137.md` |
+| Tiempo de la suite | PENDIENTE_TIEMPO |
+| Capa e2e | N/A: ningún requisito `(capa: e2e)` en la spec; ver la línea `CAPA E2E` de §7 |
