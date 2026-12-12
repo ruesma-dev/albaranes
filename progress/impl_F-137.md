@@ -143,14 +143,40 @@ de no regresión.) Verde, la verificación de T6 entera (f137, f051, f048_r16, f
 
 ## 7. Estado de `init.sh` (T15)
 
-PENDIENTE_INIT
+Dos pasadas el 2026-12-12 sobre la rama (HEAD `6fc7b2a2` en la segunda):
+
+1. `bash harness/init.sh` **tal cual**: 5 KO. (a) `features.json`: «Hay 2 features activas: F-136, F-137» (estado
+   puesto por el líder en `0a33aab9`, no por mí). (b) raíz: `test_f039_r2_todo_informe_de_mutacion_figura_en_el_inventario`
+   (faltaba la fila de `mutacion_F-137.md`: **corregido** en `6fc7b2a2`). (c) sv2, sv3, sv6: `ImportError` de
+   `OBRA_POSTVENTA`/`es_obra_postventa`, porque sus venvs importan `ruesma_comun` **del árbol principal**
+   (`C:\Users\pgris\PycharmProjects\albaranes\services\albaranes-comun`, el propio init.sh lo avisa), no del
+   worktree: no es un fallo del código, es el entorno del worktree (las mismas suites pasan con `PYTHONPATH`).
+2. `PYTHONPATH=<worktree>\services\albaranes-comun bash harness/init.sh` (como F-117/F-128 en sus worktrees):
+   **1 KO, solo (a)**. Todo lo demás en verde:
+```
+[OK] pytest en verde (con medición de cobertura)          3751 passed, 46 skipped in 1561.69s
+[OK] servicio sv1-email ... 514 passed · sv2-api ... 629 passed · sv3-persistencia ... 1621 passed
+[OK] servicio sv4-front ... 2562 passed · sv5-valoracion-api ... 149 passed · sv6-valoracion-persist ... 723 passed
+[OK] servicio sv9-alta-sigrid ... 1219 passed · comun ... 1588 passed, 5 skipped
+[OK] PUERTA COBERTURA: 100.0% de 51 líneas cambiadas cubiertas (51/51, umbral 90% (del nivel critico), nivel critico; diff desde 7d64c44353, merge-base con dev)
+[OK] PUERTA RUTAS SENSIBLES [evals]: N/A (F-136 no toca ninguna ruta sensible declarada)
+[OK] PUERTA TAMAÑO: F-137 dentro de los topes (requirements 149/150, design 196/250, impl 156/220)
+[OK] PUERTA CARRIL: N/A (F-137 es de nivel critico: no declara límites)
+[OK] CAPA E2E: N/A (ningún servicio declara el bloque e2e)
+1 comprobaciones fallidas. NO empieces a trabajar.
+```
+**Para el líder:** el KO restante es el estado de `features.json` (F-136 en `human_review` y F-137 en
+`in_progress`), que solo puede cambiar el líder. Ojo además: por eso la puerta de RUTAS SENSIBLES mide F-136 y da
+N/A; con F-137 como única activa debe exigir `progress/evals_F-137.md` (toca `config/prompts.yaml` y
+`albaran-valoracion-persist/application/services/**`), que es de T9–T12. T15 queda **sin marcar** hasta que
+`init.sh` dé verde.
 
 ## Evidencias
 
 | Evidencia | Valor |
 |---|---|
-| Tests ejecutados | PENDIENTE_TESTS |
-| Cobertura de las líneas cambiadas | PENDIENTE_COBERTURA |
+| Tests ejecutados | 12 756 passed, 51 skipped, 0 failed (raíz 3751 + sv1 514 + sv2 629 + sv3 1621 + sv4 2562 + sv5 149 + sv6 723 + sv9 1219 + comun 1588), segunda pasada de §7 |
+| Cobertura de las líneas cambiadas | 100,0 % (51/51 líneas cambiadas; umbral 90 % del nivel `critico`), línea `PUERTA COBERTURA` |
 | Mutantes | 22 generados, 15 evaluados (uno por línea, campaña completa), 13 muertos, **2 supervivientes equivalentes** con demostración ejecutable (`test_f137_t8_equivalentes.py`), 0 timeouts; `progress/mutacion_F-137.md` |
-| Tiempo de la suite | PENDIENTE_TIEMPO |
-| Capa e2e | N/A: ningún requisito `(capa: e2e)` en la spec; ver la línea `CAPA E2E` de §7 |
+| Tiempo de la suite | raíz 1561,7 s (con cobertura); servicios 70,6 + 40,8 + 51,8 + 364,4 + 31,2 + 36,7 + 76,3 + 230,3 s |
+| Capa e2e | N/A: ningún requisito `(capa: e2e)`; `CAPA E2E: N/A (ningún servicio declara el bloque e2e)` |
