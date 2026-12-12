@@ -183,14 +183,14 @@ anota en la regla 30 para quien retome F-049.
 
 | Decisión | Opciones | Recomendado | Decidido |
 |---|---|---|---|
-| D1 (revisada) Dónde vive cada cosa | (a) IA1 interpreta (prompt) y la búsqueda de la partida de POSTV2 es código en comun, aplicado por sv6 (§2); (b) búsqueda en sv3 al persistir; (c) solo prompt, con la normalización actual (no resuelve `-B` ni descripción); (d) lista de partidas en el prompt de sv2 (F-049) | (a) | pendiente de confirmar (cambia por D2: añade comun y sv6 y sube el rigor a `critico`) |
+| D1 (revisada) Dónde vive cada cosa | (a) IA1 interpreta (prompt) y la búsqueda de la partida de POSTV2 es código en comun, aplicado por sv6 (§2); (b) búsqueda en sv3 al persistir; (c) solo prompt, con la normalización actual (no resuelve `-B` ni descripción); (d) lista de partidas en el prompt de sv2 (F-049) | (a) | (a), humano 2026-12-12, con rigor `critico` (añade comun y sv6) |
 | D2 Postventa | (a) mención de postventa + código de obra ⇒ POSTV2, partida = la obra a 4 cifras; (b) solo «POSTV2»/«POSTV» escrito; (c) fuera de F-137 | (a) | (a) ampliada: guion o espacio entre POSTV/POSTV2 y la obra («POSTV2-0489», «POSTV-489»); en POSTV2 la partida se busca en la lista de partidas de la obra (cod y descripción, R9); en VAR el número final es la partida |
 | D3 Línea con código propio | (a) manda el de la línea; (b) manda el de la obra contenedor en todas; (c) el de la línea, a revisión | (a) | (b) |
 | D4 Obra contenedor en el CORREO | (a) obra por F-048 y el código a las líneas si el papel no trae el suyo; (b) solo la obra; (c) fuera | (a) | (a) |
 | D5 Caso de eval | (a) solo obra e imputación; (b) caso completo como los demás; (c) (a) + criticidad por caso | (a) | (b) |
-| D7 Partida de POSTV2 hallada solo por la descripción | (a) se aplica sin revisión, con el rastro `partida_normalizada`; (b) se aplica y va a revisión | (a): coincidencia exacta y única de clave, y hoy no ocurre (§1) | |
+| D7 Partida de POSTV2 hallada solo por la descripción | (a) se aplica sin revisión, con el rastro `partida_normalizada`; (b) se aplica y va a revisión | (a): coincidencia exacta y única de clave, y hoy no ocurre (§1) | (a), humano 2026-12-12 |
 
-**Preguntas sin contestar:**
-- **P1.** ¿Llegan albaranes de postventa al buzón? En Sigrid hay 932 en 2026; en sv4, ninguno.
+**Preguntas:**
+- **P1.** ¿Llegan albaranes de postventa al buzón? En Sigrid hay 932 en 2026; en sv4, ninguno. **Contestada (2026-12-12): sí llegan.** Hoy se imputan a mano (VAR y POSTV2 ya se eligen en la ficha, F-070); el primero real que llegue se añade al banco como segundo caso.
 - **P2.** ¿La partida de POSTV2 es siempre la de la obra reparada? En el 95 % de las líneas de Sigrid, sí.
-- **P3.** Un albarán de postventa que va a CI/CP: con D3 = b, el código de obra manda igualmente. ¿Es así?
+- **P3.** Un albarán de postventa que va a CI/CP: con D3 = b, el código de obra manda igualmente. **Aceptada (2026-12-12).**
