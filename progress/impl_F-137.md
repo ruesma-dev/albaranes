@@ -187,6 +187,9 @@ FAILED tests/test_f137_postventa.py::test_f137_r9_paso_3_d8_solo_cuenta_la_forma
 VERDE (`a567fca6`): la misma orden con `test_f137_t8_equivalentes.py`, `101 passed in 3.56s`. Arrastre en sv6:
 `test_f137_r12_..._a_revision[ambigua_por_descripcion]` citaba «711» ⇒ «0711» (`17 passed`). Mutación rehecha
 sobre `postventa.py`: un equivalente nuevo (línea 71), justificado en `progress/mutacion_F-137.md`.
+`PYTHONPATH=<worktree>\services\albaranes-comun bash harness/init.sh` (HEAD `6a22a4ef`): **EXIT 0, verde**. Raíz
+`3751 passed, 46 skipped`; comun `1591 passed, 5 skipped`; sv6 `723 passed`; `PUERTA COBERTURA: 100.0% de 51 líneas`;
+`PUERTA CARRIL: N/A (critico)`; `PUERTA TAMAÑO` dentro; aviso de RUTAS SENSIBLES [evals] (es de T9–T12, no de D8).
 
 ## Evidencias
 
