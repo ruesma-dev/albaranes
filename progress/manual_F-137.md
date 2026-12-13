@@ -38,9 +38,8 @@ y llama a `resolver_partida_postventa(lista, lectura, None)` con el comun de la 
 - `CI.4.18` da `exacta`;
 - la lectura vacía da `no_aplica`.
 
-**Observación sobre el paso 3 (D7): los números de las descripciones.** Dos hojas citan en su descripción un número
-de 3 cifras que no es un código de obra, sino un número de viviendas o de apartamentos. Es el mismo número en las
-dos.
-- Una lectura con ese número da hoy `ambigua`, y el albarán va a revisión, porque lo citan dos hojas.
-- Si solo lo citara una hoja, el paso 3 la aplicaría sin revisión, por D7 (a).
-- Hoy ninguna obra reparada de POSTV2 tiene ese código. Queda para que lo valore el humano.
+**Observación sobre el paso 3 (D7) y su corrección (D8 = a, 2026-12-13).** Dos hojas citan en su descripción un
+número de 3 cifras que no es un código de obra, sino un número de viviendas o de apartamentos. Con la primera pasada
+(2026-12-12), una lectura con ese número daba `ambigua`. Con D8 (en la descripción solo cuenta `0NNN`), la segunda
+pasada sobre el HEAD `b763a7c6` da `fuera_de_lista` para ese número, y repite intactas las tres filas de la tabla
+(90 + 90 + 5, 0 fallos) y los sueltos.
