@@ -137,7 +137,7 @@ de no regresión.) Verde, la verificación de T6 entera (f137, f051, f048_r16, f
 - T9 (líder): caso de Discoin en el banco. T10 (líder, solo lectura): R18 con la lista real de POSTV2.
 - T11, T12 (humano, de pago): evals IA1/IA2 en `dev` y en la rama el mismo día, y `evals.comparar_obra`.
 - T13 (líder + humano): Discoin por el pipeline local con Azurite. T14 (humano): despliegue sv6 ⇒ sv2.
-- **Aceptación escrita del humano** de los 2 mutantes equivalentes (rigor `critico`, §Evidencias).
+- **Aceptación escrita del humano** de los 3 mutantes equivalentes (2 de la campaña del 12-12 y 1 de la de D8) (rigor `critico`, §Evidencias).
 - Confirmar las desviaciones 1 y 2 de §3.
 - Frontera: design §9 dice «No cruza»; no toqué `azure-apps`.
 
@@ -185,7 +185,8 @@ FAILED tests/test_f137_postventa.py::test_f137_r9_paso_3_d8_solo_cuenta_la_forma
 2 failed, 97 passed in 1.41s
 ```
 VERDE (`a567fca6`): la misma orden con `test_f137_t8_equivalentes.py`, `101 passed in 3.56s`. Arrastre en sv6:
-`test_f137_r12_..._a_revision[ambigua_por_descripcion]` citaba «711» ⇒ «0711» (`17 passed`).
+`test_f137_r12_..._a_revision[ambigua_por_descripcion]` citaba «711» ⇒ «0711» (`17 passed`). Mutación rehecha
+sobre `postventa.py`: un equivalente nuevo (línea 71), justificado en `progress/mutacion_F-137.md`.
 
 ## Evidencias
 
@@ -193,6 +194,6 @@ VERDE (`a567fca6`): la misma orden con `test_f137_t8_equivalentes.py`, `101 pass
 |---|---|
 | Tests ejecutados | 12 756 passed, 51 skipped, 0 failed (raíz 3751 + sv1 514 + sv2 629 + sv3 1621 + sv4 2562 + sv5 149 + sv6 723 + sv9 1219 + comun 1588), segunda pasada de §7 |
 | Cobertura de las líneas cambiadas | 100,0 % (51/51 líneas cambiadas; umbral 90 % del nivel `critico`), línea `PUERTA COBERTURA` |
-| Mutantes | 22 generados, 15 evaluados (uno por línea, campaña completa), 13 muertos, **2 supervivientes equivalentes** con demostración ejecutable (`test_f137_t8_equivalentes.py`), 0 timeouts; `progress/mutacion_F-137.md` |
+| Mutantes | Campaña de D8 (2026-12-13, solo `postventa.py`, `--ficheros`): 20 generados, 13 evaluados (completa), 12 muertos, **1 superviviente equivalente** (`postventa.py:71`, demostración `test_f137_t8_un_valor_falso_ya_da_none_sin_la_guarda`), 0 timeouts, 1006,7 s. Campaña de 2026-12-12 (diff de la rama): 22/15/13, 2 equivalentes. `progress/mutacion_F-137.md` |
 | Tiempo de la suite | raíz 1561,7 s (con cobertura); servicios 70,6 + 40,8 + 51,8 + 364,4 + 31,2 + 36,7 + 76,3 + 230,3 s |
 | Capa e2e | N/A: ningún requisito `(capa: e2e)`; `CAPA E2E: N/A (ningún servicio declara el bloque e2e)` |

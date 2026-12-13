@@ -13,7 +13,12 @@ distinto de ``None``; aquí se demuestra para cada uno (RM5 de CHECKPOINTS).
    que da ``clave_obra_reparada``, ``None`` o 4–5 caracteres (3–4 cifras con
    ``zfill(4)`` y, como mucho, una letra): nunca ``""``.
 
-No se quita ninguna guarda (RM6): las dos siguen en el código.
+3. (Campaña de D8, 2026-12-13) ``postventa.py:71`` ``if texto is None`` ⇒
+   ``if not texto``: todo valor falso que llega (``""``, ``0``, ``0.0``,
+   ``False``, colecciones vacías) ya da ``None`` sin la guarda, porque su texto
+   plegado no tiene 3–4 cifras.
+
+No se quita ninguna guarda (RM6): las tres siguen en el código.
 """
 from __future__ import annotations
 
@@ -54,3 +59,14 @@ def test_f137_t8_clave_es_none_o_no_vacia():
         assert clave is None or 4 <= len(clave) <= 5, (texto, clave)
         vistas += 1
     assert vistas > 100_000  # el barrido no es trivial
+
+
+def test_f137_t8_un_valor_falso_ya_da_none_sin_la_guarda():
+    from decimal import Decimal
+
+    for falso in ("", 0, 0.0, False, Decimal(0), [], (), {}, set(), b""):
+        assert not falso
+        # Lo que haría el código sin la guarda: plegar, limpiar y casar.
+        limpio = P._RE_NO_ALFANUMERICO.sub("", P._plegado(falso))
+        assert P._RE_CLAVE.fullmatch(limpio) is None, (falso, limpio)
+        assert P.clave_obra_reparada(falso) is None

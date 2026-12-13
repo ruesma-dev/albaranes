@@ -1,47 +1,44 @@
 <!-- progress/mutacion_F-137.md -->
 # F-137 · Campaña de mutación
 
-Generado por `python -m harness.mutacion --feature F-137 --workers 4` el 2026-12-12 19:01.
+Generado por `python -m harness.mutacion --feature F-137 --ficheros services/albaranes-comun/ruesma_comun/sigrid/postventa.py --workers 4`
+el 2026-12-13 20:36, tras D8 = (a) (T2b): solo se rehace `postventa.py`, el único fichero que cambia. La campaña
+anterior (2026-12-12, alcance: el diff de la rama) queda resumida al final; sus resultados de
+`normalizador_partidas.py` y `codigo.py` siguen valiendo porque esos ficheros no se han tocado.
 
 ## Alcance
 
-Origen del diff: **rama** (`7d64c443536ffe242bd7ff29d0de4c02ec2a1418` .. `feature/F-137-obra-var-postventa-partida`).
+Origen del diff: **ficheros** (alcance declarado en la orden).
 
 | Fichero | Líneas en alcance | Mutantes generados |
 |---|---|---|
-| `services/albaran-valoracion-persist/application/services/normalizador_partidas.py` | 13 | 1 |
-| `services/albaranes-comun/ruesma_comun/__init__.py` | 1 | 0 — sin mutantes |
-| `services/albaranes-comun/ruesma_comun/obras/__init__.py` | 9 | 0 — sin mutantes |
-| `services/albaranes-comun/ruesma_comun/obras/codigo.py` | 24 | 1 |
-| `services/albaranes-comun/ruesma_comun/sigrid/__init__.py` | 8 | 0 — sin mutantes |
-| `services/albaranes-comun/ruesma_comun/sigrid/postventa.py` | 130 | 20 |
-| **Total** | **185** | **22** |
+| `services/albaranes-comun/ruesma_comun/sigrid/postventa.py` | 132 | 20 |
+| **Total** | **132** | **20** |
 
 ## Totales
 
 | Métrica | Valor |
 |---|---|
-| Mutantes generados | 22 |
-| Mutantes evaluados | 15 |
-| Muertos | 13 |
-| Supervivientes | 2 (todos medidos: sin mapa no se poda) |
+| Mutantes generados | 20 |
+| Mutantes evaluados | 13 |
+| Muertos | 12 |
+| Supervivientes | 1 (todos medidos: sin mapa no se poda) |
 | Timeouts | 0 |
 | Indeterminados | 0 |
 | Timeouts repasados en serie | 0: ningún mutante agotó el reloj |
 | Sin veredicto (base rota) | 0 |
-| Tiempo total | 766.2 s |
-| SHA de HEAD medido | `1153b16d0e6b35792678b76530b16e5de702e2af` |
-| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-137_rk34mdfr/wk_0/services/albaran-valoracion-persist` | 63.5 |
-| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-137_rk34mdfr/wk_0/services/albaranes-comun` | 170.2 |
-| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-137_rk34mdfr/wk_1/services/albaranes-comun` | 212.6 |
-| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-137_rk34mdfr/wk_2/services/albaranes-comun` | 212.7 |
-| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-137_rk34mdfr/wk_3/services/albaranes-comun` | 208.0 |
-| Media por mutante evaluado (s) | 51.1 |
-| Timeout efectivo por mutante (s) | 426 — derivado de la línea base × 2.0 |
+| Tiempo total | 1006.7 s |
+| SHA de HEAD medido | `ea4e03658457b347e9103a73c9b16f916deb06b2` |
+| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-137_5nqfxp77/wk_0/services/albaranes-comun` | 195.8 |
+| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-137_5nqfxp77/wk_1/services/albaranes-comun` | 200.2 |
+| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-137_5nqfxp77/wk_2/services/albaranes-comun` | 197.9 |
+| Línea base (s) — `C:/Users/pgris/AppData/Local/Temp/mutacion_F-137_5nqfxp77/wk_3/services/albaranes-comun` | 194.8 |
+| Media por mutante evaluado (s) | 77.4 |
+| Timeout efectivo por mutante (s) | 401 — derivado de la línea base × 2.0 |
 | Suelo configurado (s) | 120 |
 | Workers | 4 |
-| Un mutante por línea | sí — 22 generados → 15 candidatos, uno por línea |
-| Muestreo | no: campaña completa (15 candidatos ≤ tope 100 del nivel `critico`) |
+| Un mutante por línea | sí — 20 generados → 13 candidatos, uno por línea |
+| Muestreo | no: campaña completa (13 candidatos ≤ tope 100 del nivel `critico`) |
 | Selección de tests | desactivada (por defecto): todo con la suite entera, como la 1.9.0 |
 | SHA del mapa | n/d |
 | Medición del mapa (s) | n/d |
@@ -51,7 +48,7 @@ Origen del diff: **rama** (`7d64c443536ffe242bd7ff29d0de4c02ec2a1418` .. `featur
 | Subconjuntos descartados | n/d |
 | Podados (sin ejecutar) | n/d |
 | Tiempo ahorrado por la poda (s) — derivado: podados × línea base | n/d |
-| Media por mutante juzgado con la suite entera (s) | 75.8 (15 mutantes) |
+| Media por mutante juzgado con la suite entera (s) | 161.2 (13 mutantes) |
 
 ## Cómo se juzgó
 
@@ -62,56 +59,82 @@ Origen del diff: **rama** (`7d64c443536ffe242bd7ff29d0de4c02ec2a1418` .. `featur
 
 Cada superviviente es una línea que ningún test comprueba de verdad, o una mutación equivalente. Distinguirlo es trabajo del implementer: ningún análisis puede quedarse sin completar al cerrar la feature.
 
-### 1. `services/albaranes-comun/ruesma_comun/sigrid/postventa.py:74` [veracidad]
+### 1. `services/albaranes-comun/ruesma_comun/sigrid/postventa.py:71` [veracidad]
 
-- Original: `if encaje is None:`
-- Mutado:   `if not encaje:`
+- Original: `if texto is None:`
+- Mutado:   `if not texto:`
 - Juicio: MEDIDO
 
-#### Análisis (implementer, 2026-12-12)
+#### Análisis (implementer, 2026-12-13)
 
-> Por qué ningún test lo caza: **mutante equivalente**. `encaje` es lo que da `_RE_CLAVE.fullmatch`: `None` o un `re.Match`, que es siempre verdadero (no define `__bool__` ni `__len__`; lo es incluso casando la cadena vacía). `not encaje` y `encaje is None` dan lo mismo para todo valor posible.
-> Reproducido a mano: con `if not encaje:` en la línea 74, `pytest tests/test_f137_postventa.py tests/test_f117_equivalentes_partida.py tests/test_f076_partidas.py` da `301 passed` (sobrevive).
-> Decisión: equivalente, con demostración ejecutable `services/albaranes-comun/tests/test_f137_t8_equivalentes.py::test_f137_t8_un_match_es_siempre_verdadero`. La guarda se queda (RM6). Rigor `critico`: **pendiente de la aceptación escrita del humano**.
+> Por qué ningún test lo caza: **mutante equivalente**. Sin la guarda, un valor falso (`""`, `0`, `0.0`, `False`, `Decimal(0)`, colecciones vacías, `b""`) se pliega a un texto sin 3–4 cifras (`""`, `"0"`, `"00"`, `"FALSE"`, `"B"`...), `_RE_CLAVE.fullmatch` no casa y la función devuelve `None`: lo mismo que con `if not texto`. La lectura llega del sobre JSON (cadena, `None` o, como mucho, un número).
+> Reproducido a mano: con `if not texto:` en la línea 71, `pytest tests/test_f137_postventa.py tests/test_f137_t8_equivalentes.py tests/test_f117_equivalentes_partida.py tests/test_f076_partidas.py` da `305 passed` (sobrevive).
+> Decisión: equivalente, con demostración ejecutable `services/albaranes-comun/tests/test_f137_t8_equivalentes.py::test_f137_t8_un_valor_falso_ya_da_none_sin_la_guarda`. La guarda se queda (RM6): evita plegar `None` a `"NONE"`. Rigor `critico`: **pendiente de la aceptación escrita del humano**.
 
-### 2. `services/albaranes-comun/ruesma_comun/sigrid/postventa.py:122` [veracidad]
-
-- Original: `if clave is None:`
-- Mutado:   `if not clave:`
-- Juicio: MEDIDO
-
-#### Análisis (implementer, 2026-12-12)
-
-> Por qué ningún test lo caza: **mutante equivalente**. `clave` es lo que da `clave_obra_reparada`: `None` o `zfill(4)` de 3–4 cifras más, como mucho, una letra, es decir 4 o 5 caracteres; nunca `""` ni otro valor falso. `not clave` y `clave is None` coinciden siempre.
-> Reproducido a mano: con `if not clave:` en la línea 122, la misma orden da `301 passed` (sobrevive).
-> Decisión: equivalente, con demostración ejecutable `services/albaranes-comun/tests/test_f137_t8_equivalentes.py::test_f137_t8_clave_es_none_o_no_vacia` (barrido de más de un millón de entradas: vacías, separadores, cifras, letras, `string.printable`). La guarda se queda (RM6): sin ella `None == None` casaría con hojas sin clave. Rigor `critico`: **pendiente de la aceptación escrita del humano**.
+La línea que cambia D8 (`_RE_CODIGO_EN_TEXTO`, línea 47) no da mutantes (es una constante de expresión regular);
+la cubren `test_f137_r9_paso_3_d8_solo_cuenta_la_forma_0nnn` (RED en `progress/impl_F-137.md` §8) y los casos
+«obra 711» / «obra 7110» de `test_f137_r9_paso_3_sin_limite_o_con_otra_clave_no_casa`.
 
 ## No muertos: código de salida
 
 | Fichero:línea | Operador | Veredicto | Código |
 |---|---|---|---|
-| `services/albaranes-comun/ruesma_comun/sigrid/postventa.py:74` | veracidad | superviviente | 0 |
-| `services/albaranes-comun/ruesma_comun/sigrid/postventa.py:122` | veracidad | superviviente | 0 |
+| `services/albaranes-comun/ruesma_comun/sigrid/postventa.py:71` | veracidad | superviviente | 0 |
 
-## Ficheros sin mutantes
+## Campaña anterior (2026-12-12, `--feature F-137 --workers 4`, HEAD `1153b16d`)
+
+Alcance: el diff de la rama (6 ficheros, 185 líneas). 22 generados, 15 evaluados, 13 muertos, 2 supervivientes
+equivalentes, 0 timeouts, 766,2 s. Los dos de `postventa.py` (veracidad en `encaje is None` y `clave is None`)
+caen hoy con otro operador (comparación, `[1/13]` y `[12/13]` de esta campaña) y siguen siendo equivalentes para
+el de veracidad: sus demostraciones ejecutables siguen en verde.
+
+### Supervivientes de la campaña anterior (líneas de entonces; hoy 75 y 124)
+
+Cada superviviente es una línea que ningún test comprueba de verdad, o una mutación equivalente. Distinguirlo es trabajo del implementer: ningún análisis puede quedarse sin completar al cerrar la feature.
+
+#### 1. `services/albaranes-comun/ruesma_comun/sigrid/postventa.py:74` [veracidad]
+
+- Original: `if encaje is None:`
+- Mutado:   `if not encaje:`
+- Juicio: MEDIDO
+
+Análisis (implementer, 2026-12-12):
+
+> Por qué ningún test lo caza: **mutante equivalente**. `encaje` es lo que da `_RE_CLAVE.fullmatch`: `None` o un `re.Match`, que es siempre verdadero (no define `__bool__` ni `__len__`; lo es incluso casando la cadena vacía). `not encaje` y `encaje is None` dan lo mismo para todo valor posible.
+> Reproducido a mano: con `if not encaje:` en la línea 74, `pytest tests/test_f137_postventa.py tests/test_f117_equivalentes_partida.py tests/test_f076_partidas.py` da `301 passed` (sobrevive).
+> Decisión: equivalente, con demostración ejecutable `services/albaranes-comun/tests/test_f137_t8_equivalentes.py::test_f137_t8_un_match_es_siempre_verdadero`. La guarda se queda (RM6). Rigor `critico`: **pendiente de la aceptación escrita del humano**.
+
+#### 2. `services/albaranes-comun/ruesma_comun/sigrid/postventa.py:122` [veracidad]
+
+- Original: `if clave is None:`
+- Mutado:   `if not clave:`
+- Juicio: MEDIDO
+
+Análisis (implementer, 2026-12-12):
+
+> Por qué ningún test lo caza: **mutante equivalente**. `clave` es lo que da `clave_obra_reparada`: `None` o `zfill(4)` de 3–4 cifras más, como mucho, una letra, es decir 4 o 5 caracteres; nunca `""` ni otro valor falso. `not clave` y `clave is None` coinciden siempre.
+> Reproducido a mano: con `if not clave:` en la línea 122, la misma orden da `301 passed` (sobrevive).
+> Decisión: equivalente, con demostración ejecutable `services/albaranes-comun/tests/test_f137_t8_equivalentes.py::test_f137_t8_clave_es_none_o_no_vacia` (barrido de más de un millón de entradas: vacías, separadores, cifras, letras, `string.printable`). La guarda se queda (RM6): sin ella `None == None` casaría con hojas sin clave. Rigor `critico`: **pendiente de la aceptación escrita del humano**.
+
+### Ficheros sin mutantes de la campaña anterior
 
 Cada uno tiene líneas en alcance y el generador no ha sacado de ellas ni un mutante: la campaña no las ha juzgado. Declara por qué no hay nada que mutar (solo declaraciones, cadenas, imports) o qué test de la fase RED cubre el cambio. El reviewer hace la prueba de control (`generar_mutantes` sin exclusión de alcance) y ninguna declaración puede quedarse en `PENDIENTE` al cerrar la feature.
 
-### `services/albaranes-comun/ruesma_comun/__init__.py` — 1 líneas en alcance, 0 mutantes
+#### `services/albaranes-comun/ruesma_comun/__init__.py` — 1 líneas en alcance, 0 mutantes
 
-#### Declaración (implementer, 2026-12-12)
+Declaración (implementer, 2026-12-12):
 
 > Solo cambia la cadena de versión (`0.14.0` ⇒ `0.15.0`): nada que mutar. La cubre `tests/test_f137_postventa.py::test_f137_t2_version_0150`.
 
-### `services/albaranes-comun/ruesma_comun/obras/__init__.py` — 9 líneas en alcance, 0 mutantes
+#### `services/albaranes-comun/ruesma_comun/obras/__init__.py` — 9 líneas en alcance, 0 mutantes
 
-#### Declaración (implementer, 2026-12-12)
+Declaración (implementer, 2026-12-12):
 
 > Solo docstring, imports y `__all__` (`OBRA_POSTVENTA`, `OBRA_VARIOS`, `es_obra_postventa`): nada que mutar. Los importa y usa `tests/test_f137_postventa.py` (T1, en RED con `ImportError` antes de existir).
 
-### `services/albaranes-comun/ruesma_comun/sigrid/__init__.py` — 8 líneas en alcance, 0 mutantes
+#### `services/albaranes-comun/ruesma_comun/sigrid/__init__.py` — 8 líneas en alcance, 0 mutantes
 
-#### Declaración (implementer, 2026-12-12)
+Declaración (implementer, 2026-12-12):
 
 > Solo docstring, el import de `postventa` y `__all__`: nada que mutar. Lo cubre `tests/test_f137_postventa.py::test_f137_t2_exportadas_desde_sigrid`.
 
