@@ -40,10 +40,11 @@ from ruesma_comun.sigrid.partidas import (
 _RE_NO_ALFANUMERICO = re.compile(r"[\W_]+")
 #: (R8) La clave: 3 o 4 cifras y, como mucho, una letra.
 _RE_CLAVE = re.compile(r"([0-9]{3,4})([A-Z]?)")
-#: (R9 paso 3) Un código de obra dentro de un texto ya en NFKC y mayúsculas:
-#: 3 o 4 cifras y una letra opcional, pegada o tras un guion, con límite a cada
-#: lado (ni letra ni dígito). «0593-BIS» da ``0593``: la «B» no tiene límite.
-_RE_CODIGO_EN_TEXTO = re.compile(r"(?<![^\W_])[0-9]{3,4}(?:-?[A-Z])?(?![^\W_])")
+#: (R9 paso 3, D8) Un código de obra dentro de un texto ya en NFKC y mayúsculas,
+#: en la forma de Sigrid: ``0`` y 3 cifras, con una letra opcional pegada o tras
+#: un guion, y límite a cada lado (ni letra ni dígito). «131 VIV.» o «1200 m2»
+#: no cuentan. «0593-BIS» da ``0593``: la «B» no tiene límite.
+_RE_CODIGO_EN_TEXTO = re.compile(r"(?<![^\W_])0[0-9]{3}(?:-?[A-Z])?(?![^\W_])")
 
 #: Motivos de :func:`resolver_partida_obra` que ya deciden (R9 paso 1).
 _DECIDIDOS = frozenset({RESOLUCION_EXACTA, RESOLUCION_NORMALIZADA, RESOLUCION_NO_APLICA})
@@ -105,7 +106,8 @@ def resolver_partida_postventa(lista: ListaPartidasObra, lectura: Any, alm: str 
        lectura: con una, ``normalizada`` con su cod; con dos o más (se cuentan
        hojas), ``ambigua``.
     3. Si no hay ninguna, las hojas cuya ``descripcion`` (no la agregada) cita
-       un código de obra con esa clave, con límite de palabra a cada lado: con
+       un código de obra con esa clave en la forma de Sigrid (``0NNN`` y letra
+       opcional, D8), con límite de palabra a cada lado: con
        una, ``normalizada`` con su cod (D7: sin revisión); con dos o más,
        ``ambigua``.
     4. Si no, lo que dio el paso 1: ``fuera_de_lista`` (o ``ambigua``, si
