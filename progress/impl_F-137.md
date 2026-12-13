@@ -197,6 +197,6 @@ sobre `postventa.py`: un equivalente nuevo (línea 71), justificado en `progress
 |---|---|
 | Tests ejecutados | 12 756 passed, 51 skipped, 0 failed (raíz 3751 + sv1 514 + sv2 629 + sv3 1621 + sv4 2562 + sv5 149 + sv6 723 + sv9 1219 + comun 1588), segunda pasada de §7 |
 | Cobertura de las líneas cambiadas | 100,0 % (51/51 líneas cambiadas; umbral 90 % del nivel `critico`), línea `PUERTA COBERTURA` |
-| Mutantes | Campaña de D8 (2026-12-13, solo `postventa.py`, `--ficheros`): 20 generados, 13 evaluados (completa), 12 muertos, **1 superviviente equivalente** (`postventa.py:71`, demostración `test_f137_t8_un_valor_falso_ya_da_none_sin_la_guarda`), 0 timeouts, 1006,7 s. Campaña de 2026-12-12 (diff de la rama): 22/15/13, 2 equivalentes. `progress/mutacion_F-137.md` |
+| Mutantes | Campaña de D8 (2026-12-13, solo `postventa.py`, `--ficheros`): 20 generados, 13 evaluados (completa), 12 muertos, **1 superviviente equivalente en el dominio `str | None`** (`postventa.py:71`, demostración `test_f137_t8_en_str_o_none_lo_falso_ya_da_none_sin_la_guarda`; hoy lo mata el test de frontera, ver §9), 0 timeouts, 1006,7 s. Campaña de 2026-12-12 (diff de la rama): 22/15/13, 2 equivalentes. `progress/mutacion_F-137.md` |
 | Tiempo de la suite | raíz 1561,7 s (con cobertura); servicios 70,6 + 40,8 + 51,8 + 364,4 + 31,2 + 36,7 + 76,3 + 230,3 s |
 | Capa e2e | N/A: ningún requisito `(capa: e2e)`; `CAPA E2E: N/A (ningún servicio declara el bloque e2e)` |

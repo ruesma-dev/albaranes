@@ -13,10 +13,18 @@ distinto de ``None``; aquí se demuestra para cada uno (RM5 de CHECKPOINTS).
    que da ``clave_obra_reparada``, ``None`` o 4–5 caracteres (3–4 cifras con
    ``zfill(4)`` y, como mucho, una letra): nunca ``""``.
 
-3. (Campaña de D8, 2026-12-13) ``postventa.py:71`` ``if texto is None`` ⇒
-   ``if not texto``: todo valor falso que llega (``""``, ``0``, ``0.0``,
-   ``False``, colecciones vacías) ya da ``None`` sin la guarda, porque su texto
-   plegado no tiene 3–4 cifras.
+3. (Campaña de D8, 2026-12-13; corregido tras la review, pasada 2)
+   ``postventa.py:71`` ``if texto is None`` ⇒ ``if not texto``: equivalente
+   **en el dominio real**, no para todo valor falso. El único llamador de
+   producción (sv6, ``normalizador_partidas.py``) pasa
+   ``linea.codigo_partida_albaran``, ``Optional[str]`` de un modelo pydantic v2
+   que rechaza números (lo fija sv6 en
+   ``test_f137_normalizador_postventa.py::test_f137_t8_el_modelo_rechaza_un_numero_en_la_partida``);
+   las otras llamadas (``postventa.py:87``, ``:126``) reciben ``str`` no
+   vacía. En ``str | None`` el único falso distinto de ``None`` es ``""``, y da
+   ``None`` también sin la guarda. Fuera de ese dominio NO es equivalente:
+   ``Decimal("0.00")`` es falso y el original da ``"0000"``, el mutante
+   ``None`` (frontera escrita abajo).
 
 No se quita ninguna guarda (RM6): las tres siguen en el código.
 """
@@ -61,12 +69,23 @@ def test_f137_t8_clave_es_none_o_no_vacia():
     assert vistas > 100_000  # el barrido no es trivial
 
 
-def test_f137_t8_un_valor_falso_ya_da_none_sin_la_guarda():
+def test_f137_t8_en_str_o_none_lo_falso_ya_da_none_sin_la_guarda():
+    # Dominio real de la lectura: ``str | None``. Su único falso además de
+    # ``None`` es ``""``, y sin la guarda también da ``None``.
+    for falso in ("", None):
+        assert not falso
+        assert P.clave_obra_reparada(falso) is None
+    # Lo que haría el código sin la guarda con ``""``: plegar, limpiar y casar.
+    limpio = P._RE_NO_ALFANUMERICO.sub("", P._plegado(""))
+    assert P._RE_CLAVE.fullmatch(limpio) is None
+
+
+def test_f137_t8_frontera_fuera_del_dominio_no_es_equivalente():
+    # Fuera de ``str | None`` el mutante SÍ cambiaría el resultado: un
+    # ``Decimal("0.00")`` es falso, pero se pliega a «0.00» ⇒ «000» ⇒ «0000».
+    # Por eso la equivalencia depende de que pydantic rechace números (sv6).
     from decimal import Decimal
 
-    for falso in ("", 0, 0.0, False, Decimal(0), [], (), {}, set(), b""):
-        assert not falso
-        # Lo que haría el código sin la guarda: plegar, limpiar y casar.
-        limpio = P._RE_NO_ALFANUMERICO.sub("", P._plegado(falso))
-        assert P._RE_CLAVE.fullmatch(limpio) is None, (falso, limpio)
-        assert P.clave_obra_reparada(falso) is None
+    for cero in (Decimal("0.00"), Decimal("0.000")):
+        assert not cero
+        assert P.clave_obra_reparada(cero) == "0000"

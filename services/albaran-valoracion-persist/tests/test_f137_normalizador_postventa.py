@@ -15,6 +15,8 @@ falso y listas sintéticas: sin red ni BBDD.
 """
 from __future__ import annotations
 
+from decimal import Decimal
+
 import pytest
 from application.services.normalizador_partidas import (
     MOTIVO_PARTIDA_AMBIGUA,
@@ -22,6 +24,8 @@ from application.services.normalizador_partidas import (
     MOTIVO_PARTIDAS_NO_DISPONIBLES,
     NormalizadorPartidas,
 )
+from domain.models.valuation_envelope import AlbaranLineContextDto
+from pydantic import ValidationError
 from ruesma_comun.obras import OBRA_POSTVENTA, OBRA_VARIOS
 from ruesma_comun.sigrid import ListaPartidasObra, PartidaObra, ResolucionPartida
 from tests.f076_sobres import PuertoFalso, leidas, sobre
@@ -198,3 +202,21 @@ def test_f137_r13_sin_lista_de_postventa_valora_sin_normalizar():
     assert n.envelope is original
     assert n.por_linea == {}
     assert n.motivos_cabecera == (MOTIVO_PARTIDAS_NO_DISPONIBLES,)
+
+
+# --- T8 · dominio del equivalente ``postventa.py:71`` (review, pasada 2) -----
+@pytest.mark.parametrize("numero", [0, 0.0, Decimal("0.00"), 711, False])
+def test_f137_t8_el_modelo_rechaza_un_numero_en_la_partida(numero):
+    """La lectura que sv6 pasa a ``resolver_partida_postventa`` es
+    ``AlbaranLineContextDto.codigo_partida_albaran``: pydantic v2 rechaza un
+    número ahí, así que solo llega ``str | None``. De eso depende que el mutante
+    ``if not texto`` de ``postventa.py:71`` sea equivalente (con
+    ``Decimal("0.00")`` no lo sería: ver ``test_f137_t8_equivalentes.py``)."""
+    with pytest.raises(ValidationError):
+        AlbaranLineContextDto(merge_line_id=1, line_index=0, codigo_partida_albaran=numero)
+
+
+@pytest.mark.parametrize("lectura", ["", None, "0711"])
+def test_f137_t8_el_modelo_admite_str_o_none_en_la_partida(lectura):
+    linea = AlbaranLineContextDto(merge_line_id=1, line_index=0, codigo_partida_albaran=lectura)
+    assert linea.codigo_partida_albaran == lectura
