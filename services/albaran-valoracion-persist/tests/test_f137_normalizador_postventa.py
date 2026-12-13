@@ -144,7 +144,7 @@ def test_f137_r12_normalizada_deja_el_rastro_de_f076_sin_revision():
     [
         ("0999", POSTV, MOTIVO_PARTIDA_FUERA_DE_LISTA),
         ("593B", _lista(("0593B", "x"), ("0593-B", "y")), MOTIVO_PARTIDA_AMBIGUA),
-        ("0711", _lista(("PV.01", "en la 0711"), ("PV.02", "y en la 711")), MOTIVO_PARTIDA_AMBIGUA),
+        ("0711", _lista(("PV.01", "en la 0711"), ("PV.02", "y en la 0711")), MOTIVO_PARTIDA_AMBIGUA),
     ],
     ids=["fuera_de_lista", "ambigua_por_cod", "ambigua_por_descripcion"],
 )
