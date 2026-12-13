@@ -1,140 +1,118 @@
 <!-- progress/review_F-137.md -->
-Revisión completa (pasada 1), diff `7d64c443...82b2d74e` (merge-base con `dev` .. HEAD de la rama).
+Revisión incremental desde 3c7de42a (pasada 2). Pasada 1 (completa, `7d64c443...82b2d74e`): APPROVED con condiciones.
 
 # F-137 · Review: obras VAR y de postventa
 
-- **Veredicto: APPROVED** (el código; desplegar sigue condicionado por R19, ver «Condiciones»).
-- **Nivel de rigor:** `critico`, declarado en `features.json`. Exige fase RED, cobertura ≥ 90 % de lo cambiado, mutación
-  con cero supervivientes salvo justificación aceptada por el humano, RM1–RM7. Capa e2e: informativa (N/A, sin bloque e2e).
+- **Veredicto: APPROVED** (el código; `done` y despliegue siguen condicionados, ver «Condiciones»).
+- **Nivel de rigor:** `critico`, declarado en `features.json`: fase RED, cobertura ≥ 90 % de lo cambiado, mutación con
+  cero supervivientes salvo justificación aceptada por el humano, RM1–RM7. Capa e2e: N/A (sin bloque e2e).
+- **Delta revisado:** `fea9888e`, `15bf2e30` (spec: D8 en design §8 y §10, R9 paso 3), `492293a5` (RED), `a567fca6`
+  (código), `afcf0c1d` (test sv6), `ea4e0365`, `6a22a4ef`, `b763a7c6` (informes y mutación), `aac1f76f` (T10), `55dec183`.
+  Producción: solo `ruesma_comun/sigrid/postventa.py` (regex y docstrings). Nada invalida lo aprobado en la pasada 1:
+  ninguna firma pública cambia, ningún fichero se mueve, el alcance de la campaña no cambia de ficheros.
 - **`rigor.local.json`:** el diff no lo toca.
 
 ## C1 — Arnés completo y en verde
-- [x] `ARNES_SIN_CACHE=1 bash harness/init.sh` ejecutado por mí en el worktree, con `PYTHONPATH` al comun de la rama
-  (los `.venv` son *junctions* al árbol principal): **ENTORNO LISTO**, exit 0. Raíz `3751 passed, 46 skipped`; sv1 514,
-  sv2 629, sv3 1621, sv4 2562, sv5 149, sv6 723, sv9 1219, comun `1588 passed, 5 skipped`. Única feature activa: F-137.
+- [x] `ARNES_SIN_CACHE=1 bash harness/init.sh` en el worktree con `PYTHONPATH` al comun de la rama: **ENTORNO LISTO**, exit 0.
+  Raíz `3751 passed, 46 skipped`; sv1 514, sv2 629, sv3 1621, sv4 2562, sv5 149, sv6 723, sv9 1219, comun
+  `1591 passed, 5 skipped` (0 failed). `PUERTA TAMAÑO` y `PUERTA CARRIL` en OK; aviso de RUTAS SENSIBLES (C4 ter).
 
 ## C2 — Estado coherente
-- [x] Una sola activa (F-137 `in_review`; F-136 y F-134 `blocked`). Rama `feature/F-137-obra-var-postventa-partida`.
-- [x] `current.md` describe la sesión, pero **su primer párrafo está viejo** (implementer «T15 BLOQUEADA», HEAD
-  `6fc7b2a2`) y el segundo aún dice «D1 revisada pendiente de confirmar» y «P1–P3 sin contestar». Observación O4.
+- [x] Una sola activa (F-137 `in_review`). Rama `feature/F-137-obra-var-postventa-partida`. `current.md` limpio (O4 de la
+  pasada 1 resuelta en `23fc7f46`).
 
 ## C3 — Arquitectura y convenciones
-- [x] Hexagonal: la búsqueda es una función pura en `ruesma_comun/sigrid/postventa.py` (sin red ni BBDD); sv6 solo elige
-  el resolver en `application/services/normalizador_partidas.py`. La lógica compartida vive en comun, no copiada.
-- [x] Primera línea con la ruta en los 7 ficheros nuevos; sin `print`/`breakpoint`; `ruff check` limpio en los cambiados.
-- [x] Sin secretos. Literales `VAR`/`POSTV2` solo en `obras/codigo.py` (F-070 R5): los tests usan las constantes.
-- [x] Reglas de `ARCHITECTURE.md`: regla 6 (sv3 no escribe la decisión en `codigo_imputacion`), F-076/F-117 intactas
-  (`partidas.py` sin tocar), «sin partida es almacén» igual. Solo los ficheros previstos en design §3.
-- [x] C3 bis: N/A, no entra ningún documento externo. C3 ter: la spec cita al humano con fecha (2026-12-11/12) y origen.
-- [x] C3 quater: N/A justificado. Design §9 dice que no cruza la frontera, y lo confirmo en el diff: sin endpoints,
-  tablas, variables ni mensajes; sv9 manda el mismo campo. `azure-apps` no se toca.
+- [x] El cambio es una constante de expresión regular y su docstring en comun, función pura; sv6 sin tocar en producción.
+- [x] Sin prints, sin secretos; primeras líneas con ruta intactas. C3 bis/ter/quater: como en la pasada 1 (N/A justificados).
 
 ## C4 — Verificación real
-- [x] Cada requisito con test trazable y en verde (tabla abajo). R16–R19 son MANUAL.
-- [x] Los unit tests no tocan red ni BBDD: listas sintéticas, `PuertoFalso` de F-076 sin cambios. Ningún doble nuevo.
-- [x] MANUAL: T11–T14 en `current.md`, con comando exacto en `tasks.md` T11–T14 (y design §6).
+- [x] **D8 contra la spec.** R9 paso 3 (requirements) y D8 (design §10) dicen «solo `0NNN` y letra opcional, pegada o tras
+  guion». El código: `(?<![^\W_])0[0-9]{3}(?:-?[A-Z])?(?![^\W_])`, solo en la descripción; la lectura sigue por
+  `clave_obra_reparada` (R8/R10: `711` ⇒ `0711`, `PV.01`). Comprobado: «0593-BIS» da `0593`; «0711x2», «10711»,
+  «7110», «131 VIV.», «1200 m2» no casan; NFKC de cifras anchas sí.
+- [x] **Tests.** Nuevo `test_f137_r9_paso_3_d8_solo_cuenta_la_forma_0nnn` (131 VIV. no; 0131 sí con lectura `131`; 1200 m2
+  no; 0613-B sí); «obra 711» y «obra 7110» pasan a «no casa». Los cambios «711» ⇒ «0711» y «593b» ⇒ «0593b» en otros tests
+  son correctos: esos tests medían ambigüedad, letra y doble cita, no la forma corta.
+- [x] **RED real** en `impl_F-137.md` §8: `2 failed, 97 passed` con el código anterior (`AssertionError 'normalizada' ==
+  'fuera_de_lista'` en `[obra 711]` y en el test de D8). **Lo verifiqué yo** en una copia: con la regex anterior
+  `[0-9]{3,4}`, `test_f137_postventa.py` da **2 failed**; con `[0-9]{4}`, 1 failed; con `[0-9]{3}`, 17 failed.
+- [x] (con la condición 2) Con `0[0-9]{2,3}` (acepta `0NN`, p. ej. «obra 071» para la lectura `071`/`0071`) la suite
+  **sigue verde (99 passed)**. D8 dice `0NNN`; ningún test fija el límite inferior. Hoy no hay obra `00NN` en la lista
+  real y el efecto sería `normalizada` hacia una hoja que lo cita: riesgo bajo, pero es la misma clase de fallo que D8
+  vino a cerrar. Se arregla con un caso de test, sin cambio de código.
+- [x] sv6: `test_f137_r12_..._a_revision[ambigua_por_descripcion]` adaptado a «0711» (sigue midiendo `ambigua`).
+- [x] **T10 repetida** (`manual_F-137.md`, HEAD `b763a7c6`): 90 + 90 + 5 lecturas a su hoja, 0 fallos; el número de
+  viviendas da `fuera_de_lista`. Coherente con D8.
 
 ## C4 bis — El rigor se cumple
-- [x] Fase RED con salida real para R1–R6 (T6, 20 FAILED), R8–R10 (T2, ImportError/ModuleNotFoundError y 81 FAILED) y
-  R11–R12 (T3, 7 FAILED con los `AssertionError`). Caracterización declarada como tal: R3, R5, R7 parcial, R13–R15.
-- [x] Cobertura: `PUERTA COBERTURA` 100 % (51/51) en mi ejecución.
-- [x] Mutación: `progress/mutacion_F-137.md`, 22 generados, 15 evaluados (uno por línea, campaña completa ≤ tope 100),
-  13 muertos, 2 supervivientes con análisis completado, 0 timeouts, «Sin veredicto (base rota)» 0, sin «⚠ CAMPAÑA NO VÁLIDA».
-  **Recalculado por mí** con `harness.alcance` y `generar_mutantes`: 6 ficheros, 185 líneas, **22 mutantes** (1/0/0/1/0/20),
-  15 líneas con mutante. Coincide. Los dos supervivientes existen con el mismo operador (`veracidad`) y texto:
-  `:74 if encaje is None:` ⇒ `if not encaje:`, y `:122 if clave is None:` ⇒ `if not clave:`.
-- [x] Muertos: «Tiempo total» 766,2 s > 60 s, así que la campaña no se reejecuta (lo dice la regla). Me quedo en
-  el recálculo puro y RM1–RM6.
-- [x] Sin mutantes (los tres `__init__.py`), con la **prueba de control** de `generar_mutantes` sobre el fichero
-  entero, sin exclusión: dan 0 igualmente (solo docstring, imports, `__all__` y la cadena de versión). El generador funciona: sobre
-  `normalizador_partidas.py`, `codigo.py` y `postventa.py` da 57, 20 y 20. El cero es legítimo.
-- [x] **RM1:** SHA medido `1153b16d` (T7), no HEAD. De `1153b16d..HEAD` solo cambian tests, `progress/`, `tasks.md`,
-  `features.json` y `BACKLOG.md`. Ningún fichero de producción del alcance cambia, así que la campaña sigue valiendo.
-- [x] **RM2:** media 51,1 s frente a bases de 63–213 s (ratio ~0,25–0,8, sin salto de orden de magnitud; con 13 de 15
-  muertos y `-x` es lo esperable). 15 × 51,1 = 766 s = «Tiempo total». Coherente.
-- [x] **RM3:** ningún mutante equivalente sale muerto. Los dos equivalentes son los dos supervivientes.
-- [x] **RM5 (critico, muestra de uno):** reproduje el de `:122` en una copia de comun en mi scratchpad (`git archive`,
-  sin tocar el árbol): con `if not clave:`, `test_f137_postventa + t8_equivalentes + f117 + f076` dan
-  **`303 passed`**, así que sobrevive. Con `if clave is not None:`, en cambio, `test_f137_postventa` da **25 failed**:
-  la suite sí ve esa línea. La equivalencia es correcta: `clave_obra_reparada` devuelve `None` o `zfill(4)`+letra opcional, de
-  4 o 5 caracteres, nunca `""`. La de `:74` también lo es, porque un `re.Match` siempre es verdadero.
-- [x] **RM6:** no se quitó ninguna guarda; las dos siguen en el código.
-- [x] **RM7:** N/A justificado. El requisito central (R9) es el orden de pasos dentro de una función pura, no el orden
-  entre llamadas a colaboradores distintos (ERP, escritura, subida).
-- [x] Supervivientes con análisis completo (ninguno en `PENDIENTE`). **Falta la aceptación escrita del humano**, que
-  en `critico` es obligatoria para los 2 equivalentes. No es un defecto del código: la demostración existe y la reproduje. Por eso
-  queda como **condición para pasar a `done`**, como en F-100 (O1).
-- [x] Sección «Evidencias» con los cuatro números y la fila de capa e2e. Le falta el nº de workers, que sí trae el informe de mutación (4).
-- [x] Capa e2e: N/A (`CAPA E2E: N/A`, ningún servicio declara el bloque e2e; sin requisitos `(capa: e2e)`).
+- [x] Cobertura: `PUERTA COBERTURA` **100,0 % (51/51)**, umbral 90 %, en mi ejecución.
+- [x] **Mutación de D8** (`--ficheros postventa.py`): 20 generados, 13 evaluados (uno por línea, completa ≤ tope 100),
+  12 muertos, 1 superviviente, 0 timeouts, «Sin veredicto (base rota)» 0, sin «⚠ CAMPAÑA NO VÁLIDA». **Recalculado por
+  mí** con `generar_mutantes` sobre las 132 líneas: **20 mutantes, 13 líneas**. Coincide. El superviviente existe:
+  `:71`, `veracidad`, `if texto is None:` ⇒ `if not texto:`. El alcance por `--ficheros` es correcto: los otros ficheros
+  de la campaña del 12-12 no cambian desde entonces y sus veredictos valen.
+- [x] Muertos: «Tiempo total» 1006,7 s > 60 s ⇒ campaña no reejecutada (17 min según el informe); recálculo puro + RM.
+- [x] **RM1:** SHA medido `ea4e0365`. De ahí a HEAD solo cambian `test_f137_t8_equivalentes.py`, `progress/`,
+  `features.json` y `BACKLOG.md`: ningún fichero de producción del alcance. Vale.
+- [x] **RM2:** bases 194,8–200,2 s, media 77,4 s (ratio ~0,4, con 12 de 13 muertos y `-x` es lo esperable);
+  13 × 77,4 = 1006 s = «Tiempo total». Coherente.
+- [x] **RM3:** ningún equivalente sale muerto.
+- [x] **RM5 (muestra de uno, el nuevo `:71`):** reproducido en una copia de comun en mi scratchpad: con `if not texto:`,
+  `test_f137_postventa + t8_equivalentes + f117 + f076` dan **306 passed** (el informe dice 305: le falta el test de
+  demostración, añadido después). Sobrevive. **La equivalencia es real en el dominio del programa, pero la
+  justificación la sobredimensiona:** dice «todo valor falso que llega (…) ya da `None` sin la guarda», y es falso para
+  `Decimal("0.00")`/`Decimal("0.000")`: son falsos y el original da **`"0000"`**, el mutante `None` (lo ejecuté). El test
+  de demostración prueba `Decimal(0)` (texto «0») y no lo ve. Lo que la hace equivalente es otra cosa: el único llamador
+  de producción (`normalizador_partidas.py:162`) pasa `linea.codigo_partida_albaran`, `Optional[str]` de un modelo
+  pydantic v2 que **rechaza** números (`ValidationError` con `0`, `0.0`, `Decimal`; lo comprobé), y las otras dos
+  llamadas (`postventa.py:87`, `:126`) reciben `str` no vacía. En `str | None` el único falso es `""`, y da `None`.
+  De ahí la condición 1: que el humano acepte lo cierto, no una afirmación general falsa.
+- [x] Los 2 equivalentes de la pasada 1 (`:75 encaje`, `:124 clave`) siguen justificados: D8 no toca
+  `clave_obra_reparada` ni `_RE_CLAVE`; sus demostraciones siguen en verde en mi `init.sh`.
+- [x] **RM6:** no se quita ninguna guarda; las tres siguen en el código.
+- [x] **RM7:** N/A justificado, como en la pasada 1 (orden de pasos dentro de una función pura, sin colaboradores).
+- [x] Evidencias de `impl_F-137.md` actualizadas con la campaña de D8. Capa e2e: N/A.
 
-## C4 ter — Rutas sensibles (exigencia `aviso`)
-- [x] La puerta avisa: faltan los evals de `prompts.yaml` y `normalizador_partidas.py`, porque no existe
-  `progress/evals_F-137.md`. **El motivo, por escrito:** T11/T12 son evals de pago que lanza el humano, y hoy
-  no hay crédito en Gemini. No bloquea el código. Sí es **condición de despliegue (R19)**: sin T11/T12 en verde no
-  se despliega sv2, y el informe tiene que ser fresco (posterior a `c24bea9f` y `2151a3fb`).
+## C4 ter — Rutas sensibles (`aviso`)
+- [x] Sigue el aviso de evals (T11/T12 de pago, sin `progress/evals_F-137.md`); no cambia con D8. Condición de despliegue.
 
 ## C5 — Cierre
-- [x] T1–T8, T10 y T15 en `[x]` con su commit `F-137 Tn:`. Siguen abiertas, y son MANUAL: T9 y T13 (líder), T11, T12 y T14
-  (humano). No bloquean la review del código: bloquean `done` y el despliegue.
-- [x] `features.json`: F-137 `in_review`, `critico`. Árbol: un solo artefacto sin trackear, `progress/mutacion_F-137.json`, subproducto de la campaña. Ninguna otra
-  campaña lo versiona: que el líder lo borre antes del merge (O5).
+- [x] Commits `F-137 T2b:` del delta. Observación O6: `tasks.md` no tiene T2b (D8 sin tarea propia); añadirla o
+  anotarla en T2 al cerrar.
+- [x] T9, T11–T14 siguen abiertas y son MANUAL: bloquean `done` y despliegue, no la review del código.
+- [x] Árbol: borré el `progress/mutacion_F-137.json` sin trackear (O5). Era el estado para `--incremental`; las
+  condiciones de abajo solo tocan tests y `progress/`, así que no hará falta repetir la campaña.
 
-## Cobertura requisito → test
+## Cobertura requisito → test (cambios de la pasada 2 en negrita)
 | Req. | Test(s) |
 |---|---|
-| R1, R2 | `albaranes-api/tests/test_f137_prompt_obras_contenedor.py::test_f137_r1_*`, `::test_f137_r2_*` |
-| R3, R4, R5 | `…::test_f137_r3_vineta_obra_codigo_*`, `::test_f137_r4_*`, `::test_f137_r5_*` (+ f051, f064 sin tocar) |
-| R6 | `…::test_f137_r6_correo_nunca_la_partida_*` (+ `test_f048_r16_prompt_yaml.py` sin tocar) |
-| R7 | `…::test_f137_r7_fase_1_*`, `::test_f137_r7_fase_2_recibe_*` ×4, `::test_f137_r7_fase_2_no_lleva_copia_propia` ×4 |
-| R8 | `albaranes-comun/tests/test_f137_postventa.py::test_f137_r8_*` (todos los ejemplos de la spec) |
-| R9 | `…::test_f137_r9_*` (orden, no_aplica, prefijo, pasos 2/3, límite de palabra, descripción ≠ agregada, no hojas) |
-| R10 | `…::test_f137_r10_lista_sintetica_de_postv2`, `::test_f137_r10_dos_hojas_con_la_misma_clave_es_ambigua` |
-| R11–R13 | `albaran-valoracion-persist/tests/test_f137_normalizador_postventa.py::test_f137_r11_*`, `r12_*`, `r13_*` |
-| R14 | `albaranes-api/tests/test_f137_origen_datos_var.py::test_f137_r14_*` |
-| R15 | `test_f137_postventa.py::test_f137_r15_*` (comun) y `albaranes-persistencia/tests/test_f137_codigo_imputacion.py` |
+| R1–R7 | `albaranes-api/tests/test_f137_prompt_obras_contenedor.py` (sin cambios) |
+| R8 | `albaranes-comun/tests/test_f137_postventa.py::test_f137_r8_*` |
+| R9 | `…::test_f137_r9_*`; **paso 3 / D8: `…_d8_solo_cuenta_la_forma_0nnn`, `…_sin_limite_o_con_otra_clave_no_casa[obra 711, obra 7110]`, `…_con_letra`** |
+| R10 | `…::test_f137_r10_lista_sintetica_de_postv2` (`711` ⇒ `PV.01`, la descripción cita `0711`) |
+| R11–R13 | `albaran-valoracion-persist/tests/test_f137_normalizador_postventa.py` (**r12 ambigua por descripción, «0711»**) |
+| R14, R15 | `test_f137_origen_datos_var.py`, `test_f137_postventa.py::test_f137_r15_*`, `test_f137_codigo_imputacion.py` |
 | R16, R17 | MANUAL T9 + T11/T12 (pendientes) |
-| R18 | MANUAL T10, en verde (`progress/manual_F-137.md`: 90 + 90 + 5 lecturas a su hoja, 0 ambiguas) |
-| R19, R20 | Condición de despliegue; regla 30 de `docs/ARCHITECTURE.md`, revisada: recoge R1–R6, R9, R11, §3 y la nota de F-049 |
+| R18 | MANUAL T10, en verde tras D8 (`manual_F-137.md`) |
+| R19, R20 | Condición de despliegue; regla 30 de `ARCHITECTURE.md` |
 
-## Juicio de los puntos que pide el líder
-1. **Paso 4 de R9 (devolver lo del paso 1, que puede ser `ambigua`):** lo acepto. La letra («si no, `fuera_de_lista`»)
-   haría que una lectura CI/CP que F-076 ve ambigua pasara a `fuera_de_lista` solo por estar en POSTV2. Y eso es **menos
-   seguro**: con `fuera_de_lista` entra F-117, que con UNA equivalente cambia la partida, sobre un caso que F-076
-   no supo desambiguar. Contradice además design §3 («lo demás, igual»). Recomiendo corregir el texto de R9, paso 4, con el OK del humano.
-2. **R10 «dos hojas 0489»:** lo acepto. Con dos cods literalmente iguales, el paso 1 (F-076, que cuenta cods
-   distintos) ya da `normalizada`, y R9 lo manda devolver: R9 y R10 se contradicen en ese caso. El resultado escrito
-   es el mismo cod, y T10 mide 0 cods repetidos en la lista real. El caso con `0489 `, el medido en Sigrid, sí da
-   `ambigua`. Que R10 se reescriba («dos hojas de cod distinto con la clave 0489»), con el OK del humano.
-3. **Frase extra del prompt** («VAR» dentro de otra palabra o en una descripción no es la obra): la acepto. Baja el riesgo de
-   design §8 sin contradecir R1, y no rompe ningún test. Su efecto real solo lo miden T11/T12 (R17: ningún caso pasa a VAR).
-4. **comun 0.15.0 y test de F-117 a `>= 0.14.0`:** lo acepto. Sigue el precedente de F-117 con F-111, y añade que pyproject y
-   paquete coincidan. El de F-137 exige la exacta 0.15.0. sv6 instala el comun del repo (`Dockerfile`), sin pin.
-5. **Dos equivalentes:** correctos, y reproduje uno (RM5, arriba). Falta la aceptación escrita del humano.
-
-## Observación del líder sobre el paso 3 (D7 a): la comparto, y es el hallazgo principal
-El patrón de la descripción acepta **3 o 4 cifras** con límite de palabra. Por eso «Reparación 120 viviendas» se lee
-como la obra `0120`. Hoy no hace daño porque dos hojas citan el mismo número y sale `ambigua`, y nada se aplica
-sin revisión. Basta con que se edite, se borre o se añada una sola hoja para que una lectura `120`/`0120`, de una obra
-sin hoja propia en POSTV2, se impute **sin revisión** a la hoja de otra obra. Es dinero mal contabilizado y no lo ve nadie.
-La recomendación de D7 (a) se apoyaba en «hoy no ocurre (§1)», y T10 ha mostrado que los únicos números de las
-descripciones **no son códigos de obra**. El código cumple la spec, y por eso no lo rechazo. Pero **propongo al humano, antes de desplegar sv6**,
-una de estas dos opciones (F-137 bis o enmienda):
-- (a) D7 → (b): lo hallado solo por la descripción se aplica pero va a revisión;
-- (b) que en el paso 3 solo valga la forma con que Sigrid escribe la obra, `0NNN` de 4 cifras y letra opcional (84 de 90
-  hojas), sin el atajo de 3 cifras.
-Las dos se resuelven en `postventa.py` y sus tests.
-
-## Otras observaciones (no bloquean)
-- O1. Si la clave de la lectura choca con un código NO hoja, F-076 no normaliza nunca hacia otra fila. El paso 2 sí
-  puede llegar a una hoja con esa clave, porque R9 lo manda así. Con la lista real no ocurre: las 23 no hojas son capítulos.
-- O2. sv4 (`partidas_ficha._conciliacion`/`misma_partida`) usa la clave de F-076. Una línea resuelta solo por clave
-  (`593.B` ⇒ `0593B`) podría seguir pintando ⚠ en la ficha. No lo he verificado y queda fuera del alcance (design §4):
-  que T13 lo mire.
-- O4. Limpiar `current.md`: el párrafo viejo del implementer y «pendiente de confirmar», «sin contestar».
-- O5. Borrar el `progress/mutacion_F-137.json` sin trackear.
+## D8 y lo pendiente de la pasada 1
+- La observación principal de la pasada 1 (el paso 3 leía «120 viviendas» como obra `0120`) **queda resuelta** con
+  D8 = (a), decidida por el humano el 2026-12-13 y bien trasladada a spec, código, tests y T10.
+- Siguen en pie, sin cambios: OK del humano a las desviaciones de R9 paso 4 y R10 (juicio en la pasada 1, `3c7de42a`),
+  T9, T11–T14, y las observaciones O1 y O2 de la pasada 1.
 
 ## Condiciones antes de `done` y del despliegue (R19)
-1. Aceptación escrita del humano de los 2 mutantes equivalentes (`postventa.py:74` y `:122`).
-2. OK del humano a las desviaciones de R9 paso 4 y R10, y texto de la spec corregido.
-3. Decisión del humano sobre el paso 3 (D7), arriba.
-4. T9 (caso Discoin), T11/T12 en verde (`progress/evals_F-137.md` fresco y `comparar_obra_F-137.md`) y T13 en local.
+1. **Nueva.** Corregir la justificación del equivalente `postventa.py:71` en `progress/mutacion_F-137.md`
+   (superviviente 1) y en el docstring de `services/albaranes-comun/tests/test_f137_t8_equivalentes.py` (punto 3) y
+   su test `test_f137_t8_un_valor_falso_ya_da_none_sin_la_guarda`: es equivalente porque el dominio real es
+   `str | None` (pydantic rechaza números), no «todo valor falso»; `Decimal("0.00")` es contraejemplo. Que el test pruebe
+   ese dominio (`""`, `None`) y deje escrita la frontera (`clave_obra_reparada(Decimal("0.00")) == "0000"`).
+2. **Nueva.** Un caso «no casa» con la forma `0NN` en `test_f137_r9_paso_3_sin_limite_o_con_otra_clave_no_casa`
+   (p. ej. «obra 071» con lectura `0071`), para fijar el límite inferior de D8.
+3. Aceptación escrita del humano de los **3** equivalentes (`postventa.py:71`, `:75`, `:124`), con la 1 hecha.
+4. OK del humano a las desviaciones de R9 paso 4 y R10, y texto de la spec corregido.
+5. T9 (caso Discoin), T11/T12 en verde (`progress/evals_F-137.md` fresco y `comparar_obra_F-137.md`) y T13 en local.
+
+Las condiciones 1 y 2 son de tests y documentación: no reabren el código de producción ni la campaña. Las comprueba
+el líder, o una pasada incremental corta, antes de `done`.
