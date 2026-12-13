@@ -78,8 +78,10 @@ R9. `resolver_partida_postventa(lista, lectura, alm)` debe devolver una `Resoluc
 2. Si no, las hojas cuyo **cod** tiene la misma `clave_obra_reparada` que la lectura: con una, `normalizada` con su
    cod; con dos o más, `ambigua`.
 3. Si no hay ninguna, las hojas cuya **descripción** contiene un código de obra con esa clave, con límite de palabra
-   a cada lado. Cuenta su `descripcion`, no la agregada. Con una, `normalizada` con su cod (D7); con dos o más,
-   `ambigua`.
+   a cada lado. En la descripción solo cuenta la forma con que Sigrid escribe la obra: `0` y 3 cifras más, con una
+   letra opcional, pegada o tras guion (`0711`, `0593B`, `0613-B`). Un número de 3 cifras o de 4 que no empiece por
+   `0` («131 viviendas») no es un código de obra (D8). Cuenta su `descripcion`, no la agregada. Con una,
+   `normalizada` con su cod (D7); con dos o más, `ambigua`.
 4. Si no, `fuera_de_lista`.
 
 Nunca casa por prefijo: `0593` no casa con `0593B`, ni al revés. La lectura vacía o la de almacén dan `no_aplica`.

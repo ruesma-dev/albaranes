@@ -168,6 +168,8 @@ Vuelta atrás: las imágenes anteriores, en orden inverso.
   humano, y el revisor la cambia en sv4.
 - **Descripción que cita otra obra** («repaso como en 0489»): con dos hojas, `ambigua`, a revisión. Con una sola,
   normalizada sin revisión: es la D7.
+- **Números que no son obra en la descripción** («131 VIV.»): con D8 = (a) no cuentan; solo la forma `0NNN`
+  (T10, 2026-12-12: dos hojas reales citan el mismo recuento de viviendas).
 - **IA1 escribe «VAR 30» o «POSTV2-0489» en `codigo_imputacion`**: sv3 lo deja como `VAR30` o `POSTV2.0489`, y
   `clave_obra_reparada` da `None`. Va a revisión (fuera de lista). R1 y R2 lo prohíben y R16 lo mide.
 - **F-049 (pendiente)**: su §9 de `azure-apps/albaranes.md` excluye VAR y POSTV. Quien la retome debe conservarlas
@@ -189,6 +191,7 @@ anota en la regla 30 para quien retome F-049.
 | D4 Obra contenedor en el CORREO | (a) obra por F-048 y el código a las líneas si el papel no trae el suyo; (b) solo la obra; (c) fuera | (a) | (a) |
 | D5 Caso de eval | (a) solo obra e imputación; (b) caso completo como los demás; (c) (a) + criticidad por caso | (a) | (b) |
 | D7 Partida de POSTV2 hallada solo por la descripción | (a) se aplica sin revisión, con el rastro `partida_normalizada`; (b) se aplica y va a revisión | (a): coincidencia exacta y única de clave, y hoy no ocurre (§1) | (a), humano 2026-12-12 |
+| D8 Qué cuenta como código de obra en la descripción (paso 3 de R9; sale de T10 y de la review) | (a) solo `0NNN` con letra opcional, como lo escribe Sigrid; (b) lo hallado por la descripción va a revisión; (c) 3 o 4 cifras, como hasta ahora | (a): T10 mostró que los únicos números de 3 cifras de las descripciones reales son recuentos de viviendas | (a), humano 2026-12-13 |
 
 **Preguntas:**
 - **P1.** ¿Llegan albaranes de postventa al buzón? En Sigrid hay 932 en 2026; en sv4, ninguno. **Contestada (2026-12-12): sí llegan.** Hoy se imputan a mano (VAR y POSTV2 ya se eligen en la ficha, F-070); el primero real que llegue se añade al banco como segundo caso.
