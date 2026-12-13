@@ -263,6 +263,7 @@ def test_f137_r9_paso_3_casa_con_limite_de_palabra(descripcion):
         "obra 0711x2",
         "ref 2711",
         "obra 711",  # D8: sin el 0 no es la forma de Sigrid
+        "obra 071",  # D8, límite inferior: «0NN» no es «0NNN» (no es la obra 0071)
         "obra 7110",
         None,
         "",
@@ -272,7 +273,8 @@ def test_f137_r9_paso_3_sin_limite_o_con_otra_clave_no_casa(descripcion):
     lista = _lista(_hoja("PV.01", descripcion))
     if descripcion is None:
         lista = _lista(PartidaObra("PV.01", None, None))
-    assert _resolver(lista, "0711")[0] == "fuera_de_lista"
+    lectura = "0071" if descripcion == "obra 071" else "0711"
+    assert _resolver(lista, lectura)[0] == "fuera_de_lista"
 
 
 @pytest.mark.parametrize("descripcion", ["obra 0593-B", "obra 0593B", "obra 0593b", "obra 0593-b."])
