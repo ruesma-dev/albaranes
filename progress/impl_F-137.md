@@ -171,6 +171,21 @@ N/A; con F-137 como única activa debe exigir `progress/evals_F-137.md` (toca `c
 `albaran-valoracion-persist/application/services/**`), que es de T9–T12. T15 queda **sin marcar** hasta que
 `init.sh` dé verde.
 
+## 8. D8 = (a) del humano (T2b, 2026-12-13)
+
+En la descripción (R9 paso 3) solo cuenta la forma de Sigrid, `0NNN` y letra opcional; la lectura no cambia
+(`711` sigue buscando `0711`). Test nuevo `test_f137_r9_paso_3_d8_solo_cuenta_la_forma_0nnn` y tres casos
+adaptados a D8 («obra 711» pasa a «no casa»; «593b» ⇒ «0593b» y «711» ⇒ «0711» donde el test medía otra cosa).
+**RED** (código anterior, `cd services/albaranes-comun && PYTHONPATH=<worktree>\services\albaranes-comun
+../../.venv/Scripts/python -m pytest tests/test_f137_postventa.py -q`):
+```
+E       AssertionError: assert 'normalizada' == 'fuera_de_lista'
+FAILED tests/test_f137_postventa.py::test_f137_r9_paso_3_sin_limite_o_con_otra_clave_no_casa[obra 711]
+FAILED tests/test_f137_postventa.py::test_f137_r9_paso_3_d8_solo_cuenta_la_forma_0nnn
+2 failed, 97 passed in 1.41s
+```
+VERDE: PENDIENTE.
+
 ## Evidencias
 
 | Evidencia | Valor |

@@ -232,7 +232,7 @@ def test_f137_r9_paso_2_gana_al_paso_3():
 
 
 def test_f137_r9_paso_3_dos_hojas_por_descripcion_es_ambigua():
-    lista = _lista(_hoja("PV.01", "repaso 0711"), _hoja("PV.02", "pintura 711 y otras"))
+    lista = _lista(_hoja("PV.01", "repaso 0711"), _hoja("PV.02", "pintura 0711 y otras"))
     assert _resolver(lista, "0711") == ("ambigua", "0711")
 
 
@@ -243,7 +243,6 @@ def test_f137_r9_paso_3_dos_hojas_por_descripcion_es_ambigua():
         "0711",
         "(0711)",
         "obra-0711-portal",
-        "obra 711",
         "OBRA\u00a00711.",
         "obra \uff10\uff17\uff11\uff11",
     ],
@@ -263,6 +262,8 @@ def test_f137_r9_paso_3_casa_con_limite_de_palabra(descripcion):
         "obra 10711",
         "obra 0711x2",
         "ref 2711",
+        "obra 711",  # D8: sin el 0 no es la forma de Sigrid
+        "obra 7110",
         None,
         "",
     ],
@@ -274,7 +275,7 @@ def test_f137_r9_paso_3_sin_limite_o_con_otra_clave_no_casa(descripcion):
     assert _resolver(lista, "0711")[0] == "fuera_de_lista"
 
 
-@pytest.mark.parametrize("descripcion", ["obra 0593-B", "obra 0593B", "obra 593b", "obra 0593-b."])
+@pytest.mark.parametrize("descripcion", ["obra 0593-B", "obra 0593B", "obra 0593b", "obra 0593-b."])
 def test_f137_r9_paso_3_con_letra(descripcion):
     lista = _lista(_hoja("PV.01", descripcion))
     assert _resolver(lista, "593-B") == ("normalizada", "PV.01")
@@ -287,13 +288,22 @@ def test_f137_r9_paso_3_letra_pegada_a_mas_letras_cuenta_sin_letra():
     assert _resolver(lista, "0593B")[0] == "fuera_de_lista"
 
 
+def test_f137_r9_paso_3_d8_solo_cuenta_la_forma_0nnn():
+    """D8 = (a): en la descripción solo cuenta ``0`` + 3 cifras (letra opcional);
+    «131 VIV.» o «1200 m2» no son obras. La lectura ``131`` sí busca ``0131``."""
+    assert _resolver(_lista(_hoja("PV.01", "Repaso 131 VIV. portal 2")), "131")[0] == "fuera_de_lista"
+    assert _resolver(_lista(_hoja("PV.01", "Repaso 0131 portal 2")), "131") == ("normalizada", "PV.01")
+    assert _resolver(_lista(_hoja("PV.01", "Solado 1200 m2")), "1200")[0] == "fuera_de_lista"
+    assert _resolver(_lista(_hoja("PV.01", "obra 0613-B")), "613B") == ("normalizada", "PV.01")
+
+
 def test_f137_r9_paso_3_mira_la_descripcion_no_la_agregada():
     lista = _lista(_hoja("PV.01", "repaso", agregada="POSTVENTA › obra 0711 › repaso"))
     assert _resolver(lista, "0711")[0] == "fuera_de_lista"
 
 
 def test_f137_r9_paso_3_una_hoja_que_cita_dos_veces_cuenta_una():
-    lista = _lista(_hoja("PV.01", "0711 y otra vez 711"))
+    lista = _lista(_hoja("PV.01", "0711 y otra vez 0711"))
     assert _resolver(lista, "0711") == ("normalizada", "PV.01")
 
 
