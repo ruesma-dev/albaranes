@@ -184,7 +184,8 @@ FAILED tests/test_f137_postventa.py::test_f137_r9_paso_3_sin_limite_o_con_otra_c
 FAILED tests/test_f137_postventa.py::test_f137_r9_paso_3_d8_solo_cuenta_la_forma_0nnn
 2 failed, 97 passed in 1.41s
 ```
-VERDE: PENDIENTE.
+VERDE (`a567fca6`): la misma orden con `test_f137_t8_equivalentes.py`, `101 passed in 3.56s`. Arrastre en sv6:
+`test_f137_r12_..._a_revision[ambigua_por_descripcion]` citaba «711» ⇒ «0711» (`17 passed`).
 
 ## Evidencias
 
