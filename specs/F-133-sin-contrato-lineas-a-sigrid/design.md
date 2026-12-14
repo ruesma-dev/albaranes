@@ -220,5 +220,5 @@ cuándo publica sv3 `q-valoracion` sin contrato («si alguna línea trae `precio
 | D8 Nivel de rigor | (a) `critico`, disparador 1 (cabecera); (b) `estandar`, como está en `features.json` | (a): mismo fichero y mismo mecanismo que F-075 || (a), humano 2026-12-14 |
 
 **Preguntas:**
-- **P1.** El caso 1 (`70fe966a-…`), ¿tenía un contrato elegido sin líneas? Si T0 dice que sí, F-133 no lo arregla (§9).
+- **P1.** El caso 1 (`70fe966a-…`), ¿tenía un contrato elegido sin líneas? Si T0 dice que sí, F-133 no lo arregla (§9). **Cerrada por T0 (2026-12-14): no tenía; sigue en alcance.**
 - **P2.** (Aceptada por el humano el 2026-12-14.) R27 («—» en vez de «0,00 €» sin ninguna fila con importe) alcanza también a valoraciones con contrato. ¿De acuerdo?

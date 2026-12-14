@@ -73,3 +73,17 @@ también a valoraciones con contrato en ese estado.
   valoración directa usa el importe leído y sí la normaliza. Dos caminos, dos resultados para la misma blanca.
 - **O3.** Con contrato seleccionado sin líneas de contrato, sv3 no publica nunca, ni con `force`: ese albarán no se
   puede valorar ni pasar a filas salvo con el botón. No es F-133.
+
+## T0 · diagnóstico en producción (2026-12-14, solo lectura, lanzado por el humano)
+
+| Documento | Contrato elegido | Candidatos | Aprobado | Blancas (con importe) | Valoración | Filas |
+|---|---|---|---|---|---|---|
+| caso 1, `70fe966a-…` | ninguno | 0 | sí | 1 (0) | `manual`, sin contrato | 1 |
+| caso 2, `25113baf-…` | ninguno | 0 | no | 1 (0) | no existe | 0 |
+
+- **Caso 2:** sin contrato y sin fila en `albaran_valuations` ⇒ sv3 no publicó `q-valoracion`. Es lo que arregla R1.
+- **Caso 1 (P1, cerrada):** ni el documento ni su valoración tienen contrato, y no hay candidatos ⇒ no es M1; sigue
+  dentro del alcance. Matiz: la foto es posterior al arreglo a mano (valoración `manual` con 1 fila, ya aprobado), así
+  que el estado original no se ve; no hay rastro de que tuviera contrato.
+- **D7:** 23 albaranes afectados (sin contrato elegido, sin aprobar, con líneas leídas y sin filas). La consulta no
+  separa los que tienen candidatos por elegir.
