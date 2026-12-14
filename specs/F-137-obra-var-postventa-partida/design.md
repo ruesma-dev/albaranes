@@ -197,3 +197,10 @@ anota en la regla 30 para quien retome F-049.
 - **P1.** ¿Llegan albaranes de postventa al buzón? En Sigrid hay 932 en 2026; en sv4, ninguno. **Contestada (2026-12-12): sí llegan.** Hoy se imputan a mano (VAR y POSTV2 ya se eligen en la ficha, F-070); el primero real que llegue se añade al banco como segundo caso.
 - **P2.** ¿La partida de POSTV2 es siempre la de la obra reparada? En el 95 % de las líneas de Sigrid, sí.
 - **P3.** Un albarán de postventa que va a CI/CP: con D3 = b, el código de obra manda igualmente. **Aceptada (2026-12-12).**
+
+**Correcciones de texto** (aceptadas por escrito por el humano el 2026-12-14; sin cambio de comportamiento, el
+código ya hacía esto; motivo en la review pasada 1, puntos 1 y 2):
+- **R9, paso 4**: decía «si no, `fuera_de_lista`»; ahora devuelve lo del paso 1, que puede ser `ambigua` (encaja con
+  §3, «lo demás, igual»). Tests: `test_f137_r9_lectura_sin_clave_no_busca_y_conserva_f076` y `…_con_clave_y_sin_hoja_…`.
+- **R10**: «dos hojas `0489`» no podía darse (con cods iguales F-076 ya da `normalizada`); ahora son dos hojas de cod
+  distinto con la clave `0489` (`0489` y `0489 `). Test: `test_f137_r10_dos_hojas_con_la_misma_clave_es_ambigua`.

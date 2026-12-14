@@ -80,7 +80,8 @@ R9. `resolver_partida_postventa(lista, lectura, alm)` debe devolver una `Resoluc
 3. Si no hay ninguna, las hojas cuya **descripción** contiene un código de obra con esa clave, con límite de palabra
    a cada lado; solo cuenta la forma de Sigrid, `0NNN` y letra opcional, pegada o tras guion («131 viviendas» no; D8).
    Cuenta su `descripcion`, no la agregada. Con una, `normalizada` con su cod (D7); con dos o más, `ambigua`.
-4. Si no, `fuera_de_lista`.
+4. Si no, lo que dio el paso 1, `fuera_de_lista` o `ambigua`: una lectura que F-076 ve ambigua sigue `ambigua`,
+   no pasa a `fuera_de_lista` y F-117 no le cambia la partida (corrección de texto del 2026-12-14, design §10).
 
 Nunca casa por prefijo: `0593` no casa con `0593B`, ni al revés. La lectura vacía o la de almacén dan `no_aplica`.
 (capa: unit, comun)
@@ -88,9 +89,8 @@ Nunca casa por prefijo: `0593` no casa con `0593B`, ni al revés. La lectura vac
 R10. Con una lista sintética de POSTV2, R9 debe dar los resultados de abajo. La lista tiene las hojas `0489`, `0593`,
 `0593B` y `0613-B`, una hoja de cod `PV.01` cuya descripción cita `0711`, y hojas CI/CP.
 `489` ⇒ `0489`; `0593` ⇒ `0593`; `593-B` ⇒ `0593B`; `0613B` ⇒ `0613-B`; `711` ⇒ `PV.01`; `0999` ⇒
-`fuera_de_lista`; y con dos hojas `0489`, `489` ⇒ `ambigua`.
-
-(capa: unit, comun)
+`fuera_de_lista`; y con dos hojas de cod distinto y la misma clave `0489` (`0489` y `0489 `, el caso medido en
+Sigrid), `489` ⇒ `ambigua`. (capa: unit, comun)
 
 ## C. sv6 aplica la búsqueda (normalizador de F-076)
 
