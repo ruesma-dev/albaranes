@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **137 features**, 90 abiertas y 47 terminadas. Por columna: 1 en Review, 5 en Blocked, 0 en In progress, 9 en Spec aprobada, 1 en To do, 74 en Backlog y 47 en Done.
+Resumen: **137 features**, 90 abiertas y 47 terminadas. Por columna: 1 en Review, 5 en Blocked, 0 en In progress, 10 en Spec aprobada, 0 en To do, 74 en Backlog y 47 en Done.
 
 ## Review
 
@@ -29,6 +29,7 @@ _Ninguna feature en implementación._
 
 | # | Feature | Spec aprobada | Prioridad | Rigor | Rama |
 |---|---|---|---|---|---|
+| F-133 | Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración | 2026-12-14 | 1 | critico | `feature/F-133-sin-contrato-lineas-a-sigrid` |
 | F-134 | Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5 | pendiente de tu aprobación | 1 | estandar | `feature/F-134-preproceso-impresion-palida` |
 | F-137 | Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa | 2026-12-12 | 1 | critico | `feature/F-137-obra-var-postventa-partida` |
 | F-132 | Proveedor sin CIF en sv3: buscar por nombre entre los proveedores con albaranes o facturas en la obra y luego en los últimos 2 años; la familia no elige contra un nombre leído | pendiente de tu aprobación | 2 | critico | `feature/F-132-proveedor-por-historial` |
@@ -41,9 +42,7 @@ _Ninguna feature en implementación._
 
 ## To do
 
-| # | Feature | Prioridad | Rigor | Rama |
-|---|---|---|---|---|
-| F-133 | Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración | 1 | estandar | `feature/F-133-sin-contrato-lineas-a-sigrid` |
+_Nada comprometido._
 
 ## Backlog
 
@@ -198,7 +197,7 @@ ESTUDIO, sin código de producción, para poder especificar F-128 con las decisi
 
 ### F-133 · Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración
 
-estado **to do (comprometida)** · prioridad 1 · rigor `estandar` · SDD sí · rama `feature/F-133-sin-contrato-lineas-a-sigrid`
+estado **spec lista** · spec aprobada el 2026-12-14 · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-133-sin-contrato-lineas-a-sigrid`
 
 INCIDENCIA DE PRODUCCIÓN (2026-12-09, humano, documento 70fe966a-4305-4258-b26c-5f2d12411cdf en sv4): el albarán no tiene contrato. La ficha no lleva a «Líneas a Sigrid» (granate) las líneas grises que la IA leyó del albarán, y el revisor no tiene forma rápida de pasarlas. El botón «Copiar sin casar → Nueva» no aparece: en document_detail.html va dentro de {% if valuation %}, y sin contrato no hay valoración (o no genera líneas: «Valorar ahora» solo valora sin contrato cuando el albarán trae importes). Hoy el revisor tiene que dar a «Nueva línea» (la crea en blanco) y después a «Copiar sin casar».
 
