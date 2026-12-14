@@ -17,7 +17,7 @@ Respuestas del humano a la spec v1:
 - **D3**: (b), el código de la obra contenedor manda en **todas** las líneas. **D4**: (a). **D5**: (b).
 
 **IA1 interpreta** el papel y el correo con la regla en su prompt (sin expresiones regulares sobre lo leído); la
-**búsqueda en la lista de partidas** de POSTV2 es código en comun que aplica sv6 (D1 revisada, pendiente de confirmar).
+**búsqueda en la lista de partidas** de POSTV2 es código en comun que aplica sv6 (D1 revisada = a, decidida el 2026-12-12).
 
 ## A. El prompt de IA1 (sv2, `config/prompts.yaml`, `albaran_factura_es.task`)
 
