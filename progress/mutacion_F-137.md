@@ -106,7 +106,7 @@ Análisis (implementer, 2026-12-12):
 
 > Por qué ningún test lo caza: **mutante equivalente**. `encaje` es lo que da `_RE_CLAVE.fullmatch`: `None` o un `re.Match`, que es siempre verdadero (no define `__bool__` ni `__len__`; lo es incluso casando la cadena vacía). `not encaje` y `encaje is None` dan lo mismo para todo valor posible.
 > Reproducido a mano: con `if not encaje:` en la línea 74 (hoy 75), `pytest tests/test_f137_postventa.py tests/test_f117_equivalentes_partida.py tests/test_f076_partidas.py` da `301 passed` (sobrevive).
-> Decisión: equivalente, con demostración ejecutable `services/albaranes-comun/tests/test_f137_t8_equivalentes.py::test_f137_t8_un_match_es_siempre_verdadero`. La guarda se queda (RM6). Sigue vigente en `postventa.py:75`. Rigor `critico`: **pendiente de la aceptación escrita del humano**.
+> Decisión: equivalente, con demostración ejecutable `services/albaranes-comun/tests/test_f137_t8_equivalentes.py::test_f137_t8_un_match_es_siempre_verdadero`. La guarda se queda (RM6). Sigue vigente en `postventa.py:75`. Rigor `critico`: **aceptado por escrito por el humano el 2026-12-14** («si»).
 
 #### 2. `services/albaranes-comun/ruesma_comun/sigrid/postventa.py:122` (hoy `:124`) [veracidad]
 
@@ -118,7 +118,7 @@ Análisis (implementer, 2026-12-12):
 
 > Por qué ningún test lo caza: **mutante equivalente**. `clave` es lo que da `clave_obra_reparada`: `None` o `zfill(4)` de 3–4 cifras más, como mucho, una letra, es decir 4 o 5 caracteres; nunca `""` ni otro valor falso. `not clave` y `clave is None` coinciden siempre.
 > Reproducido a mano: con `if not clave:` en la línea 122 (hoy 124), la misma orden da `301 passed` (sobrevive).
-> Decisión: equivalente, con demostración ejecutable `services/albaranes-comun/tests/test_f137_t8_equivalentes.py::test_f137_t8_clave_es_none_o_no_vacia` (barrido de más de un millón de entradas: vacías, separadores, cifras, letras, `string.printable`). La guarda se queda (RM6): sin ella `None == None` casaría con hojas sin clave. Sigue vigente en `postventa.py:124`. Rigor `critico`: **pendiente de la aceptación escrita del humano**.
+> Decisión: equivalente, con demostración ejecutable `services/albaranes-comun/tests/test_f137_t8_equivalentes.py::test_f137_t8_clave_es_none_o_no_vacia` (barrido de más de un millón de entradas: vacías, separadores, cifras, letras, `string.printable`). La guarda se queda (RM6): sin ella `None == None` casaría con hojas sin clave. Sigue vigente en `postventa.py:124`. Rigor `critico`: **aceptado por escrito por el humano el 2026-12-14** («si»).
 
 ### Ficheros sin mutantes de la campaña anterior
 
