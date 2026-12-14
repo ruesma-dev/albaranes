@@ -1,30 +1,31 @@
 # tests/test_f137_t8_equivalentes.py
 """F-137 T8 · demostración ejecutable de los dos supervivientes equivalentes.
 
-La campaña (``progress/mutacion_F-137.md``) deja vivos dos mutantes de
+La campaña del 12-12 (``progress/mutacion_F-137.md``) dejó vivos dos mutantes de
 ``ruesma_comun/sigrid/postventa.py``, los dos del operador «veracidad»
 (``x is None`` ⇒ ``not x``). Son equivalentes si ``x`` nunca es un valor falso
 distinto de ``None``; aquí se demuestra para cada uno (RM5 de CHECKPOINTS).
 
-1. ``postventa.py:74`` ``if encaje is None`` ⇒ ``if not encaje``: ``encaje`` es
+1. ``postventa.py:75`` ``if encaje is None`` ⇒ ``if not encaje``: ``encaje`` es
    lo que da ``re.Pattern.fullmatch``, ``None`` o un ``re.Match``, y un
    ``re.Match`` es siempre verdadero (aunque case la cadena vacía).
-2. ``postventa.py:122`` ``if clave is None`` ⇒ ``if not clave``: ``clave`` es lo
+2. ``postventa.py:124`` ``if clave is None`` ⇒ ``if not clave``: ``clave`` es lo
    que da ``clave_obra_reparada``, ``None`` o 4–5 caracteres (3–4 cifras con
    ``zfill(4)`` y, como mucho, una letra): nunca ``""``.
 
-3. (Campaña de D8, 2026-12-13; corregido tras la review, pasada 2)
-   ``postventa.py:71`` ``if texto is None`` ⇒ ``if not texto``: equivalente
-   **en el dominio real**, no para todo valor falso. El único llamador de
+3. Aparte, NO equivalente: ``postventa.py:71`` ``if texto is None`` ⇒
+   ``if not texto`` sobrevivía en la campaña de D8 (2026-12-13) y desde
+   ``50cece62`` lo mata la frontera
+   (``test_f137_t8_frontera_fuera_del_dominio_no_es_equivalente``): está
+   **muerto por el test de frontera**. Contexto: el único llamador de
    producción (sv6, ``normalizador_partidas.py``) pasa
    ``linea.codigo_partida_albaran``, ``Optional[str]`` de un modelo pydantic v2
    que rechaza números (lo fija sv6 en
    ``test_f137_normalizador_postventa.py::test_f137_t8_el_modelo_rechaza_un_numero_en_la_partida``);
    las otras llamadas (``postventa.py:87``, ``:126``) reciben ``str`` no
    vacía. En ``str | None`` el único falso distinto de ``None`` es ``""``, y da
-   ``None`` también sin la guarda. Fuera de ese dominio NO es equivalente:
-   ``Decimal("0.00")`` es falso y el original da ``"0000"``, el mutante
-   ``None`` (frontera escrita abajo).
+   ``None`` también sin la guarda. El test de frontera pasa
+   ``Decimal("0.00")``, falso: el original da ``"0000"`` y el mutante ``None``.
 
 No se quita ninguna guarda (RM6): las tres siguen en el código.
 """

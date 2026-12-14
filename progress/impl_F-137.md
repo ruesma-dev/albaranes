@@ -137,7 +137,7 @@ de no regresión.) Verde, la verificación de T6 entera (f137, f051, f048_r16, f
 - T9 (líder): caso de Discoin en el banco. T10 (líder, solo lectura): R18 con la lista real de POSTV2.
 - T11, T12 (humano, de pago): evals IA1/IA2 en `dev` y en la rama el mismo día, y `evals.comparar_obra`.
 - T13 (líder + humano): Discoin por el pipeline local con Azurite. T14 (humano): despliegue sv6 ⇒ sv2.
-- **Aceptación escrita del humano** de los 3 mutantes equivalentes (2 de la campaña del 12-12 y 1 de la de D8) (rigor `critico`, §Evidencias).
+- **Aceptación escrita del humano** de los 2 mutantes equivalentes de la campaña del 12-12 (`postventa.py:75` y `:124`) (rigor `critico`, §Evidencias). El de `:71` ya no: lo mata el test de frontera (§9).
 - Confirmar las desviaciones 1 y 2 de §3.
 - Frontera: design §9 dice «No cruza»; no toqué `azure-apps`.
 
@@ -164,27 +164,33 @@ FAILED tests/test_f137_postventa.py::test_f137_r9_paso_3_d8_solo_cuenta_la_forma
 ```
 VERDE (`a567fca6`): la misma orden con `test_f137_t8_equivalentes.py`, `101 passed in 3.56s`. Arrastre en sv6:
 `test_f137_r12_..._a_revision[ambigua_por_descripcion]` citaba «711» ⇒ «0711» (`17 passed`). Mutación rehecha
-sobre `postventa.py`: un equivalente nuevo (línea 71), justificado en `progress/mutacion_F-137.md`.
+sobre `postventa.py`: un superviviente nuevo (línea 71); hoy muerto por el test de frontera (§9, `progress/mutacion_F-137.md`).
 `PYTHONPATH=<worktree>\services\albaranes-comun bash harness/init.sh` (HEAD `6a22a4ef`): **EXIT 0, verde**. Raíz
 `3751 passed, 46 skipped`; comun `1591 passed, 5 skipped`; sv6 `723 passed`; `PUERTA COBERTURA: 100.0% de 51 líneas`;
 `PUERTA CARRIL: N/A (critico)`; `PUERTA TAMAÑO` dentro; aviso de RUTAS SENSIBLES [evals] (es de T9–T12, no de D8).
 
 ## 9. Condiciones 1 y 2 de la review, pasada 2 (2026-12-14, solo tests y `progress/`)
 
-**C1 (`50cece62`), equivalente `postventa.py:71`.** La justificación anterior («todo valor falso ya da `None`»)
-era falsa: `Decimal("0.00")` da `"0000"` con la guarda y `None` sin ella. Corregida en `mutacion_F-137.md`: es
-equivalente en el dominio `str | None` (pydantic v2 rechaza números en `codigo_partida_albaran`). Tests: en comun,
+**C1 (`50cece62`), mutante `postventa.py:71`.** La justificación anterior («todo valor falso ya da `None`»)
+era falsa: `Decimal("0.00")` da `"0000"` con la guarda y `None` sin ella. En producción la lectura es
+`str | None` (pydantic v2 rechaza números en `codigo_partida_albaran`). Tests: en comun,
 `test_f137_t8_en_str_o_none_lo_falso_ya_da_none_sin_la_guarda` (antes `..._un_valor_falso_...`; prueba `""` y `None`)
 y `test_f137_t8_frontera_fuera_del_dominio_no_es_equivalente` (`Decimal("0.00")`/`("0.000")` ⇒ `"0000"`); en sv6,
 `test_f137_t8_el_modelo_rechaza_un_numero_en_la_partida` (`0`, `0.0`, `Decimal("0.00")`, `711`, `False` ⇒
-`ValidationError`) y `..._admite_str_o_none_...`. **Ojo:** el test de frontera mata ahora el mutante. Lo reproduje a
+`ValidationError`) y `..._admite_str_o_none_...`. El test de frontera mata el mutante. Lo reproduje a
 mano en una copia de comun del scratchpad con `if not texto:` (`pytest tests/test_f137_t8_equivalentes.py`):
 ```
 E           AssertionError: assert None == '0000'
 FAILED tests/test_f137_t8_equivalentes.py::test_f137_t8_frontera_fuera_del_dominio_no_es_equivalente
 1 failed, 3 passed in 4.04s
 ```
-No cambia el juicio (lo mata fuera del dominio real, no un caso del programa); una campaña nueva lo daría muerto.
+Reclasificado (review pasada 3): **muerto por el test de frontera**, no equivalente; una campaña nueva lo daría muerto.
+Docstring de `test_f137_t8_equivalentes.py` y `mutacion_F-137.md` alineados. Comprobación (`cd services/albaranes-comun &&
+PYTHONPATH=<worktree>\services\albaranes-comun ../../.venv/Scripts/python -m pytest tests/test_f137_t8_equivalentes.py -q`):
+```
+....                                                                     [100%]
+4 passed in 2.57s
+```
 
 **C2 (`2a88ecaa`), límite inferior de D8.** Caso «obra 071» con lectura `0071` en
 `test_f137_r9_paso_3_sin_limite_o_con_otra_clave_no_casa`. Con la regex mutada a `0[0-9]{2,3}` (copia de comun del
@@ -208,6 +214,6 @@ de 51 líneas`; `PUERTA TAMAÑO` dentro; `PUERTA CARRIL: N/A`; `CAPA E2E: N/A`; 
 |---|---|
 | Tests ejecutados | 12 769 passed, 51 skipped, 0 failed (raíz 3751 + sv1 514 + sv2 629 + sv3 1621 + sv4 2562 + sv5 149 + sv6 731 + sv9 1219 + comun 1593), `init.sh` de §9 |
 | Cobertura de las líneas cambiadas | 100,0 % (51/51 líneas cambiadas; umbral 90 % del nivel `critico`), línea `PUERTA COBERTURA` |
-| Mutantes | Campaña de D8 (2026-12-13, solo `postventa.py`, `--ficheros`): 20 generados, 13 evaluados (completa), 12 muertos, **1 superviviente equivalente en el dominio `str | None`** (`postventa.py:71`, demostración `test_f137_t8_en_str_o_none_lo_falso_ya_da_none_sin_la_guarda`; hoy lo mata el test de frontera, ver §9), 0 timeouts, 1006,7 s. Campaña de 2026-12-12 (diff de la rama): 22/15/13, 2 equivalentes. `progress/mutacion_F-137.md` |
+| Mutantes | Campaña de D8 (2026-12-13, solo `postventa.py`, `--ficheros`): 20 generados, 13 evaluados (completa), 12 muertos, 1 superviviente (`postventa.py:71`) que desde `50cece62` está **muerto por el test de frontera** `test_f137_t8_frontera_fuera_del_dominio_no_es_equivalente` (§9), 0 timeouts, 1006,7 s. Campaña de 2026-12-12 (diff de la rama): 22/15/13, 2 equivalentes pendientes de aceptación humana (`postventa.py:75` y `:124`). `progress/mutacion_F-137.md` |
 | Tiempo de la suite | raíz 2422,2 s (con cobertura); servicios 182,9 + 97,0 + 105,5 + 539,7 + 159,1 + 79,4 + 53,2 + 178,9 s (§9) |
 | Capa e2e | N/A: ningún requisito `(capa: e2e)`; `CAPA E2E: N/A (ningún servicio declara el bloque e2e)` |

@@ -67,10 +67,11 @@ Cada superviviente es una línea que ningún test comprueba de verdad, o una mut
 
 #### Análisis (implementer, 2026-12-13)
 
-> Por qué ningún test lo caza: **mutante equivalente en el dominio real**, no para todo valor falso (corregido el 2026-12-13 tras la review, pasada 2: el texto anterior decía «todo valor falso ya da `None`», y es falso). Contraejemplo fuera del dominio: `Decimal("0.00")` es falso, el original da `"0000"` y el mutante `None`. Lo que lo hace equivalente es que la lectura solo puede ser `str | None`: el único llamador de producción (sv6, `normalizador_partidas.py:162`) pasa `linea.codigo_partida_albaran`, `Optional[str]` de `AlbaranLineContextDto` (pydantic v2), que **rechaza** números (`ValidationError` con `0`, `0.0`, `Decimal("0.00")`, `711`, `False`); las otras llamadas (`postventa.py:87`, `:126`) reciben `str` no vacía. En `str | None` el único falso distinto de `None` es `""`, y sin la guarda también da `None`.
+> Estado (2026-12-14, review pasada 3): **muerto por el test de frontera**. Sobrevivía en la campaña del 13-12; desde `50cece62` lo mata `test_f137_t8_frontera_fuera_del_dominio_no_es_equivalente`. Ya no es un equivalente pendiente de aceptación.
+> Por qué sobrevivía en la campaña: ningún test de entonces pasaba un valor falso distinto de `None` y de `""` (corregido el 2026-12-13 tras la review, pasada 2: el texto anterior decía «todo valor falso ya da `None`», y es falso). Contraejemplo: `Decimal("0.00")` es falso, el original da `"0000"` y el mutante `None`. En producción la lectura solo puede ser `str | None`: el único llamador de producción (sv6, `normalizador_partidas.py:162`) pasa `linea.codigo_partida_albaran`, `Optional[str]` de `AlbaranLineContextDto` (pydantic v2), que **rechaza** números (`ValidationError` con `0`, `0.0`, `Decimal("0.00")`, `711`, `False`); las otras llamadas (`postventa.py:87`, `:126`) reciben `str` no vacía. En `str | None` el único falso distinto de `None` es `""`, y sin la guarda también da `None`.
 > Reproducido a mano (campaña): con `if not texto:` en la línea 71, `pytest tests/test_f137_postventa.py tests/test_f137_t8_equivalentes.py tests/test_f117_equivalentes_partida.py tests/test_f076_partidas.py` daba `305 passed` (sobrevivía).
-> Demostración ejecutable: `services/albaranes-comun/tests/test_f137_t8_equivalentes.py::test_f137_t8_en_str_o_none_lo_falso_ya_da_none_sin_la_guarda` (dominio: `""`, `None`) y, en sv6, `tests/test_f137_normalizador_postventa.py::test_f137_t8_el_modelo_rechaza_un_numero_en_la_partida` (el modelo no deja pasar números). La frontera queda escrita en `test_f137_t8_frontera_fuera_del_dominio_no_es_equivalente` (`clave_obra_reparada(Decimal("0.00")) == "0000"`): **ese test mata ahora el mutante** (reproducido a mano en una copia de comun: `1 failed, 3 passed`, `assert None == '0000'`), así que una campaña nueva lo daría muerto. No cambia el juicio: lo mata fuera del dominio del programa, no porque el mutante rompa un caso real.
-> Decisión: equivalente en el dominio `str | None`. La guarda se queda (RM6): evita plegar `None` a `"NONE"`. Rigor `critico`: **pendiente de la aceptación escrita del humano**.
+> Test que lo mata: `services/albaranes-comun/tests/test_f137_t8_equivalentes.py::test_f137_t8_frontera_fuera_del_dominio_no_es_equivalente` (`clave_obra_reparada(Decimal("0.00")) == "0000"`), reproducido a mano en una copia de comun con `if not texto:`: `1 failed, 3 passed`, `assert None == '0000'` (el reviewer lo reprodujo en la pasada 3). Una campaña nueva lo daría muerto. Contexto, no juicio: en producción la lectura es `str | None` (lo fijan `test_f137_t8_en_str_o_none_lo_falso_ya_da_none_sin_la_guarda` en comun y `test_f137_normalizador_postventa.py::test_f137_t8_el_modelo_rechaza_un_numero_en_la_partida` en sv6), así que el caso que lo mata queda fuera del dominio real.
+> Decisión: **muerto por el test de frontera**; no requiere aceptación humana. La guarda se queda (RM6): evita plegar `None` a `"NONE"`.
 
 La línea que cambia D8 (`_RE_CODIGO_EN_TEXTO`, línea 47) no da mutantes (es una constante de expresión regular);
 la cubren `test_f137_r9_paso_3_d8_solo_cuenta_la_forma_0nnn` (RED en `progress/impl_F-137.md` §8) y los casos
@@ -81,6 +82,8 @@ la cubren `test_f137_r9_paso_3_d8_solo_cuenta_la_forma_0nnn` (RED en `progress/i
 | Fichero:línea | Operador | Veredicto | Código |
 |---|---|---|---|
 | `services/albaranes-comun/ruesma_comun/sigrid/postventa.py:71` | veracidad | superviviente | 0 |
+
+Tabla de la campaña del 13-12, tal cual. Desde `50cece62` ese mutante lo mata el test de frontera (ver arriba).
 
 ## Campaña anterior (2026-12-12, `--feature F-137 --workers 4`, HEAD `1153b16d`)
 
@@ -93,7 +96,7 @@ el de veracidad: sus demostraciones ejecutables siguen en verde.
 
 Cada superviviente es una línea que ningún test comprueba de verdad, o una mutación equivalente. Distinguirlo es trabajo del implementer: ningún análisis puede quedarse sin completar al cerrar la feature.
 
-#### 1. `services/albaranes-comun/ruesma_comun/sigrid/postventa.py:74` [veracidad]
+#### 1. `services/albaranes-comun/ruesma_comun/sigrid/postventa.py:74` (hoy `:75`) [veracidad]
 
 - Original: `if encaje is None:`
 - Mutado:   `if not encaje:`
@@ -102,10 +105,10 @@ Cada superviviente es una línea que ningún test comprueba de verdad, o una mut
 Análisis (implementer, 2026-12-12):
 
 > Por qué ningún test lo caza: **mutante equivalente**. `encaje` es lo que da `_RE_CLAVE.fullmatch`: `None` o un `re.Match`, que es siempre verdadero (no define `__bool__` ni `__len__`; lo es incluso casando la cadena vacía). `not encaje` y `encaje is None` dan lo mismo para todo valor posible.
-> Reproducido a mano: con `if not encaje:` en la línea 74, `pytest tests/test_f137_postventa.py tests/test_f117_equivalentes_partida.py tests/test_f076_partidas.py` da `301 passed` (sobrevive).
-> Decisión: equivalente, con demostración ejecutable `services/albaranes-comun/tests/test_f137_t8_equivalentes.py::test_f137_t8_un_match_es_siempre_verdadero`. La guarda se queda (RM6). Rigor `critico`: **pendiente de la aceptación escrita del humano**.
+> Reproducido a mano: con `if not encaje:` en la línea 74 (hoy 75), `pytest tests/test_f137_postventa.py tests/test_f117_equivalentes_partida.py tests/test_f076_partidas.py` da `301 passed` (sobrevive).
+> Decisión: equivalente, con demostración ejecutable `services/albaranes-comun/tests/test_f137_t8_equivalentes.py::test_f137_t8_un_match_es_siempre_verdadero`. La guarda se queda (RM6). Sigue vigente en `postventa.py:75`. Rigor `critico`: **pendiente de la aceptación escrita del humano**.
 
-#### 2. `services/albaranes-comun/ruesma_comun/sigrid/postventa.py:122` [veracidad]
+#### 2. `services/albaranes-comun/ruesma_comun/sigrid/postventa.py:122` (hoy `:124`) [veracidad]
 
 - Original: `if clave is None:`
 - Mutado:   `if not clave:`
@@ -114,8 +117,8 @@ Análisis (implementer, 2026-12-12):
 Análisis (implementer, 2026-12-12):
 
 > Por qué ningún test lo caza: **mutante equivalente**. `clave` es lo que da `clave_obra_reparada`: `None` o `zfill(4)` de 3–4 cifras más, como mucho, una letra, es decir 4 o 5 caracteres; nunca `""` ni otro valor falso. `not clave` y `clave is None` coinciden siempre.
-> Reproducido a mano: con `if not clave:` en la línea 122, la misma orden da `301 passed` (sobrevive).
-> Decisión: equivalente, con demostración ejecutable `services/albaranes-comun/tests/test_f137_t8_equivalentes.py::test_f137_t8_clave_es_none_o_no_vacia` (barrido de más de un millón de entradas: vacías, separadores, cifras, letras, `string.printable`). La guarda se queda (RM6): sin ella `None == None` casaría con hojas sin clave. Rigor `critico`: **pendiente de la aceptación escrita del humano**.
+> Reproducido a mano: con `if not clave:` en la línea 122 (hoy 124), la misma orden da `301 passed` (sobrevive).
+> Decisión: equivalente, con demostración ejecutable `services/albaranes-comun/tests/test_f137_t8_equivalentes.py::test_f137_t8_clave_es_none_o_no_vacia` (barrido de más de un millón de entradas: vacías, separadores, cifras, letras, `string.printable`). La guarda se queda (RM6): sin ella `None == None` casaría con hojas sin clave. Sigue vigente en `postventa.py:124`. Rigor `critico`: **pendiente de la aceptación escrita del humano**.
 
 ### Ficheros sin mutantes de la campaña anterior
 
