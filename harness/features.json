@@ -1697,6 +1697,7 @@
       "rigor": "estandar",
       "priority": 1,
       "servicios": [
+        "sv3-persistencia",
         "sv4-front",
         "sv6-valoracion-persist"
       ],
