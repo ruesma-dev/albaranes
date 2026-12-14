@@ -2,7 +2,7 @@
   "caso_id": "RES-001",
   "fase": "IA1",
   "libro": "IA1_extraccion.xlsx",
-  "sha256_libro": "1262ef57419bf5a73267f211eb678d0910462af02673c6fe0374d887a5624e00",
+  "sha256_libro": "58e3bf69896cfe09654d3749f0dccbe7129bb50b51f7181cf0a493bc6cd2dbfd",
   "tablas": {
     "cabeceras": [
       {

@@ -1,0 +1,169 @@
+{
+  "caso_id": "FER-005",
+  "fase": "IA1",
+  "libro": "IA1_extraccion.xlsx",
+  "sha256_libro": "58e3bf69896cfe09654d3749f0dccbe7129bb50b51f7181cf0a493bc6cd2dbfd",
+  "tablas": {
+    "cabeceras": [
+      {
+        "caso_id": "FER-005",
+        "comentario": "F-137 (2026-12-14): «VAR 30» manuscrito en Sección/Obra = obra VAR y partida 30 en todas las líneas. Las 2 filas con artículo «*» e importe 0 (dirección y teléfono de entrega) no son líneas",
+        "fecha": "2026-11-13",
+        "fichero_albaran": "FER-005.pdf",
+        "forma_pago": null,
+        "numero_albaran": "2615353",
+        "obra_codigo": "VAR",
+        "obra_nombre": "@@NO_COMPARAR@@",
+        "proveedor_cif": "B85441798",
+        "proveedor_nombre": "DISCOIN DISTRIBUCIONES Y SUMINISTROS, SL"
+      }
+    ],
+    "lineas": [
+      {
+        "cantidad": 1,
+        "caso_id": "FER-005",
+        "codigo_imputacion": "30",
+        "comentario": null,
+        "descripcion_esperada": "BOTA HARRY S ESD S3S CI FO SR T-43",
+        "descuentos": null,
+        "importe": 82.69,
+        "num_linea": 1,
+        "precio_unitario": 82.69,
+        "unidad": "@@NO_COMPARAR@@"
+      },
+      {
+        "cantidad": 1,
+        "caso_id": "FER-005",
+        "codigo_imputacion": "30",
+        "comentario": null,
+        "descripcion_esperada": "ZAPATO BRYAN ESD S3 T-41",
+        "descuentos": null,
+        "importe": 82.64,
+        "num_linea": 2,
+        "precio_unitario": 82.64,
+        "unidad": "@@NO_COMPARAR@@"
+      },
+      {
+        "cantidad": 1,
+        "caso_id": "FER-005",
+        "codigo_imputacion": "30",
+        "comentario": null,
+        "descripcion_esperada": "ZAPATO BRYAN ESD S3 T-42",
+        "descuentos": null,
+        "importe": 82.64,
+        "num_linea": 3,
+        "precio_unitario": 82.64,
+        "unidad": "@@NO_COMPARAR@@"
+      },
+      {
+        "cantidad": 1,
+        "caso_id": "FER-005",
+        "codigo_imputacion": "30",
+        "comentario": null,
+        "descripcion_esperada": "SUDADERA CREMALLERA CENTRAL COMBINADA MARINO/NARANJA AV T-M WR857",
+        "descuentos": null,
+        "importe": 22.42,
+        "num_linea": 4,
+        "precio_unitario": 22.42,
+        "unidad": "@@NO_COMPARAR@@"
+      },
+      {
+        "cantidad": 2,
+        "caso_id": "FER-005",
+        "codigo_imputacion": "30",
+        "comentario": null,
+        "descripcion_esperada": "SUDADERA CREMALLERA CENTRAL COMBINADA MARINO/NARANJA AV T-XXL WR857",
+        "descuentos": null,
+        "importe": 44.84,
+        "num_linea": 5,
+        "precio_unitario": 22.42,
+        "unidad": "@@NO_COMPARAR@@"
+      },
+      {
+        "cantidad": 1,
+        "caso_id": "FER-005",
+        "codigo_imputacion": "30",
+        "comentario": null,
+        "descripcion_esperada": "SUDADERA CREMALLERA CENTRAL COMBINADA MARINO/NARANJA AV T-S WR857",
+        "descuentos": null,
+        "importe": 22.42,
+        "num_linea": 6,
+        "precio_unitario": 22.42,
+        "unidad": "@@NO_COMPARAR@@"
+      },
+      {
+        "cantidad": 4,
+        "caso_id": "FER-005",
+        "codigo_imputacion": "30",
+        "comentario": null,
+        "descripcion_esperada": "TRANSFER RUESMA (3 RALLAS) 40X53MM GRIS P430C/BURDEOS P194C PECHO",
+        "descuentos": null,
+        "importe": 4.4,
+        "num_linea": 7,
+        "precio_unitario": 1.1,
+        "unidad": "@@NO_COMPARAR@@"
+      },
+      {
+        "cantidad": 4,
+        "caso_id": "FER-005",
+        "codigo_imputacion": "30",
+        "comentario": null,
+        "descripcion_esperada": "TRANSFER RUESMA 260X43MM GRIS P430C/BURDEOS P194C ESPALDA",
+        "descuentos": null,
+        "importe": 5.4,
+        "num_linea": 8,
+        "precio_unitario": 1.35,
+        "unidad": "@@NO_COMPARAR@@"
+      },
+      {
+        "cantidad": 2,
+        "caso_id": "FER-005",
+        "codigo_imputacion": "30",
+        "comentario": null,
+        "descripcion_esperada": "POLO AV POLIESTER M/LARGA CON B/SEGMENTADA GRIS/AMARILLO T-XXL WR306S",
+        "descuentos": null,
+        "importe": 20.1,
+        "num_linea": 9,
+        "precio_unitario": 10.05,
+        "unidad": "@@NO_COMPARAR@@"
+      },
+      {
+        "cantidad": 2,
+        "caso_id": "FER-005",
+        "codigo_imputacion": "30",
+        "comentario": null,
+        "descripcion_esperada": "TRANSFER RUESMA (3 RALLAS) 40X53MM GRIS P430C/BURDEOS P194C PECHO",
+        "descuentos": null,
+        "importe": 2.2,
+        "num_linea": 10,
+        "precio_unitario": 1.1,
+        "unidad": "@@NO_COMPARAR@@"
+      },
+      {
+        "cantidad": 2,
+        "caso_id": "FER-005",
+        "codigo_imputacion": "30",
+        "comentario": null,
+        "descripcion_esperada": "TRANSFER RUESMA 260X43MM GRIS P430C/BURDEOS P194C ESPALDA",
+        "descuentos": null,
+        "importe": 2.7,
+        "num_linea": 11,
+        "precio_unitario": 1.35,
+        "unidad": "@@NO_COMPARAR@@"
+      },
+      {
+        "cantidad": 2,
+        "caso_id": "FER-005",
+        "codigo_imputacion": "30",
+        "comentario": null,
+        "descripcion_esperada": "PANTALON VAQUERO HOMBRE COLOR INDIGO T-56 (3XL) AUSTIN",
+        "descuentos": null,
+        "importe": 49.96,
+        "num_linea": 12,
+        "precio_unitario": 24.98,
+        "unidad": "@@NO_COMPARAR@@"
+      }
+    ]
+  },
+  "tipologia": "Ferreteria"
+}
