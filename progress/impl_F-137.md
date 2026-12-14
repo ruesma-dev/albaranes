@@ -143,33 +143,11 @@ de no regresión.) Verde, la verificación de T6 entera (f137, f051, f048_r16, f
 
 ## 7. Estado de `init.sh` (T15)
 
-Dos pasadas el 2026-12-12 sobre la rama (HEAD `6fc7b2a2` en la segunda):
-
-1. `bash harness/init.sh` **tal cual**: 5 KO. (a) `features.json`: «Hay 2 features activas: F-136, F-137» (estado
-   puesto por el líder en `0a33aab9`, no por mí). (b) raíz: `test_f039_r2_todo_informe_de_mutacion_figura_en_el_inventario`
-   (faltaba la fila de `mutacion_F-137.md`: **corregido** en `6fc7b2a2`). (c) sv2, sv3, sv6: `ImportError` de
-   `OBRA_POSTVENTA`/`es_obra_postventa`, porque sus venvs importan `ruesma_comun` **del árbol principal**
-   (`C:\Users\pgris\PycharmProjects\albaranes\services\albaranes-comun`, el propio init.sh lo avisa), no del
-   worktree: no es un fallo del código, es el entorno del worktree (las mismas suites pasan con `PYTHONPATH`).
-2. `PYTHONPATH=<worktree>\services\albaranes-comun bash harness/init.sh` (como F-117/F-128 en sus worktrees):
-   **1 KO, solo (a)**. Todo lo demás en verde:
-```
-[OK] pytest en verde (con medición de cobertura)          3751 passed, 46 skipped in 1561.69s
-[OK] servicio sv1-email ... 514 passed · sv2-api ... 629 passed · sv3-persistencia ... 1621 passed
-[OK] servicio sv4-front ... 2562 passed · sv5-valoracion-api ... 149 passed · sv6-valoracion-persist ... 723 passed
-[OK] servicio sv9-alta-sigrid ... 1219 passed · comun ... 1588 passed, 5 skipped
-[OK] PUERTA COBERTURA: 100.0% de 51 líneas cambiadas cubiertas (51/51, umbral 90% (del nivel critico), nivel critico; diff desde 7d64c44353, merge-base con dev)
-[OK] PUERTA RUTAS SENSIBLES [evals]: N/A (F-136 no toca ninguna ruta sensible declarada)
-[OK] PUERTA TAMAÑO: F-137 dentro de los topes (requirements 149/150, design 196/250, impl 156/220)
-[OK] PUERTA CARRIL: N/A (F-137 es de nivel critico: no declara límites)
-[OK] CAPA E2E: N/A (ningún servicio declara el bloque e2e)
-1 comprobaciones fallidas. NO empieces a trabajar.
-```
-**Para el líder:** el KO restante es el estado de `features.json` (F-136 en `human_review` y F-137 en
-`in_progress`), que solo puede cambiar el líder. Ojo además: por eso la puerta de RUTAS SENSIBLES mide F-136 y da
-N/A; con F-137 como única activa debe exigir `progress/evals_F-137.md` (toca `config/prompts.yaml` y
-`albaran-valoracion-persist/application/services/**`), que es de T9–T12. T15 queda **sin marcar** hasta que
-`init.sh` dé verde.
+Dos pasadas el 2026-12-12 (detalle en el historial de este fichero, `6fc7b2a2`). Tal cual, 5 KO: dos features
+activas (estado del líder), la fila de `mutacion_F-137.md` en el inventario (corregida en `6fc7b2a2`) e
+`ImportError` en sv2/sv3/sv6 porque sus venvs cargan `ruesma_comun` del árbol principal (entorno del worktree, no
+código). Con `PYTHONPATH=<worktree>\services\albaranes-comun`: solo el KO del estado de `features.json`; raíz
+`3751 passed, 46 skipped`, comun `1588 passed`, sv6 `723 passed`, `PUERTA COBERTURA: 100.0% de 51 líneas`.
 
 ## 8. D8 = (a) del humano (T2b, 2026-12-13)
 
@@ -191,12 +169,45 @@ sobre `postventa.py`: un equivalente nuevo (línea 71), justificado en `progress
 `3751 passed, 46 skipped`; comun `1591 passed, 5 skipped`; sv6 `723 passed`; `PUERTA COBERTURA: 100.0% de 51 líneas`;
 `PUERTA CARRIL: N/A (critico)`; `PUERTA TAMAÑO` dentro; aviso de RUTAS SENSIBLES [evals] (es de T9–T12, no de D8).
 
+## 9. Condiciones 1 y 2 de la review, pasada 2 (2026-12-14, solo tests y `progress/`)
+
+**C1 (`50cece62`), equivalente `postventa.py:71`.** La justificación anterior («todo valor falso ya da `None`»)
+era falsa: `Decimal("0.00")` da `"0000"` con la guarda y `None` sin ella. Corregida en `mutacion_F-137.md`: es
+equivalente en el dominio `str | None` (pydantic v2 rechaza números en `codigo_partida_albaran`). Tests: en comun,
+`test_f137_t8_en_str_o_none_lo_falso_ya_da_none_sin_la_guarda` (antes `..._un_valor_falso_...`; prueba `""` y `None`)
+y `test_f137_t8_frontera_fuera_del_dominio_no_es_equivalente` (`Decimal("0.00")`/`("0.000")` ⇒ `"0000"`); en sv6,
+`test_f137_t8_el_modelo_rechaza_un_numero_en_la_partida` (`0`, `0.0`, `Decimal("0.00")`, `711`, `False` ⇒
+`ValidationError`) y `..._admite_str_o_none_...`. **Ojo:** el test de frontera mata ahora el mutante. Lo reproduje a
+mano en una copia de comun del scratchpad con `if not texto:` (`pytest tests/test_f137_t8_equivalentes.py`):
+```
+E           AssertionError: assert None == '0000'
+FAILED tests/test_f137_t8_equivalentes.py::test_f137_t8_frontera_fuera_del_dominio_no_es_equivalente
+1 failed, 3 passed in 4.04s
+```
+No cambia el juicio (lo mata fuera del dominio real, no un caso del programa); una campaña nueva lo daría muerto.
+
+**C2 (`2a88ecaa`), límite inferior de D8.** Caso «obra 071» con lectura `0071` en
+`test_f137_r9_paso_3_sin_limite_o_con_otra_clave_no_casa`. Con la regex mutada a `0[0-9]{2,3}` (copia de comun del
+scratchpad, `pytest tests/test_f137_postventa.py -k sin_limite_o_con_otra_clave_no_casa`):
+```
+E       AssertionError: assert 'normalizada' == 'fuera_de_lista'
+FAILED tests/test_f137_postventa.py::test_f137_r9_paso_3_sin_limite_o_con_otra_clave_no_casa[obra 071]
+1 failed, 11 passed, 88 deselected in 0.71s
+```
+Con el código actual, la misma orden en el worktree: `12 passed, 88 deselected in 0.24s`.
+
+**Suites** (`PYTHONPATH=<worktree>\services\albaranes-comun`, `.venv` raíz): comun `1593 passed, 5 skipped in
+196.16s`; sv6 `731 passed in 21.28s`. **`init.sh`** (misma variable, HEAD `2a88ecaa`): **EXIT 0**. Raíz `3751 passed,
+46 skipped`; sv1 514, sv2 629, sv3 1621, sv4 2562, sv5 149, sv6 731, sv9 1219, comun 1593; `PUERTA COBERTURA: 100.0%
+de 51 líneas`; `PUERTA TAMAÑO` dentro; `PUERTA CARRIL: N/A`; `CAPA E2E: N/A`; único aviso, RUTAS SENSIBLES [evals]
+(T11/T12, de pago).
+
 ## Evidencias
 
 | Evidencia | Valor |
 |---|---|
-| Tests ejecutados | 12 756 passed, 51 skipped, 0 failed (raíz 3751 + sv1 514 + sv2 629 + sv3 1621 + sv4 2562 + sv5 149 + sv6 723 + sv9 1219 + comun 1588), segunda pasada de §7 |
+| Tests ejecutados | 12 769 passed, 51 skipped, 0 failed (raíz 3751 + sv1 514 + sv2 629 + sv3 1621 + sv4 2562 + sv5 149 + sv6 731 + sv9 1219 + comun 1593), `init.sh` de §9 |
 | Cobertura de las líneas cambiadas | 100,0 % (51/51 líneas cambiadas; umbral 90 % del nivel `critico`), línea `PUERTA COBERTURA` |
 | Mutantes | Campaña de D8 (2026-12-13, solo `postventa.py`, `--ficheros`): 20 generados, 13 evaluados (completa), 12 muertos, **1 superviviente equivalente en el dominio `str | None`** (`postventa.py:71`, demostración `test_f137_t8_en_str_o_none_lo_falso_ya_da_none_sin_la_guarda`; hoy lo mata el test de frontera, ver §9), 0 timeouts, 1006,7 s. Campaña de 2026-12-12 (diff de la rama): 22/15/13, 2 equivalentes. `progress/mutacion_F-137.md` |
-| Tiempo de la suite | raíz 1561,7 s (con cobertura); servicios 70,6 + 40,8 + 51,8 + 364,4 + 31,2 + 36,7 + 76,3 + 230,3 s |
+| Tiempo de la suite | raíz 2422,2 s (con cobertura); servicios 182,9 + 97,0 + 105,5 + 539,7 + 159,1 + 79,4 + 53,2 + 178,9 s (§9) |
 | Capa e2e | N/A: ningún requisito `(capa: e2e)`; `CAPA E2E: N/A (ningún servicio declara el bloque e2e)` |
