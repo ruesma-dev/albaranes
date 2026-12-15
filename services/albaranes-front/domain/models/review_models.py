@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -33,7 +34,7 @@ from ruesma_comun.contratos.origen_datos import (
     MOTIVO_CORREO_FUERA_DE_LISTA,
     normalizar_codigo,
 )
-from ruesma_comun.alta_sigrid import es_linea_a_registrar, linea_a_sigrid
+from ruesma_comun.alta_sigrid import es_linea_a_registrar, falta_de_linea, linea_a_sigrid
 from ruesma_comun.importes import (
     ImporteAlbaran,
     clasificar_descuento,
@@ -1194,6 +1195,44 @@ def posiciones_filas_ficha(display_lines: list[Any]) -> dict[int, int]:
     return posiciones
 
 
+def aviso_sin_sigrid(posiciones: list[int]) -> str | None:
+    """(F-143 R8, R12) «Líneas sin cantidad o importe: 3. No irán a Sigrid.»
+    con las posiciones de la tabla de la ficha, o ``None`` si no hay."""
+    if not posiciones:
+        return None
+    return (
+        "Líneas sin cantidad o importe: "
+        + ", ".join(str(posicion) for posicion in posiciones)
+        + ". No irán a Sigrid."
+    )
+
+
+def faltas_sin_sigrid(lineas: Iterable[Any]) -> dict[int, str]:
+    """(F-143 R8) ``valuation_line_id`` ⇒ lo que le falta a cada fila
+    incompleta (``falta_de_linea`` de comun: la misma regla que sv9). Cada
+    línea lleva ``valuation_line_id``, ``cantidad_albaran``,
+    ``cantidad_convertida`` e ``importe_calculado``."""
+    faltas: dict[int, str] = {}
+    for linea in lineas:
+        if linea.valuation_line_id is None:
+            continue
+        falta = falta_de_linea(
+            linea.cantidad_albaran, linea.cantidad_convertida, linea.importe_calculado,
+        )
+        if falta is not None:
+            faltas[linea.valuation_line_id] = falta
+    return faltas
+
+
+def posiciones_sin_sigrid(display_lines: list[Any], faltas: Mapping[int, str]) -> list[int]:
+    """(F-143 R8) Posiciones (en la tabla de la ficha, ``posiciones_filas_ficha``)
+    de las filas incompletas, de menor a mayor."""
+    return sorted(
+        posicion for vid, posicion in posiciones_filas_ficha(display_lines).items()
+        if vid in faltas
+    )
+
+
 def aviso_partida_texto(
     agree: bool | None, *, kind: str | None, leida: str | None,
 ) -> str | None:
@@ -2106,6 +2145,30 @@ class DocumentDetailPayload(BaseModel):
     def aviso_suma(self) -> str | None:
         """(F-065 R21) Confirmación antes de aprobar si las sumas no cuadran."""
         return aviso_suma_importes(self.suma_filas, self.suma_leida)
+
+    def _faltas_sin_sigrid(self) -> dict[int, str]:
+        if self.valuation is None:
+            return {}
+        return faltas_sin_sigrid(self.valuation.lines_by_valuation_line_id.values())
+
+    def falta_sin_sigrid(self, valuation_line_id: int | None) -> str | None:
+        """(F-143 R8) Lo que le falta a la fila (``title`` de su marca «No va
+        a Sigrid»), o ``None`` si está completa."""
+        if valuation_line_id is None:
+            return None
+        return self._faltas_sin_sigrid().get(valuation_line_id)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def posiciones_sin_sigrid(self) -> list[int]:
+        """(F-143 R9) Posiciones de las filas incompletas en la tabla."""
+        return posiciones_sin_sigrid(self.display_lines, self._faltas_sin_sigrid())
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def aviso_sin_sigrid(self) -> str | None:
+        """(F-143 R8, R9) El aviso de la ficha, o ``None`` sin incompletas."""
+        return aviso_sin_sigrid(self.posiciones_sin_sigrid)
 
     @computed_field  # type: ignore[prop-decorator]
     @property
