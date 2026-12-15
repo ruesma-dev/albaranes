@@ -518,3 +518,28 @@ def test_f141_h5_r29_cada_control_aborta_sin_cambios(caso, monkeypatch, control)
     assert codigo == 1 and f"ABORTADO: {control}" in salida, salida
     assert salida.rstrip().endswith("ROLLBACK")
     assert _estado(caso) == antes
+
+
+# ------------------------------------------------------------------ #
+# H4 de la review 1 (primera parte) · los documentos que se quedan sin su
+# contrato: lo seleccionaron, pero no tienen copia propia ni vínculo (los que
+# veían el contrato por el «Fix jun 2026» de sv4, que F-141 quitó)
+# ------------------------------------------------------------------ #
+_SIN_SU_CONTRATO = "  documentos con contrato seleccionado sin su contrato: "
+
+
+def test_f141_h4_dry_run_cuenta_los_documentos_sin_su_contrato(caso):
+    merge(caso, "doc-sin-copia")                   # selecciona CTSB26/0844
+    merge(caso, "doc-sin-seleccion", seleccion=None)
+    _, salida = _correr(caso)
+    antes, despues = salida.split("DESPUÉS")
+    assert _SIN_SU_CONTRATO + "1" in antes and _SIN_SU_CONTRATO + "1" in despues
+
+
+def test_f141_h4_recuentos_cuenta_los_documentos_sin_su_contrato(caso):
+    merge(caso, "doc-sin-copia")
+    _, salida = _correr(caso, "--recuentos")
+    assert _SIN_SU_CONTRATO + "1" in salida
+    _correr(caso, "--aplicar", "--confirmo", "unificar")
+    _, salida = _correr(caso, "--recuentos")
+    assert _SIN_SU_CONTRATO + "1" in salida

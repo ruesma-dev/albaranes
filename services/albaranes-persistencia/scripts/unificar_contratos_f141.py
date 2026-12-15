@@ -112,6 +112,17 @@ def recuentos(con: Connection) -> dict[str, int]:
         "filas casadas": _escalar(
             con, "SELECT COUNT(*) FROM albaran_line_valuations "
                  "WHERE matched_contrato_line_id IS NOT NULL"),
+        # (H4, review 1) Seleccionaron un contrato pero no tienen ninguno con
+        # ese código (ni copia propia ni vínculo): la ficha no les ofrece
+        # líneas (R16) hasta «Guardar y volver a buscar». Antes los cubría el
+        # «Fix jun 2026» de sv4 (por código), que F-141 quitó.
+        "documentos con contrato seleccionado sin su contrato": _escalar(
+            con, "SELECT COUNT(*) FROM albaran_documents_merge m "
+                 "WHERE m.selected_contrato_codigo IS NOT NULL AND NOT EXISTS ("
+                 "SELECT 1 FROM albaran_contratos_merge c "
+                 "WHERE c.codigo_contrato = m.selected_contrato_codigo AND ("
+                 "c.document_id = m.id OR EXISTS (SELECT 1 FROM albaran_documento_contratos v "
+                 "WHERE v.contrato_id = c.id AND v.document_id = m.id))))"),
     }
 
 
