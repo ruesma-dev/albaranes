@@ -9,7 +9,7 @@ S.L.» (B83814855), sin contrato en la obra; el contrato CTSU26/0085 está a nom
 
 Glosario: **leído** = el CIF del merge al empezar la búsqueda (lo leyó la IA o lo puso el revisor); **alias** = otro
 CIF de proveedor de Sigrid emparejado con él en la tabla `proveedor_alias`; **CIF efectivo** = el CIF con el que salen
-los contratos. Los CIF se comparan normalizados (`ruesma_comun.proveedores.normalizar_cif`). Las decisiones D1–D10 de
+los contratos. Los CIF se comparan normalizados (`ruesma_comun.proveedores.normalizar_cif`). Las decisiones D1–D14 de
 design §10 están escritas con su opción recomendada; si el humano elige otra, se enmienda esta spec.
 
 ## A. Regla pura en comun (`ruesma_comun.proveedores.alias`)
@@ -87,31 +87,51 @@ alias en `ContratoEnrichmentService`; sin él (mocks y tests anteriores) el serv
 
 R18. El sistema debe crear la tabla `proveedor_alias` con DDL idempotente en `_PHASE2_DDL`: `cif` y `cif_alias`
 VARCHAR(64) NOT NULL, `nombre` y `nombre_alias` VARCHAR(255), `creado_por` VARCHAR(255), `creado_at_utc` VARCHAR(64)
-NOT NULL, PRIMARY KEY (`cif`, `cif_alias`) y CHECK (`cif` <> `cif_alias`). Aplicarlo dos veces no falla. (capa:
-integración)
+NOT NULL, PRIMARY KEY (`cif`, `cif_alias`) y CHECK (`cif` <> `cif_alias`). Aplicarlo dos veces no falla. CUANDO la
+tabla no existía antes de ese arranque, el sistema debe insertar en la misma transacción la semilla `B83814855` ~
+`B84200617` (par canónico, nombres de Sigrid, `creado_por` = `semilla F-142`, D14); con la tabla ya creada no inserta
+nada, de modo que quitar el alias no lo resucita en el siguiente arranque. (capa: integración)
 
 R19. El repositorio de alias de sv3 debe leer los pares en los que el CIF dado está en cualquiera de las dos columnas y
 devolver `alias_de` sobre ellos (R3). (capa: integración)
 
-## D. Alta, baja y consulta en sv4 (página «Proveedores»)
+## D. Pestaña «Alias» en sv4 (enmienda 2026-12-15, P2: entrada propia del menú, D11)
 
-R20. La página `/proveedores` debe mostrar una sección «Alias de proveedor» con cada par (CIF y nombre de los dos,
-`creado_por`, fecha) y un formulario de alta con dos CIF. Sin pares, «No hay alias». (capa: integración)
+R20. El menú de sv4 (`base.html`) debe tener la entrada «Alias», tras «Proveedores», que abre `/alias`: lista de pares
+(CIF y nombre de los dos, `creado_por`, fecha) con «Editar» y «Quitar», formulario de alta con dos CIF y la lista de
+sugerencias (R25). Sin pares, «No hay alias». (capa: integración)
 
-R21. CUANDO se envía el alta con dos CIF que pasan `validar_par` y que existen VIVOS en Sigrid (la búsqueda de F-114
-devuelve un elemento con ese CIF normalizado), el sistema debe guardar el par canónico (R1) con las razones sociales
-de Sigrid, `creado_por` = el usuario de Easy Auth (`_reviewer_from_request`) y la fecha UTC, y volver a la página con
-«Alias guardado». (capa: integración)
+R21. CUANDO se envía el alta (o se confirma una sugerencia) con dos CIF que pasan `validar_par` y existen VIVOS en
+Sigrid (la búsqueda de F-114 devuelve un elemento con ese CIF normalizado), el sistema debe guardar el par canónico (R1)
+con las razones sociales de Sigrid, `creado_por` = usuario de Easy Auth (`_reviewer_from_request`) y la fecha UTC, y
+volver a `/alias` con «Alias guardado». (capa: integración)
 
 R22. SI `validar_par` da motivo, un CIF no está vivo en Sigrid, Sigrid falla, o el par ya existe en cualquier orden,
-ENTONCES el sistema no debe guardar nada y debe volver a la página con el motivo en claro. (capa: integración)
+ENTONCES el sistema no debe guardar nada y debe volver a `/alias` con el motivo en claro. (capa: integración)
 
 R23. CUANDO se pulsa «Quitar» en un par, el sistema debe borrarlo y volver con «Alias quitado»; los albaranes ya
 resueltos por ese alias no se tocan. (capa: integración)
 
-R24. SI la tabla `proveedor_alias` no existe todavía (sv4 desplegado antes que sv3), ENTONCES la página debe pintar la
-sección vacía con el aviso «La tabla de alias aún no existe» y el alta debe responder ese aviso sin error 500. (capa:
-integración)
+R28. CUANDO se edita un par (dos CIF nuevos para un par existente), el sistema debe validar los nuevos como en R21–R22
+y, si valen, sustituir el par en UNA transacción (borrar el viejo e insertar el canónico nuevo con `creado_por` y fecha
+de quien edita); si no valen o el viejo ya no existe, nada cambia y vuelve con el motivo. (capa: integración)
+
+R24. SI la tabla `proveedor_alias` no existe todavía (sv4 desplegado antes que sv3), ENTONCES `/alias` debe pintarse
+con el aviso «La tabla de alias aún no existe» (sin sugerencias ni alta) y el alta debe responder ese aviso sin 500.
+(capa: integración)
+
+R25. La pestaña debe sugerir los pares (CIF anterior ⇒ CIF actual) de los cambios de proveedor hechos a mano: el CIF
+anterior sale de la instantánea del merge en las entradas `guardar` de `undo_log` y el actual del merge activo;
+cuenta albaranes distintos por par y sugiere los que llegan a `ALIAS_SUGERENCIA_MIN` (defecto 3, D12), con nombres,
+número de albaranes y obras. Excluye los pares que ya son alias (en cualquier orden), los de un CIF propio y los de
+CIF PARECIDOS (`distancia_edicion` ≤ 2: lectura errónea del CIF, no empresa del grupo, D13). (capa: integración)
+
+R26. El sistema nunca debe crear un alias solo: pintar sugerencias no escribe en `proveedor_alias`; solo lo hace el
+POST de una persona (R21). (capa: integración)
+
+R27. `distancia_edicion(a, b)` debe vivir en `ruesma_comun.proveedores` (se mueve desde sv3
+`application/services/similitud_proveedor.py`, que la reexporta con el mismo nombre y conducta: sus tests no cambian).
+(capa: unit)
 
 ## E. Fuera de este cambio (para que nadie lo pruebe aquí)
 
@@ -119,3 +139,5 @@ integración)
   sigrid-api localiza el contrato por (código, obra, `ctr.entcif`) (design §4).
 - La resolución de proveedor sin CIF (F-055/F-132), la red de F-062 y el combo «Elegir proveedor» de la ficha no
   cambian (D7, D8).
+- Los CIF mal leídos (B18437421 ⇒ B18487421, B41066863 ⇒ B41068883) son errores de lectura, no alias; R25 los excluye.
+- El «Guardar» de sv4 que dejó a NULL el contrato del 60720 es F-144 (aparte).

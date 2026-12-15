@@ -17,10 +17,7 @@ reescribe solo). Servicios: comun, sv3, sv4. Tamaño: requirements 121/150, desi
 - En el datamart, B83814855 tiene contratos propios en 0502, 0510 y 0624, y B84200617 en 0660 y 0711. Por eso el alias
   debe ir siempre **después** del proveedor leído.
 - Sigrid tiene un campo `prv.prvasoide` («Proveedor asociado»), pero el datamart no lo expone. Sin comprobar (T0).
-- **Hallazgo aparte**: el 60720 (`41880aae`) se quedó sin contrato por otro motivo. David guardó la ficha a las
-  14:15:08 UTC con el formulario cargado antes de que sv3 auto-seleccionara CTSU26/0085, y ese guardado dejó la
-  selección en NULL (lo dice el undo_log). El albarán quedó aprobado sin contrato y el alta de sv9 está en `no_admitido`
-  por `partida_no_encontrada`. Esto **no es de F-142**: es una carrera de la ficha de sv4 y pide feature propia.
+- El 60720 (`41880aae`) se quedó sin contrato por otro motivo (un «Guardar» de sv4): es **F-144**, aparte.
 
 ## Qué cambia
 
@@ -54,8 +51,7 @@ reescribe solo). Servicios: comun, sv3, sv4. Tamaño: requirements 121/150, desi
 
 ## Preguntas para el humano
 
-- P1: ¿hay más proveedores que facturen con la cabecera de otra empresa del grupo? Si los hay, dar de alta esos alias
-  el mismo día del despliegue (T14).
+- P1: ¿hay más proveedores que facturen con la cabecera de otra empresa del grupo? (Contestada en la enmienda.)
 - P2: ¿lo mantiene administración en Sigrid («Proveedor asociado»)? Lo condiciona D2; se responde con T0.
 
 ## Riesgos
@@ -66,24 +62,23 @@ reescribe solo). Servicios: comun, sv3, sv4. Tamaño: requirements 121/150, desi
   humana antes del alta.
 - **Ramas en paralelo**:
   - F-133 toca `persist_albaran_pipeline.py`, que F-142 no toca, así que no hay solape.
-  - La spec de F-141 en su rama llama «F-142» a otra cosa: en su D6 deja a «F-142» el arreglo de las copias de
-    contrato de sv3. **El líder debe renombrarla.**
   - Si la F-141 rehecha toca `contrato_enrichment_service.py`, la segunda que se fusione rebasa. F-142 limita su diff
     a los pasos A/B y a `cif_efectivo`.
 
 ## Fuera de alcance
 
-- La carrera de la ficha que dejó sin contrato el 60720.
+- La carrera de la ficha que dejó sin contrato el 60720 (F-144).
 - El alias en la resolución sin CIF.
 - Marcar los alias en el combo de la ficha.
 - Leer `prvasoide` de Sigrid, salvo que D2 cambie.
 
 ## Tareas MANUAL y orden de despliegue
 
-- **T0** (líder, solo lectura): leer `prvasoide` en Sigrid vía sigrid-api.
+- **T0** (líder, solo lectura; opcional desde la enmienda): leer `prvasoide` en Sigrid vía sigrid-api.
 - **T13** (líder, en local con Azurite): probar el alias de principio a fin.
-- **T14** (humano): desplegar sv3, comprobar con `check_deploy.ps1`, desplegar sv4 y luego dar de alta en producción
-  el alias B83814855 ~ B84200617. El orden es comun dentro de cada imagen ⇒ sv3 ⇒ sv4.
+- **T14** (humano): desplegar sv3, comprobar con `check_deploy.ps1`, desplegar sv4 y comprobar en la pestaña «Alias»
+  que está la semilla B83814855 ~ B84200617 (enmienda: no se da de alta a mano). El orden es comun dentro de cada
+  imagen ⇒ sv3 ⇒ sv4.
 - **T15** (humano; escribe en producción a través de la ficha): reprocesar con «Solo volver a buscar» los albaranes
   sin contrato cuyo CIF tenga alias. Hoy son 0 del par real.
 - **T16** (líder, solo lectura): comprobar en el log el primer caso real tras el despliegue.
@@ -102,3 +97,52 @@ test_f059_r9_timeout_mata_el_arbol_y_no_es_rojo` (no apareció `nieto.pid`; los 
 máquina cargada por otros agentes). Relanzado solo, `tests/test_f059_ejecucion.py` da **98 passed**. Todos los
 servicios en verde (comun 1489 passed) y las puertas OK (tamaño 121/150 y 196/250). La rama solo cambia documentación.
 Junctions creadas: `.venv` y `services/albaranes-front/.venv`, que apuntan a las del árbol principal.
+
+## Enmienda (2026-12-15): respuestas del humano a P1 y P2
+
+**P1** («mira en la bbdd cuántas veces se ha cambiado de proveedor; si es repetido podemos meterlo como alias»). Lo
+midió el líder en solo lectura (`scratchpad\f142\p1.py`): compara el CIF anterior que guarda el `undo_log` con el CIF
+actual del merge. Salen 5 pares en 19 albaranes:
+- Corredor `B83814855` ⇒ `B84200617`: 15 albaranes (0711). Es el único que se repite.
+- MAQUINAS OPEIN `B76274075` ⇒ FERRETERIA Y MAQUINARIA `A28733558`: 1 (0716).
+- MONTAJES COMPLUTUM `B86696085` ⇒ la misma FERRETERIA: 1 (0716).
+- ANFERSA `B18437421` ⇒ `B18487421` (1, 0678) y RONDÓN `B41066863` ⇒ `B41068883` (1, 0692): son **CIF mal leídos**,
+  no alias. Quedan fuera de alcance (son terreno de F-062) y la sugerencia los excluye.
+
+Criterio del humano: si el cambio se repite, es candidato a alias. Lo que entra en la spec:
+- **Sugerencia de alias** (R25, R26). sv4 cuenta los pares de la misma forma que la medición del líder y sugiere los que
+  llegan a N albaranes distintos. Excluye los que ya son alias, los CIF propios y los CIF parecidos (distancia ≤ 2).
+  **Nunca crea un alias sola**: lo confirma una persona.
+  - **D12**: N = 3, configurable con `ALIAS_SUGERENCIA_MIN`. Hoy solo sugiere Corredor.
+  - **D13**: los errores de lectura del CIF no se sugieren.
+  - R27: `distancia_edicion` pasa de sv3 a comun, para no copiarla en sv4.
+- **Alta inicial del alias Corredor, D14 (a)**, decidida por el humano: «este que tenemos ya identificado lo rellenamos
+  ya». Entra como **semilla** al crear la tabla en sv3 (design §7). Para no chocar con la idempotencia, la semilla solo
+  se inserta si la tabla no existía en ese arranque: así, si alguien quita el alias, no vuelve. No hay alta a mano: T14
+  solo comprueba que está.
+
+**P2** («hacer pestaña para gestionar alias»).
+- **D11 (a)**: entrada propia del menú, «Alias» (`/alias`), detrás de «Proveedores». Gestión completa, como pidió el
+  humano: listado, añadir, **editar** (R28), quitar y las sugerencias con «Confirmar». Ya no se toca
+  `proveedores_list.html`.
+- Se descarta (b), una sección dentro de «Proveedores»: esa página es un resumen de lectura por CIF y el humano pidió
+  una pestaña.
+
+**Otros cambios de la enmienda:**
+- Lo del «Guardar» que dejó a NULL el contrato del 60720 va a **F-144**: retirado de F-142.
+- La colisión de número con la D6 de F-141 ya no aplica (la F-141 rehecha retiró su D6): retirada.
+- Tamaño: requirements 143/150, design 216/250.
+- **Spec aprobada por el humano (2026-12-15) con la (a) en D1–D14.** En D14 la (a) es la semilla que eligió él (la
+  versión anterior de la tabla ponía el alta a mano como (a)). El umbral de las sugerencias es el recomendado: N = 3.
+  Falta que el líder rellene la columna «Decidido» y `spec_aprobada`.
+- P2 queda contestada con la pestaña: los alias viven en la aplicación (D2 = a, a falta de que el líder lo anote como
+  decidido). T0 (leer `prv.prvasoide` en Sigrid) pasa a ser una lectura informativa y opcional: ya no bloquea D2.
+
+**init.sh tras la enmienda.** Rojo por el mismo test de la raíz:
+`tests/test_f059_ejecucion.py::test_f059_r9_timeout_mata_el_arbol_y_no_es_rojo`.
+- Es sensible a la carga de la máquina: el proceso nieto tiene 3 s para escribir `nieto.pid`.
+- Con la máquina cargada por otras sesiones, la suite de la raíz tardó 33 min (1 failed, 2058 passed).
+- Relanzado solo, ahora también falla (61 s para un test). En la primera pasada de hoy, solo, dio 98 passed.
+- Los ocho servicios en verde y todas las puertas OK (tamaño 143/150 y 216/250).
+- La rama no cambia código: solo spec, progress, `features.json` y `BACKLOG.md`.
+- Hay que relanzarlo con la máquina libre antes de dar `init.sh` por verde.
