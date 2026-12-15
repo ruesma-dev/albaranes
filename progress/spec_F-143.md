@@ -106,4 +106,6 @@ Verificaciones manuales:
   `albaran-valoracion-persist`, `albaranes-api`, `albaranes-email`, `albaranes-front` y `albaranes-persistencia`.
   Hay que quitarlas con `cmd /c rmdir` antes de `git worktree remove`.
 - **Puerta de tamaño**: `python -m harness.tamano --feature F-143` da requirements 117/150 y design 250/250.
-- **init.sh**: el resultado está en el resumen al líder.
+- **init.sh** (`PYTHONPATH=…\albaranes-F-143\services\albaranes-comun bash harness/init.sh`, sobre el commit `d44a071a`):
+  **verde, exit 0**. Raíz: 3751 passed, 46 skipped. Todos los servicios en verde (sv4: 2562, sv9: 1489, comun: 1219).
+  Cobertura N/A (sin código), tamaño dentro de los topes, ruff con 1532 avisos de deuda previa.
