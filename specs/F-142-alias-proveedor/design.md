@@ -200,17 +200,17 @@ alias, orden de búsqueda, qué proveedor va a Sigrid), commit aparte en `azure-
 
 | Decisión | Opciones | Recomendado | Decidido |
 |---|---|---|---|
-| D1 Proveedor del albarán cuando el contrato sale por el alias | (a) pasa al del contrato (alias): sv9 lo manda a Sigrid; lo leído queda en motivo, nota y fila cruda; (b) se conserva el leído y solo se usa el contrato (sigrid-api daría `contrato_no_encontrado` y F-115 retiraría el contrato: habría que cambiar comun, sv4 y sv9) | (a) | |
-| D2 Dónde viven los alias | (a) tabla `proveedor_alias` en la BBDD `albaranes`, alta y baja en «Proveedores» de sv4; (b) fichero versionado en sv3 (un despliegue por alias); (c) `prv.prvasoide` de Sigrid vía sigrid-api, lo mantiene administración en Sigrid (sin verificar: T0) | (a); el humano pidió la pestaña (P2, enmienda) | |
-| D3 Simetría | (a) simétrico y solo alias directos (A~B vale en los dos sentidos; A~B y B~C no dan A~C); (b) dirigido leído ⇒ alias | (a) | |
-| D4 Ámbito | (a) global, protegido por «primero el leído» (`B83814855` conserva sus contratos de 0502/0510/0624); (b) por obra | (a) | |
-| D5 Varios alias con contrato en el mismo paso | (a) no se aplica ninguno; nota con candidatos; decide el revisor; (b) el primero por CIF | (a) | |
-| D6 Revisión al aplicar el alias | (a) motivo y nota informativos, sin subir `review_required` (el alias lo dio de alta una persona); (b) a revisión, como F-062 | (a) | |
-| D7 Combo «Elegir proveedor» de la ficha | (a) sin cambios: el proveedor con contrato ya sale con «Solo de la obra»; (b) marcar alias en la lista | (a) | |
-| D8 Alias en la resolución sin CIF (por nombre, F-055/F-132) | (a) fuera: solo con CIF leído; (b) dentro | (a) | |
-| D9 Origen del CIF aplicado | (a) `alias` (sv4 lo puntúa pleno, sin tocar sv4); (b) `deterministic` (factor 0,6 en la confianza) | (a) | |
-| D10 Reproceso de lo ya recibido | (a) MANUAL: lista de solo lectura (T15) y «Solo volver a buscar» en sv4 por el humano; (b) script de reproceso masivo | (a) | |
-| D11 Dónde va la pestaña (P2) | (a) entrada propia del menú, «Alias» (`/alias`); (b) sección dentro de «Proveedores» | (a): el humano pidió una pestaña, y «Proveedores» es un resumen de lectura por CIF | |
-| D12 N de la sugerencia (P1) | (a) 3 albaranes distintos, configurable con `ALIAS_SUGERENCIA_MIN`; (b) 2 (hoy da lo mismo; más ruido cuando haya más cambios a mano); (c) 5 | (a): hoy solo sugiere Corredor (15) | |
-| D13 Errores de lectura del CIF en las sugerencias | (a) fuera: CIF con `distancia_edicion` ≤ 2 no se sugieren (ANFERSA y RONDÓN); (b) se sugieren y decide el humano | (a): son terreno de F-062, no empresas del grupo | |
-| D14 Alta inicial del alias Corredor (`B83814855` ~ `B84200617`) | (a) semilla en la creación de la tabla de sv3, solo cuando la tabla no existía (§7; pedida por el humano en la enmienda); (b) MANUAL del humano en la pestaña tras desplegar (saldría como sugerencia, 15 ≥ 3) | (a) | |
+| D1 Proveedor del albarán cuando el contrato sale por el alias | (a) pasa al del contrato (alias): sv9 lo manda a Sigrid; lo leído queda en motivo, nota y fila cruda; (b) se conserva el leído y solo se usa el contrato (sigrid-api daría `contrato_no_encontrado` y F-115 retiraría el contrato: habría que cambiar comun, sv4 y sv9) | (a) || (a), humano 2026-12-15 |
+| D2 Dónde viven los alias | (a) tabla `proveedor_alias` en la BBDD `albaranes`, alta y baja en «Proveedores» de sv4; (b) fichero versionado en sv3 (un despliegue por alias); (c) `prv.prvasoide` de Sigrid vía sigrid-api, lo mantiene administración en Sigrid (sin verificar: T0) | (a); el humano pidió la pestaña (P2, enmienda) || (a), humano 2026-12-15 |
+| D3 Simetría | (a) simétrico y solo alias directos (A~B vale en los dos sentidos; A~B y B~C no dan A~C); (b) dirigido leído ⇒ alias | (a) || (a), humano 2026-12-15 |
+| D4 Ámbito | (a) global, protegido por «primero el leído» (`B83814855` conserva sus contratos de 0502/0510/0624); (b) por obra | (a) || (a), humano 2026-12-15 |
+| D5 Varios alias con contrato en el mismo paso | (a) no se aplica ninguno; nota con candidatos; decide el revisor; (b) el primero por CIF | (a) || (a), humano 2026-12-15 |
+| D6 Revisión al aplicar el alias | (a) motivo y nota informativos, sin subir `review_required` (el alias lo dio de alta una persona); (b) a revisión, como F-062 | (a) || (a), humano 2026-12-15 |
+| D7 Combo «Elegir proveedor» de la ficha | (a) sin cambios: el proveedor con contrato ya sale con «Solo de la obra»; (b) marcar alias en la lista | (a) || (a), humano 2026-12-15 |
+| D8 Alias en la resolución sin CIF (por nombre, F-055/F-132) | (a) fuera: solo con CIF leído; (b) dentro | (a) || (a), humano 2026-12-15 |
+| D9 Origen del CIF aplicado | (a) `alias` (sv4 lo puntúa pleno, sin tocar sv4); (b) `deterministic` (factor 0,6 en la confianza) | (a) || (a), humano 2026-12-15 |
+| D10 Reproceso de lo ya recibido | (a) MANUAL: lista de solo lectura (T15) y «Solo volver a buscar» en sv4 por el humano; (b) script de reproceso masivo | (a) || (a), humano 2026-12-15 |
+| D11 Dónde va la pestaña (P2) | (a) entrada propia del menú, «Alias» (`/alias`); (b) sección dentro de «Proveedores» | (a): el humano pidió una pestaña, y «Proveedores» es un resumen de lectura por CIF || (a), humano 2026-12-15 |
+| D12 N de la sugerencia (P1) | (a) 3 albaranes distintos, configurable con `ALIAS_SUGERENCIA_MIN`; (b) 2 (hoy da lo mismo; más ruido cuando haya más cambios a mano); (c) 5 | (a): hoy solo sugiere Corredor (15) || (a), humano 2026-12-15 |
+| D13 Errores de lectura del CIF en las sugerencias | (a) fuera: CIF con `distancia_edicion` ≤ 2 no se sugieren (ANFERSA y RONDÓN); (b) se sugieren y decide el humano | (a): son terreno de F-062, no empresas del grupo || (a), humano 2026-12-15 |
+| D14 Alta inicial del alias Corredor (`B83814855` ~ `B84200617`) | (a) semilla en la creación de la tabla de sv3, solo cuando la tabla no existía (§7; pedida por el humano en la enmienda); (b) MANUAL del humano en la pestaña tras desplegar (saldría como sugerencia, 15 ≥ 3) | (a) || (a), humano 2026-12-15 |
