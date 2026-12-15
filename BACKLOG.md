@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **138 features**, 91 abiertas y 47 terminadas. Por columna: 1 en Review, 5 en Blocked, 0 en In progress, 10 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
+Resumen: **139 features**, 92 abiertas y 47 terminadas. Por columna: 1 en Review, 5 en Blocked, 0 en In progress, 10 en Spec aprobada, 1 en To do, 75 en Backlog y 47 en Done.
 
 ## Review
 
@@ -42,7 +42,9 @@ _Ninguna feature en implementación._
 
 ## To do
 
-_Nada comprometido._
+| # | Feature | Prioridad | Rigor | Rama |
+|---|---|---|---|---|
+| F-144 | sv4: «Guardar» con la ficha desactualizada pisa cambios hechos después (caso 60720: dejó el contrato elegido a NULL) | 0 | critico | `feature/F-144-guardar-ficha-desactualizada` |
 
 ## Backlog
 
@@ -177,6 +179,12 @@ _Nada comprometido._
 | F-077 | Ficha: «Guardar y aprobar» guarda antes las filas con cambios, el panel del alta dice «Alta en curso…» hasta que responde sv9, tooltip del ⚠ de partida y motivos de línea visibles (sv4) | sin fecha | sin anotar | 35 | estandar |
 
 ## Detalle
+
+### F-144 · sv4: «Guardar» con la ficha desactualizada pisa cambios hechos después (caso 60720: dejó el contrato elegido a NULL)
+
+estado **to do (comprometida)** · prioridad 0 · rigor `critico` · SDD sí · rama `feature/F-144-guardar-ficha-desactualizada`
+
+Caso real (2026-12-15, obra 0711, albarán 60720 de Hormigones del Corredor, documento 41880aae…): sv3 auto-seleccionó el contrato CTSU26/0085 tras abrirse la ficha; a las 14:15:08 UTC un «Guardar» de sv4 con el formulario cargado antes envió la selección vacía y dejó selected_contrato_codigo a NULL (consta en undo_log). El albarán se aprobó sin contrato, la línea editada a mano conservó la partida leída 02.14 (en la obra es 02.14n) y el alta en sv9 salió no_admitido (partida_no_encontrada). La ficha guarda el formulario entero aunque el usuario no haya tocado un campo, y pisa lo que cambió en BBDD mientras estaba abierta. Arreglo a diseñar en la spec: guardar solo los campos modificados y/o control de concurrencia optimista (versión o last_modified del merge: si cambió desde que se abrió la ficha, avisar «la ficha ha cambiado, recarga» en vez de pisar). Revisar también qué otros campos puede pisar (proveedor, obra, contrato, notas). Detectado por el spec-author de F-142.
 
 ### F-121 · Importe de línea leído como precio neto unitario: la línea no cuadra; detectarlo, corregirlo y que «Recalcular importe» sea la opción por defecto
 
