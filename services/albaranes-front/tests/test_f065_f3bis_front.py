@@ -995,7 +995,7 @@ def test_f065_r27v5_guardar_y_aprobar_marca_la_partida_mala(tmp_path):
     # F-077 R3: ya no avisa «Hay 1 línea…» (F-065 R19 sustituido): guarda antes
     # las filas, y con una partida mala no envía nada (ni PATCH ni PUT).
     casos = _ejecutar_dom(tmp_path, _COMBO_V4 + _GUARDAR + [
-        "marcarFilaNoGuardada", "limpiarFilasNoGuardadas", "guardarFilasPendientes", "avisoSumaVigente",
+        "marcarFilaNoGuardada", "limpiarFilasNoGuardadas", "guardarFilasPendientes", "avisosAprobarVigentes", "avisoAprobar",
         "filasParaGuardar",  # F-116 R22
         "guardarCabecera",
         # F-108 R18: la guarda de la fecha (sin #fecha, no para nada).

@@ -1345,6 +1345,12 @@ button.concilia-badge.js-concilia-edit:hover {
 .conciliacion-row .cell-input.cedit-warn { border-color: #d9a13b; }
 /* F-106 R13–R15: fila que no cuadra, «≠ albarán» y «A Sigrid». */
 .conciliacion-row.fila-no-cuadra > td { background: #fbe3e3; }
+/* F-143 R8, R11: filas sin cantidad o sin importe: no irán a Sigrid. */
+.aviso-sin-sigrid { margin: 8px 0; padding: 6px 10px; border-left: 4px solid #d97706;
+    background: #fef3c7; color: #78350f; }
+.conciliacion-row.fila-sin-sigrid > td { background: #fef3c7; }
+.marca-sin-sigrid { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 8px;
+    background: #fef3c7; color: #92400e; font-size: 0.85em; white-space: nowrap; }
 .conciliacion-row.fila-no-cuadra .cell-input[data-field="importe"] { border-color: #c0392b; }
 .conciliacion-row .fila-cuadre { display: flex; gap: 4px; margin-top: 2px; }
 .conciliacion-row .aviso-importe,

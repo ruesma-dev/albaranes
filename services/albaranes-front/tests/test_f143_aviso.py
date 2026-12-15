@@ -107,6 +107,50 @@ def test_f143_r8_sin_valoracion_no_hay_aviso(documento_detalle):
 
 
 # =================================================================== #
+# R8 · la ficha (plantilla)
+# =================================================================== #
+@pytest.mark.parametrize("aprobado", [False, True])
+def test_f143_r8_la_ficha_ensena_el_aviso_y_la_marca(documento_detalle, render_detalle, aprobado):
+    documento = _caso_60720(documento_detalle, approved=aprobado)
+
+    html = render_detalle(documento)
+
+    assert 'class="aviso-sin-sigrid"' in html
+    assert "Líneas sin cantidad o importe: 3. No irán a Sigrid." in html
+    assert html.index("aviso-sin-sigrid") < html.index("Líneas a Sigrid")
+    assert html.count('class="marca-sin-sigrid"') == 1
+    assert 'title="No va a Sigrid: sin importe"' in html
+    assert html.count("fila-sin-sigrid") == 1
+
+
+def test_f143_r8_la_marca_va_en_la_fila_incompleta(documento_detalle, render_detalle):
+    import re
+
+    html = render_detalle(_caso_60720(documento_detalle))
+
+    filas = re.findall(r'<tr class="conciliacion-row[^"]*"[^>]*>', html)
+    marcadas = [f for f in filas if "fila-sin-sigrid" in f]
+    assert len(marcadas) == 1
+    assert 'data-for-valuation-line-id="14"' in marcadas[0]
+
+
+def test_f143_r8_el_boton_de_aprobar_lleva_el_aviso(documento_detalle, render_detalle):
+    html = render_detalle(_caso_60720(documento_detalle))
+    assert 'data-aviso-sin-sigrid="Líneas sin cantidad o importe: 3. No irán a Sigrid."' in html
+
+
+def test_f143_r19_sin_filas_incompletas_la_ficha_no_cambia(documento_detalle, render_detalle):
+    documento = documento_detalle(
+        lineas_valoracion=[_valoracion(11, merge=701)], display=[_fila(11, merge=701)],
+    )
+    html = render_detalle(documento)
+    assert 'class="aviso-sin-sigrid"' not in html
+    assert "marca-sin-sigrid" not in html
+    assert "fila-sin-sigrid" not in html
+    assert 'data-aviso-sin-sigrid=""' in html
+
+
+# =================================================================== #
 # R9 · el detalle de la API
 # =================================================================== #
 def test_f143_r9_el_detalle_de_la_api_lleva_los_dos_campos(monkeypatch, documento_detalle):

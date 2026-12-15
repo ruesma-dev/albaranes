@@ -30,7 +30,7 @@ from test_f065_f3bis_front import _ejecutar_dom
 _FUNCIONES = ["parseNumEs", "numerosIguales", "partidaParaEnviar", "_camposCambiados", "partidaValida",
               "codigoParaEnviar", "marcarPartida", "partidasMalas", "filasConCambios", "motivoDeRespuesta", "enviarFila",
               "consolidarFila", "marcarFilaNoGuardada", "limpiarFilasNoGuardadas", "guardarFilasPendientes",
-              "avisoSumaVigente", "collectSelectedContratoCodigo", "collectPayload", "sendSave",
+              "avisosAprobarVigentes", "avisoAprobar", "collectSelectedContratoCodigo", "collectPayload", "sendSave",
               "guardarCabecera",
               # F-108: la fecha que manda collectPayload y la guarda de guardarCabecera.
               "parseFechaEs", "fechaParaEnviar", "avisoFechaNoValida", "marcarFechaNoValida",
