@@ -226,6 +226,7 @@ def test_f075_r9_ficha_boton_aprobar_habilitado_o_no(render_detalle):
 
 # ------------------------------------------------------------------ #
 # R10 · revalorar sin contrato si el albarán trae importes
+# (F-133 R22, R24 y R25 lo sustituyen: sin contrato, siempre)
 # ------------------------------------------------------------------ #
 class _Publicador:
     def __init__(self):
@@ -274,17 +275,20 @@ def test_f075_r10_sin_contrato_con_importes_publica_la_revaloracion(monkeypatch)
     assert respuesta.status_code == 200, respuesta.text
     cuerpo = respuesta.json()
     assert cuerpo["accepted"] is True and cuerpo["codigo_contrato"] is None
-    assert "importes del albarán" in cuerpo["message"]
+    # F-133 R22: el mensaje sin contrato ya no habla de importes.
+    assert "sin contrato" in cuerpo["message"] and "Líneas a Sigrid" in cuerpo["message"]
     ((cola, mensaje),) = publicador.publicados
     assert cola == COLA_PERSISTENCIA
     assert mensaje.document_id == "f075-doc" and mensaje.force is True
 
 
 def test_f075_r10_sin_contrato_sin_importes_sigue_el_409(monkeypatch):
+    """F-133 R22 sustituye a F-075 R10: sin contrato y sin importes ya no hay
+    409; se publica la revaloración sin contrato."""
     respuesta, publicador = _post_valuate(monkeypatch, _doc([None]))
-    assert respuesta.status_code == 409
-    assert "Elige un contrato antes de valorar" in respuesta.json()["detail"]
-    assert publicador.publicados == []
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["codigo_contrato"] is None
+    assert len(publicador.publicados) == 1
 
 
 def test_f075_r10_con_contrato_como_hoy(monkeypatch):

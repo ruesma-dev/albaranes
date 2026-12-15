@@ -117,3 +117,67 @@ def test_f133_r24_boton_valorar_sin_data_trae_importes(render_detalle):
         boton = _boton(render_detalle(doc), "valuate-btn")
         assert boton is not None
         assert "data-trae-importes" not in boton
+
+
+# ------------------------------------------------------------------ #
+# T6 · R22, R23 · «Valorar ahora» sin contrato, traiga o no importes
+# ------------------------------------------------------------------ #
+def _post_valuate(monkeypatch, documento, *, error=None):
+    from test_f075_ficha import _post_valuate as post_f075
+    from test_f075_ficha import _Servicio
+
+    if error is not None:
+        def comprobar_editable(self, document_id):
+            raise error
+
+        monkeypatch.setattr(_Servicio, "comprobar_editable", comprobar_editable)
+    return post_f075(monkeypatch, documento)
+
+
+def test_f133_r22_sin_contrato_sin_importes_publica_la_revaloracion(monkeypatch):
+    from ruesma_comun.colas import COLA_PERSISTENCIA
+
+    respuesta, publicador = _post_valuate(monkeypatch, _doc([None, None]))
+    assert respuesta.status_code == 200, respuesta.text
+    cuerpo = respuesta.json()
+    assert cuerpo["accepted"] is True and cuerpo["codigo_contrato"] is None
+    assert "Elige un contrato" not in cuerpo["message"]
+    assert "Líneas a Sigrid" in cuerpo["message"]
+    ((cola, mensaje),) = publicador.publicados
+    assert cola == COLA_PERSISTENCIA
+    assert mensaje.document_id == "f133-doc" and mensaje.force is True
+
+
+def test_f133_r22_sin_contrato_con_importes_publica_igual(monkeypatch):
+    respuesta, publicador = _post_valuate(monkeypatch, _doc([10.0, None]))
+    assert respuesta.status_code == 200
+    assert respuesta.json()["codigo_contrato"] is None
+    assert len(publicador.publicados) == 1
+
+
+def test_f133_r22_con_contrato_como_hoy(monkeypatch):
+    respuesta, publicador = _post_valuate(monkeypatch, _doc([None], selected_contrato_codigo="CT/1"))
+    assert respuesta.status_code == 200
+    cuerpo = respuesta.json()
+    assert cuerpo["codigo_contrato"] == "CT/1"
+    assert cuerpo["message"].startswith("Valoración encolada. Refresca")
+    assert len(publicador.publicados) == 1
+
+
+def test_f133_r23_sin_blancas_ok_false_sin_publicar(monkeypatch):
+    respuesta, publicador = _post_valuate(monkeypatch, _doc([]))
+    assert respuesta.status_code == 200
+    cuerpo = respuesta.json()
+    assert cuerpo["ok"] is False and cuerpo["accepted"] is False
+    assert "no tiene líneas leídas" in cuerpo["message"]
+    assert publicador.publicados == []
+
+
+def test_f133_r23_aprobado_o_alta_bloqueante_409_sin_publicar(monkeypatch):
+    from domain.models.alta_sigrid_models import AlbaranBloqueadoError
+    from domain.models.review_models import AlbaranAprobadoError
+
+    for error in (AlbaranAprobadoError("f133-doc"), AlbaranBloqueadoError("f133-doc", "pendiente", None)):
+        respuesta, publicador = _post_valuate(monkeypatch, _doc([None]), error=error)
+        assert respuesta.status_code == 409, respuesta.text
+        assert publicador.publicados == []
