@@ -19,9 +19,6 @@ from __future__ import annotations
 
 import json
 
-from sqlalchemy import text
-from sqlalchemy.orm import Session
-
 from application.services.valoracion_directa import ValoracionDirectaBuilder
 from domain.models.valuation_envelope import (
     AlbaranLineContextDto,
@@ -31,7 +28,19 @@ from domain.models.valuation_envelope import (
     ValuationEnvelopeMeta,
 )
 from ruesma_comun.edicion_manual import es_fila_manual
-from tests.test_f106_reaplicar import DOC, _cab, _derivada, _editar, _filas, _linea, _motor, _repo, _valorar
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+from tests.test_f106_reaplicar import (
+    DOC,
+    _cab,
+    _derivada,
+    _editar,
+    _filas,
+    _linea,
+    _motor,
+    _repo,
+    _valorar,
+)
 
 #: Las blancas del documento en ``_motor()`` de F-106.
 BLANCAS = (701, 702, 704)

@@ -260,7 +260,6 @@ def test_f133_r21_copiar_en_un_documento_sin_valoracion_crea_cabecera_manual():
 
 def test_f133_r29_completadas_todas_con_el_patch_se_aprueba():
     from f065_bbdd import DOC, documento, filas, repositorio
-
     from ruesma_comun.valoracion import esta_valorado
 
     motor = _directa_sin_importes()

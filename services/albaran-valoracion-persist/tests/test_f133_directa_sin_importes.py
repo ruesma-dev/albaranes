@@ -188,7 +188,7 @@ def test_f133_r14_sin_lineas_no_aplica():
 # ------------------------------------------------------------------ #
 # Pipeline (T2) · R10–R12, R13, R14, R15, R30, R31
 # ------------------------------------------------------------------ #
-from domain.ports.valuation_repository import (  # noqa: E402
+from domain.ports.valuation_repository import (
     ExistingValuationSummary,
     PersistedValuation,
 )
@@ -321,7 +321,14 @@ def test_f133_pipeline_r11_residuos_sin_partida_reciben_la_del_capitulo_sin_impo
 
 def test_f133_pipeline_r11_residuos_sin_capitulo_a_revision_nunca_almacen():
     from application.services.partida_residuos import MOTIVO_SIN_CAPITULO
-    from tests.test_f111_pipeline import SIN_CAPITULO, _base, _guardado, _pipeline, _Puerto, _Repo
+    from tests.test_f111_pipeline import (
+        SIN_CAPITULO,
+        _base,
+        _guardado,
+        _pipeline,
+        _Puerto,
+        _Repo,
+    )
 
     repo = _Repo()
     _pipeline(_residuo_sin_importe(), repo, puerto=_Puerto(SIN_CAPITULO)).run(RunValuationRequest(document_id=DOC))
