@@ -18,8 +18,8 @@ class ContratoMergeRepository(Protocol):
       B) Refetch manual (portal): se ejecuta cuando el revisor cambia
          CIF u obra y pulsa "Volver a buscar".
 
-    Ambos casos comparten primitiva: ``upsert_contratos`` (UPSERT por
-    ``sigrid_ide``, idempotente). La auto-selección post-refetch usa
+    Ambos casos comparten primitiva: ``upsert_contratos`` (un contrato por
+    contrato de Sigrid y un vínculo por documento, F-141; idempotente). La auto-selección post-refetch usa
     ``set_selected_contrato`` y se consulta el resultado con
     ``get_selected_contrato_codigo``.
     """
@@ -49,14 +49,16 @@ class ContratoMergeRepository(Protocol):
         *,
         document_id: str,
         contratos: list[ContratoEnrichmentResult],
+        desde_cache: bool = False,
     ) -> None:
-        """UPSERT de cabeceras + líneas por ``sigrid_ide``.
+        """(F-141) Guarda cada contrato UNA sola vez y vincula el documento.
 
-        Cuando un contrato ya existe en BBDD con el mismo ``sigrid_ide``,
-        se actualiza con los datos frescos (incluido ``document_id``,
-        que pasa al del albarán más reciente). Cuando no existe, se
-        inserta. NUNCA se borra: si Sigrid quita una línea de un
-        contrato, en BBDD se conserva por seguridad.
+        Identidad: ``sigrid_ide`` o, sin él, (código, CIF, obra). Si el
+        contrato existe se actualiza en su sitio (con ``desde_cache`` solo se
+        vincula, R7); si no, se crea sin ``document_id``. Las líneas se
+        actualizan por (``contrato_id``, ``sigrid_ide``) sin cambiar su id y,
+        con la respuesta completa de Sigrid (``desde_cache=False``), las que
+        no vienen se marcan ``baja_en_sigrid_utc``. NUNCA se borra nada.
 
         Persiste ``gra_rep_ide`` pero NO los paths de SharePoint —
         esos se actualizan después vía ``update_contrato_pdf_paths``.
@@ -85,7 +87,8 @@ class ContratoMergeRepository(Protocol):
         relative_path: str | None,
         web_url: str | None,
     ) -> None:
-        """Actualiza los paths del PDF para un contrato concreto."""
+        """Actualiza los paths del PDF del contrato del documento con ese
+        código (F-141: el contrato es único, se actualiza por su id)."""
         ...
 
     def set_selected_contrato(
