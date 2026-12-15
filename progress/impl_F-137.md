@@ -128,26 +128,20 @@ de no regresión.) Verde, la verificación de T6 entera (f137, f051, f048_r16, f
 
 ## 5. Tests y salida de `init.sh`
 
-- comun entera, con PYTHONPATH del worktree, tras T2: `1586 passed, 5 skipped in 165.90s`.
-- `python -m harness.tamano --feature F-137`: `PUERTA TAMAÑO: F-137 dentro de los topes (requirements 149/150, design 196/250)`.
-- `bash harness/init.sh` (T15): ver §7.
+Tras T2, comun `1586 passed, 5 skipped`; `harness.tamano`: dentro (requirements 149/150, design 196/250). `init.sh`: §7, §9 y §10.
 
 ## 6. Verificaciones MANUAL pendientes (no mías)
 
 - T9 (líder): caso de Discoin en el banco. T10 (líder, solo lectura): R18 con la lista real de POSTV2.
-- T11, T12 (humano, de pago): evals IA1/IA2 en `dev` y en la rama el mismo día, y `evals.comparar_obra`.
+- T11, T12 (de pago): T12 pasa; T11 falló por GEN-003 (§10). Repetir T11 sobre `7aa1a322` (líder).
 - T13 (líder + humano): Discoin por el pipeline local con Azurite. T14 (humano): despliegue sv6 ⇒ sv2.
 - **Aceptación escrita del humano** de los 2 mutantes equivalentes de la campaña del 12-12 (`postventa.py:75` y `:124`) (rigor `critico`, §Evidencias). El de `:71` ya no: lo mata el test de frontera (§9).
-- Confirmar las desviaciones 1 y 2 de §3.
-- Frontera: design §9 dice «No cruza»; no toqué `azure-apps`.
+- Confirmar las desviaciones 1 y 2 de §3. Frontera: design §9 dice «No cruza»; no toqué `azure-apps`.
 
 ## 7. Estado de `init.sh` (T15)
 
-Dos pasadas el 2026-12-12 (detalle en el historial de este fichero, `6fc7b2a2`). Tal cual, 5 KO: dos features
-activas (estado del líder), la fila de `mutacion_F-137.md` en el inventario (corregida en `6fc7b2a2`) e
-`ImportError` en sv2/sv3/sv6 porque sus venvs cargan `ruesma_comun` del árbol principal (entorno del worktree, no
-código). Con `PYTHONPATH=<worktree>\services\albaranes-comun`: solo el KO del estado de `features.json`; raíz
-`3751 passed, 46 skipped`, comun `1588 passed`, sv6 `723 passed`, `PUERTA COBERTURA: 100.0% de 51 líneas`.
+2026-12-12 (detalle: historial de este fichero, `6fc7b2a2`). Sin `PYTHONPATH=<worktree>\services\albaranes-comun`,
+sv2/sv3/sv6 dan `ImportError` (sus venvs cargan el `ruesma_comun` del árbol principal): entorno del worktree, no código.
 
 ## 8. D8 = (a) del humano (T2b, 2026-12-13)
 
@@ -165,9 +159,7 @@ FAILED tests/test_f137_postventa.py::test_f137_r9_paso_3_d8_solo_cuenta_la_forma
 VERDE (`a567fca6`): la misma orden con `test_f137_t8_equivalentes.py`, `101 passed in 3.56s`. Arrastre en sv6:
 `test_f137_r12_..._a_revision[ambigua_por_descripcion]` citaba «711» ⇒ «0711» (`17 passed`). Mutación rehecha
 sobre `postventa.py`: un superviviente nuevo (línea 71); hoy muerto por el test de frontera (§9, `progress/mutacion_F-137.md`).
-`PYTHONPATH=<worktree>\services\albaranes-comun bash harness/init.sh` (HEAD `6a22a4ef`): **EXIT 0, verde**. Raíz
-`3751 passed, 46 skipped`; comun `1591 passed, 5 skipped`; sv6 `723 passed`; `PUERTA COBERTURA: 100.0% de 51 líneas`;
-`PUERTA CARRIL: N/A (critico)`; `PUERTA TAMAÑO` dentro; aviso de RUTAS SENSIBLES [evals] (es de T9–T12, no de D8).
+`init.sh` en HEAD `6a22a4ef`: EXIT 0 (sustituido por §9 y §10).
 
 ## 9. Condiciones 1 y 2 de la review, pasada 2 (2026-12-14, solo tests y `progress/`)
 
@@ -185,12 +177,7 @@ FAILED tests/test_f137_t8_equivalentes.py::test_f137_t8_frontera_fuera_del_domin
 1 failed, 3 passed in 4.04s
 ```
 Reclasificado (review pasada 3): **muerto por el test de frontera**, no equivalente; una campaña nueva lo daría muerto.
-Docstring de `test_f137_t8_equivalentes.py` y `mutacion_F-137.md` alineados. Comprobación (`cd services/albaranes-comun &&
-PYTHONPATH=<worktree>\services\albaranes-comun ../../.venv/Scripts/python -m pytest tests/test_f137_t8_equivalentes.py -q`):
-```
-....                                                                     [100%]
-4 passed in 2.57s
-```
+Docstring de `test_f137_t8_equivalentes.py` y `mutacion_F-137.md` alineados. La misma orden en el worktree: `4 passed in 2.57s`.
 
 **C2 (`2a88ecaa`), límite inferior de D8.** Caso «obra 071» con lectura `0071` en
 `test_f137_r9_paso_3_sin_limite_o_con_otra_clave_no_casa`. Con la regex mutada a `0[0-9]{2,3}` (copia de comun del
@@ -207,6 +194,20 @@ Con el código actual, la misma orden en el worktree: `12 passed, 88 deselected 
 46 skipped`; sv1 514, sv2 629, sv3 1621, sv4 2562, sv5 149, sv6 731, sv9 1219, comun 1593; `PUERTA COBERTURA: 100.0%
 de 51 líneas`; `PUERTA TAMAÑO` dentro; `PUERTA CARRIL: N/A`; `CAPA E2E: N/A`; único aviso, RUTAS SENSIBLES [evals]
 (T11/T12, de pago).
+
+## 10. T11b: acotar el prompt (2026-12-15, `fe5cf02f` estado, `7aa1a322` prompt+test)
+
+GEN-003: con la rama, IA1 leía como precio el número manuscrito (decisión del humano: no lo es; F-140). Una viñeta tras
+R4, sin tocar ninguna frase fijada por la spec (R4/R5 piden contenido, no prohíben más texto; spec sin cambios):
+`+ - Esta regla solo decide cabecera.obra_codigo y codigo_imputacion: no cambia cómo se leen el precio, el importe, la cantidad ni los descuentos.`
+Test `test_f137_r4_la_regla_se_acota_a_obra_e_imputacion_justo_tras_su_vineta` (una vez, justo tras R4, sin
+«precio(s) manuscrito(s)»); la frase entra en `FRASES_SECCION`, así R7 la exige en fase 1 y en los 4 de fase 2. RED
+(`cd services/albaranes-api && pytest tests/test_f137_prompt_obras_contenedor.py -q`, antes del prompt): `6 failed, 20
+passed`, `E assert 0 == 1` (`seccion.count(FRASE_ACOTA_R4)`). VERDE con f051/f064/f048_r16: `83 passed in 10.01s`.
+**`init.sh` (HEAD `7aa1a322`): EXIT 1**, dos KO ajenos al cambio: sv1 `test_f048_r38_la_ruta_por_defecto_la_confirma_git`
+(`evals/inputs` del worktree es un enlace al árbol principal, creado el 14-12; `Path.resolve()` sale del repo y
+`git check-ignore` da False) y sv3 `test_f073_r14_paso2_..._3543_proveedores` (tope de 10 s: 10,7 s con carga; solo,
+`77 passed in 11.82s` el fichero). Resto: raíz 3751, sv2 630, sv4 2562, sv5 149, sv6 731, sv9 1219, comun 1593; COBERTURA 100 %.
 
 ## Evidencias
 
