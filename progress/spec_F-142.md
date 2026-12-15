@@ -93,3 +93,12 @@ reescribe solo). Servicios: comun, sv3, sv4. Tamaño: requirements 121/150, desi
 
 Los scripts de solo lectura están en el scratchpad de la sesión (`f142/f142*.py`, con `cx.read_only = True`). Solo
 se leyeron cabeceras, recuentos e ids: ningún importe. La consulta de Log Analytics se filtró por el `document_id`.
+
+## init.sh en el worktree (2026-12-15)
+
+Comando: `PYTHONPATH=…\albaranes-F-142\services\albaranes-comun bash harness/init.sh`. Resultado: **rojo, por un solo
+test que falla de forma intermitente y no tiene que ver con esta spec**: `tests/test_f059_ejecucion.py::
+test_f059_r9_timeout_mata_el_arbol_y_no_es_rojo` (no apareció `nieto.pid`; los tests de la raíz tardaron 25 min con la
+máquina cargada por otros agentes). Relanzado solo, `tests/test_f059_ejecucion.py` da **98 passed**. Todos los
+servicios en verde (comun 1489 passed) y las puertas OK (tamaño 121/150 y 196/250). La rama solo cambia documentación.
+Junctions creadas: `.venv` y `services/albaranes-front/.venv`, que apuntan a las del árbol principal.
