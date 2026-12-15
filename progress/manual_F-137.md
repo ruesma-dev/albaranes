@@ -58,3 +58,27 @@ pasada sobre el HEAD `b763a7c6` da `fuera_de_lista` para ese número, y repite i
   no es de F-137.
 - `cargar_fixtures(evals/fixtures, "IA1")`: 61 casos, FER-005 con 12 líneas, todas `30`, obra `VAR`. El runner
   determinista no evalúa IA1 (solo IA3, IA4 y E2E); la evaluación de IA1 es T11, de pago.
+
+## T11 y T12 (2026-12-15, de pago; gemini-4-argon y gpt-6.1-sol)
+
+Pasada completa (59 casos, IA1 e IA2) en `dev` (`0bc12607`) y en la rama (`f7b13248`), más dos repeticiones (solo IA1)
+de los 7 casos con fallos críticos distintos entre `dev` y la rama, y 3 repeticiones de T12 sobre los 6 de residuos que
+cambiaban de obra. Informes con valores fuera del repo; aquí solo recuentos.
+
+| Caso | Críticos en `dev` (r1/r2/r3) | Críticos en la rama (r1/r2/r3) | Lectura |
+|---|---|---|---|
+| FER-005 (Discoin) | — (sin fixture en `dev`) | 1/0/0, número de albarán | ruido; obra VAR y `30` en las 12 líneas en las 3 |
+| ALQ-001 | 1/1/1 (CIF) | 2/1/2 (CIF + cantidad de una hora manuscrita) | dudoso: cantidad 2/3 en la rama, 0/3 en `dev` |
+| FER-004 | 1/1/1 | 0/1/1 | ruido (número de albarán) |
+| GEN-003 | 1/1/1 (CIF) | **5/5/5** (CIF + precio e importe en 2 líneas) | **efecto del prompt**: la rama lee como precio lo escrito a mano en la columna NETO; el libro espera precio nulo |
+| RES-003 | 0/1/1 | 1/1/1 | ruido (número de albarán) |
+| RES-005 | 1/1/1 | 2/1/1 | ruido (CIF 1/3) |
+| RES-012 | 1/1/1 | 0/0/1 | ruido (número de albarán) |
+
+T12: ningún caso pasa a VAR ni a POSTV2; FER-005 sale VAR solo en la rama. Los 6 de residuos que difieren en r1 salen
+**inestables** con 3 repeticiones (RES-003 y RES-014 en `dev`; RES-017 en la rama; RES-007, RES-012 y RES-016 en las
+dos): ruido del modelo, no del prompt.
+
+**Veredicto: T11 no pasa por GEN-003** (crítico nuevo y estable). R19: no se despliega hasta que el humano decida.
+T12 pasa. Observación aparte: en la pasada de `dev` el enderezado del preproceso de sv2 falla en casi cada albarán
+(`deskew fallo ... sin rotar`); es anterior a F-137.
