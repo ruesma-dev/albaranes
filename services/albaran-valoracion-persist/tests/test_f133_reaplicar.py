@@ -19,6 +19,10 @@ from __future__ import annotations
 
 import json
 
+from ruesma_comun.edicion_manual import es_fila_manual
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
 from application.services.valoracion_directa import ValoracionDirectaBuilder
 from domain.models.valuation_envelope import (
     AlbaranLineContextDto,
@@ -27,9 +31,6 @@ from domain.models.valuation_envelope import (
     ValuationEnvelope,
     ValuationEnvelopeMeta,
 )
-from ruesma_comun.edicion_manual import es_fila_manual
-from sqlalchemy import text
-from sqlalchemy.orm import Session
 from tests.test_f106_reaplicar import (
     DOC,
     _cab,
@@ -174,3 +175,80 @@ def test_f133_r17_revalorar_con_contrato_sustituye_las_automaticas_y_conserva_la
     assert por_blanca[702]["edicion_manual_json"] is not None
     cab = _cab(motor)
     assert cab["contrato_codigo"] == "C1" and cab["status"] == "ok"
+
+
+# =================================================================== #
+# T19 · R34 y R17 con las sintéticas de la directa (caracterización)
+# =================================================================== #
+def _sobre_con_hormigon():
+    """701 es una base de hormigón (S1 por año y S3 por árido 12); 702 y 704, no."""
+    from ruesma_comun.contratos.contexto_linea import ContextoLinea
+
+    sobre = _sobre_sin_importes()
+    sobre.meta.fecha_albaran = "2026-03-10"
+    sobre.context.lineas_albaran[0].descripcion = "HA-25/B/12/XC2"
+    sobre.context.lineas_albaran[0].contexto_linea = ContextoLinea(tipo_familia="hormigon", rol_linea="base")
+    return sobre
+
+
+def _valorar_hormigon_sin_contrato(motor):
+    cabecera, filas = ValoracionDirectaBuilder().construir(_sobre_con_hormigon(), DOC)
+    return _repo(motor).replace_valuation(header=cabecera, lines=filas)
+
+
+def _sinteticas_de(motor):
+    return sorted((f for f in _filas(motor) if f["line_kind"] == "synthetic_modifier"),
+                  key=lambda f: f["modifier_source"])
+
+
+def _editar_fila(motor, fila_id, campos, **columnas):
+    """``_editar`` de F-106 por id de fila (las sintéticas no tienen blanca propia)."""
+    from ruesma_comun.edicion_manual import registrar_edicion
+
+    antes = next(f for f in _filas(motor) if f["id"] == fila_id)
+    edicion = registrar_edicion(antes.get("edicion_manual_json"), fila_antes=antes,
+                                fila_despues={**antes, **columnas}, campos=campos)
+    asignaciones = ", ".join(f"{c} = :{c}" for c in columnas)
+    with motor.begin() as c:
+        c.execute(text(f"UPDATE albaran_line_valuations SET {asignaciones}, edicion_manual_json = :e "
+                       "WHERE id = :i"), {**columnas, "e": edicion, "i": fila_id})
+
+
+def test_f133_r17_sinteticas_de_la_directa_no_cuentan_como_puestas_a_mano():
+    motor = _motor()
+    _valorar_hormigon_sin_contrato(motor)
+    sint = _sinteticas_de(motor)
+    assert [(f["modifier_source"], f["parent_merge_line_id"]) for f in sint] == [
+        ("codigo_producto", 701), ("year_albaran", 701)]
+    assert all(f["importe_calculado"] == 0.0 for f in sint)
+    assert not any(_es_manual(motor, f) for f in sint)
+
+
+def test_f133_r34_sintetica_sin_tocar_se_sustituye_al_revalorar_con_contrato():
+    motor = _motor()
+    _valorar_hormigon_sin_contrato(motor)
+
+    _valorar(motor, [_linea(701, matched=505, precio=5.0, dto=None), _linea(704)], contrato="C1")
+
+    assert _sinteticas_de(motor) == []
+    assert sorted(f["merge_line_id"] for f in _filas(motor)) == [701, 704]
+    assert _cab(motor)["contrato_codigo"] == "C1"
+
+
+def test_f133_r34_sintetica_editada_se_reaplica_sobre_su_pareja_al_revalorar_sin_contrato():
+    motor = _motor()
+    _valorar_hormigon_sin_contrato(motor)
+    arido = next(f for f in _sinteticas_de(motor) if f["modifier_source"] == "codigo_producto")
+    _editar_fila(motor, arido["id"], {"precio_unitario"}, precio_unitario_final=12.0, importe_calculado=24.0)
+
+    _valorar_hormigon_sin_contrato(motor)
+
+    sint = _sinteticas_de(motor)
+    assert [(f["modifier_source"], f["parent_merge_line_id"]) for f in sint] == [
+        ("codigo_producto", 701), ("year_albaran", 701)]           # sin duplicar
+    nueva_arido, anio = sint
+    assert nueva_arido["precio_unitario_final"] == 12.0
+    assert nueva_arido["importe_calculado"] == 24.0                 # 2 × 12, recalculado (F-106)
+    assert nueva_arido["edicion_manual_json"] is not None
+    assert anio["importe_calculado"] == 0.0 and anio["edicion_manual_json"] is None
+    assert _cab(motor)["total_valorado"] == 24.0
