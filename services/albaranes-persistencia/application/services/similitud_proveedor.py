@@ -22,7 +22,9 @@ import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from ruesma_comun.proveedores import normalizar_cif
+# F-142 · R27: ``distancia_edicion`` vive en comun (sv4 la usa al sugerir
+# alias); aquí se reexporta con el mismo nombre y la misma conducta.
+from ruesma_comun.proveedores import distancia_edicion, normalizar_cif
 
 #: R2 · formas jurídicas (lista cerrada): no identifican a nadie.
 FORMAS_JURIDICAS: frozenset[str] = frozenset(
@@ -62,25 +64,6 @@ def palabras_razon_social(texto: str | None) -> tuple[str, ...]:
         p for p in sin_acentos.split()
         if len(p) > 1 and p not in FORMAS_JURIDICAS and p not in PALABRAS_VACIAS
     )
-
-
-def distancia_edicion(a: str, b: str) -> int:
-    """Distancia de Levenshtein (inserciones, borrados y sustituciones).
-
-    La única de sv3 (R8): desempata por CIF en el candidato claro (F-062 ·
-    R4) y aproxima palabras en ``similitud_razon_social`` (R5).
-    """
-    anterior = list(range(len(b) + 1))
-    for i, ca in enumerate(a, start=1):
-        actual = [i]
-        for j, cb in enumerate(b, start=1):
-            actual.append(min(
-                anterior[j] + 1,
-                actual[j - 1] + 1,
-                anterior[j - 1] + (ca != cb),
-            ))
-        anterior = actual
-    return anterior[-1]
 
 
 def _casa(palabra: str, texto_otro: str, palabras_otro: tuple[str, ...]) -> bool:
