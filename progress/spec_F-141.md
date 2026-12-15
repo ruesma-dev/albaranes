@@ -1,78 +1,127 @@
-# F-141 · spec escrita (2026-12-15) — resumen para el humano
+# F-141 · spec rehecha (2026-12-15) — resumen para el humano
 
 Spec: `specs/F-141-traer-lineas-contrato/` (rama `feature/F-141-traer-lineas-contrato`, worktree `../albaranes-F-141`).
-Estado `spec_ready`, rigor `critico` (crea filas con importe que sv9 registra en Sigrid), prioridad 0, solo **sv4**.
-
-## Qué pasa hoy (medido en producción, solo lectura)
-
-- Cada albarán guarda **su propia copia** del contrato. CTSB26/0844 está copiado 8 veces en 6 albaranes. El del caso
-  (`4a917048-…`) tiene 3 copias de 3 líneas.
-- La ficha rellena «Traer líneas contrato» con las líneas de ese **código** en **cualquier** albarán. Fusiona las
-  iguales y se queda con la primera: en el caso, la 42254, de la copia del albarán `5facfeef-…`.
-- Al «Incorporar», sv4 solo admite líneas de la copia de **este** albarán ⇒ 0 filas ⇒ 400. Falla en cuanto el contrato
-  está en dos albaranes (75 contratos hoy).
-- **Lo que guardamos sí es la tabla de detalle de Sigrid**, completa, con partida y nombre de partida. Comparado con
-  el datamart: CTSU24/0410 tiene 153 líneas, y los otros 7 contratos coinciden línea a línea en número. No falta nada
-  que traer de Sigrid. La ficha solo enseña partida, descripción y precio, y fusiona las que coinciden.
-- «Origen ✎» y el «+» usan la misma lista y no comprueban nada: no fallan, pero casan la fila con la copia de otro
-  albarán.
+Estado `spec_ready`, rigor `critico`, prioridad 0. Servicios: **sv3, sv4, sv5 y comun**. sv6 y sv9 no cambian de código.
+Tu respuesta: «las líneas del contrato son independientes del albarán» → **opción (b)**, todo dentro de esta spec.
 
 ## Qué cambia
 
-1. La ficha ofrece **solo las líneas de la copia de este albarán** (la última traída de Sigrid, si hay varias),
-   **todas**, sin fusionar, en el orden de Sigrid.
-2. Cada línea se ve como en Sigrid y su Excel: partida, descripción, precio/unidad, Uds., Pdte. y nombre de partida.
-   El filtro busca también por nombre de partida.
-3. «Incorporar» funciona siempre: una línea de la copia de otro albarán se casa con la misma línea (mismo `ctrpro`)
-   de este. Si alguna no se puede resolver, 400 con «Recarga la ficha» y no se crea ninguna fila (todo o nada).
-4. «Origen ✎» y el «+» de una blanca hacen lo mismo.
-5. Tests de regresión con el caso de varios albaranes con el mismo contrato, y con varias copias en el mismo albarán.
+1. **Un contrato es una sola fila**, como en Sigrid. Su identidad es el `ctr.ide` y, si falta, el trío código + CIF +
+   obra. Ojo: el código **solo no basta**, porque en Sigrid hay 435 códigos repetidos con otro proveedor u obra.
+   **Una línea es una sola fila por `ctrpro`.** Se reutilizan las dos tablas de hoy, sin renombrar, para no tocar las
+   ~20 consultas que leen la línea por su id (sv4, sv6 y sv9).
+2. **El albarán ya no copia el contrato: lo referencia.** Va en una tabla nueva de vínculos, documento ↔ contrato.
+   Borrar o reprocesar un albarán solo borra sus vínculos.
+3. **sv3 refresca sin duplicar.** Si el contrato existe, lo actualiza; si no, lo crea. Las líneas se actualizan en su
+   sitio, sin cambiar su id. Las que desaparecen de Sigrid se marcan de baja y no se borran. Un acierto de la caché solo
+   vincula. Esto **resuelve por diseño el fallo del PDF reutilizado**, así que ya no hay F-142.
+4. **La lectura «contratos de este albarán» vive en un solo sitio de comun**, que usan sv3, sv4 y sv5.
+5. **La ficha**: «Traer líneas contrato» ofrece **todas** las líneas del contrato, sin fusionar, en el orden de Sigrid.
+   Cada una se ve como en su Excel: partida, descripción, precio/unidad, Uds., Pdte. y nombre de partida.
+   «Incorporar» funciona siempre. «Origen ✎» y el «+» validan igual: una línea que no es del contrato del albarán
+   devuelve 400 «Recarga la ficha» y no crea nada.
+6. **sv5** lee el contrato del albarán, no «el más reciente del código», y no pasa a la IA las líneas de baja.
+7. **Trazabilidad**: si cambia un precio en Sigrid, las filas ya valoradas o aprobadas **no cambian**, porque guardan
+   su propio precio de contrato, el final, el importe, la unidad y la partida. La ficha avisará en la fila: «El
+   contrato ha cambiado desde la valoración: entonces X, ahora Y».
 
-## Decisiones (design §9). Recomendada la (a) en todas
+## Datos medidos hoy (producción, solo lectura, recuentos)
+
+| Concepto | Hoy | Tras migrar |
+|---|---|---|
+| Cabeceras | 1.005 (749 sin `ctr.ide`) | 109 contratos |
+| Líneas | 31.046 | 2.897 |
+| Vínculos | — | unos 881 |
+
+- Todas las líneas tienen su `ctrpro`.
+- De 2.016 líneas repetidas, ninguna difiere en precio, descripción, unidad ni Uds.; 4 difieren en partida.
+- Hay 678 filas casadas: 631 en albaranes aprobados y 621 con alta. Todas guardan su precio de contrato.
+
+## Fases
+
+| Fase | Qué | Quién |
+|---|---|---|
+| 1 | Todo el código. Lee **de los dos lados** (vínculos y copias viejas), así que funciona antes y después de migrar | Despliegue: sv3 → sv5 → sv4 |
+| 2 | Migración de las copias | MANUAL tuya (abajo) |
+| 3 | Limpieza: solo vínculos y fuera `document_id`. Una semana después, borrar el respaldo | Despliegue: sv3 → sv5 → sv4, y una orden tuya |
+
+## Tarea MANUAL de migración (fase 2)
+
+Script `services\albaranes-persistencia\scripts\unificar_contratos_f141.py`. Hace todo en **una transacción**, con las
+tablas bloqueadas (espera 10 s como mucho y, si no consigue el bloqueo, aborta). Pasos:
+1. Guarda un **respaldo** en tablas `f141_respaldo_*`.
+2. Vincula cada albarán a su contrato canónico.
+3. Reapunta las 678 filas a la línea conservada del mismo `ctrpro`, sin tocar ninguna otra columna.
+4. Borra las copias y crea los índices únicos.
+5. Comprueba los controles: mismas filas casadas, mismo `ctrpro` por fila (lo que manda sv9) y ningún duplicado. Si
+   uno falla, hace `ROLLBACK` y dice cuál.
+Es idempotente: una segunda pasada no cambia nada.
+
+En una consola con las `PG_*` de Azure (como `bloq.ps1`):
+
+```powershell
+python services\albaranes-persistencia\scripts\unificar_contratos_f141.py --dry-run
+# el líder revisa los recuentos; si cuadran:
+python services\albaranes-persistencia\scripts\unificar_contratos_f141.py --aplicar --confirmo unificar
+```
+
+Antes, el líder la prueba en local sobre una copia de la BBDD (T17). El `pg_dump` lo sacas tú y nunca entra al
+repositorio. Para deshacer: `--restaurar`. Para el borrado de la fase 3: `--borrar-respaldo --confirmo unificar`.
+
+## Orden de despliegue
+
+1. **Fase 1**: `.\infra\deploy.ps1 -Only sv3`, luego `-Only sv5` y `-Only sv4`, con `.\infra\check_deploy.ps1` tras
+   cada uno. Con sv3 nuevo y los otros aún viejos no se rompe nada: sv5 y la ficha vieja buscan por código.
+2. **Fase 2**: la migración de arriba, cuando la fase 1 lleve un día sana (P4).
+3. **Fase 3**: los mismos tres despliegues, solo tras comprobar la migración (T21).
+4. sv6 y sv9 no se despliegan.
+
+## Decisiones (design §13). Recomendada la (a) en todas
 
 | | Decisión | Recomendado |
 |---|---|---|
-| D1 | De dónde salen las líneas | (a) la copia de este albarán (no todas las copias; no leer en vivo de Sigrid) |
-| D2 | Línea pedida de la copia de otro albarán | (a) casarla con la misma línea de la copia de este (frente a rechazarla) |
-| D3 | Orden | (a) el de Sigrid (frente a partida y descripción, como hoy) |
+| D1, D2, D6 | **Retiradas** (copia vigente, resolver copias ajenas, F-142) | — |
+| D3 | Orden de las líneas | (a) el de Sigrid |
 | D4 | Qué enseña cada línea | (a) partida, descripción, precio/unidad, Uds., Pdte. y nombre de partida |
-| D5 | «Origen ✎» y el «+» | (a) misma lista y misma resolución |
-| D6 | Las copias de más que crea sv3 | (a) feature aparte de sv3 (F-142); (b) meter el arreglo de sv3 aquí |
+| D5 | «Origen ✎» y el «+» | (a) misma lista y misma validación |
+| D7 | Dónde vive el contrato único | (a) las dos tablas de hoy deduplicadas más la tabla de vínculos (no tablas nuevas ni la caché) |
+| D8 | Identidad | (a) `ctr.ide` y, sin él, código + CIF + obra (no el código solo) |
+| D9 | Línea que desaparece de Sigrid | (a) marcarla de baja y no ofrecerla (ni borrar ni dejar como hoy) |
+| D10 | Trazabilidad | (a) basta con lo que guarda la fila, más el aviso en la ficha (sin histórico ni versiones) |
+| D11 | Transición | (a) tres fases leyendo de los dos lados (no una parada única) |
+| D12 | Qué contrato lee sv5 | (a) el del albarán |
+| D13 | La caché `contratos_cache` | (a) se queda; retirarla, en otra feature |
 
 ## Preguntas
 
-- **P1.** Las líneas de Sigrid sin precio (p. ej. «CANON MEDIOAMBIENTAL…») se ofrecen. La fila nace sin importe y no
-  se aprueba hasta ponerle precio. ¿Vale, o fuera del panel, o con importe 0 como F-118?
-- **P2.** sv5 casa 307 de 673 filas con la copia de otro albarán: elige la copia más reciente del código, de cualquier
-  albarán. El alta no se rompe (el `ctrpro` es el mismo). ¿Abrimos una feature para medir si cambia algún precio?
-- **P3.** En BBDD solo queda una fila creada con «Traer líneas contrato», de octubre. ¿Lo usaba la administrativa y le
-  fallaba, o lo usa poco?
+- **P1.** Las líneas sin precio (p. ej. «CANON MEDIOAMBIENTAL…») se ofrecen y la fila no se aprueba sin precio. ¿Vale?
+  ¿O mejor fuera del panel, o con importe 0 como F-118?
+- **P2.** Resuelta por diseño: sin copias, sv5 ya no puede casar con la de otro albarán.
+- **P3.** Solo queda una fila creada con «Traer líneas contrato», de octubre. ¿La administrativa lo usaba y le fallaba?
+- **P4.** ¿Cuándo migramos? Propuesta: fuera de horario, tras un día de la fase 1 sana.
 
 ## Riesgos
 
-- Una ficha abierta antes del despliegue manda ids viejos: con D2 = (a) se resuelven solos.
-- La copia de este albarán puede tener un precio más viejo que la de otro si cambió en Sigrid. Es el mismo que usa su
-  valoración. «Guardar y volver a buscar» la refresca.
+- Un cambio de precio en Sigrid se verá en las fichas de todos los albaranes de ese contrato. No cambia filas ni altas,
+  y la ficha lo avisa.
+- Tras migrar, **no se puede volver a una imagen de sv3 anterior a la fase 1** sin `--restaurar` antes.
+- Una ficha abierta antes de migrar manda ids borrados: 400 «Recarga la ficha», sin crear nada.
+- La migración escribe en `albaran_line_valuations`, que es de sv6. Es una excepción de una sola vez y queda anotada.
+- `critico`: fase RED, cobertura y mutación en dos campañas, una por fase de código.
 
-## Fuera de alcance
+## Frontera
 
-- **sv3 duplica la copia en cada reprocesado** (causa encontrada). La rama que reutiliza el PDF de
-  `contrato_enrichment_service.py` (~l. 338) pierde el `sigrid_ide`, y la cabecera se inserta de nuevo en vez de
-  actualizarse. Hay 742 cabeceras así desde septiembre y 100 pares albarán-contrato con copias de más. El arreglo es una
-  línea; limpiar lo creado escribe en producción. Propuesta: F-142 (D6).
-- sv5 (P2), leer en vivo de Sigrid y refrescar «Pdte.».
-
-## Verificación MANUAL
-
-T9 (líder, local con Azurite), T10 (humano: `.\infra\deploy.ps1 -Only sv4` y `.\infra\check_deploy.ps1`), T11 (líder,
-producción en solo lectura: tras desplegar, la ficha del caso ofrece 44076–44078, de la copia 1336, y la fila creada
-cuelga de esa copia).
+Sí. Cambia el esquema de la BBDD `albaranes`: tabla de vínculos, columna de baja, unicidad y `document_id` obsoleto. La
+migración escribe en producción, en el servidor compartido, solo en esa BBDD. Ningún otro proyecto lee estas tablas.
+T25 actualiza `azure-apps/albaranes.md` en un commit aparte; el push lo haces tú.
 
 ## Notas para el líder
 
-- Lecturas hechas: BBDD `albaranes` con `scratchpad/f141/f141*.ps1` (patrón de `bloq.ps1`, `read_only`, solo
-  recuentos e ids) y datamart con `bbdd-ruesma-azure` (recuentos). No se escribió nada ni se copiaron las capturas.
-- `priority` 0, para que quede por delante de F-136 y F-128 (las dos tienen 1).
-- Worktree: *junctions* `.venv` y `services/albaranes-front/.venv` hacia las del árbol principal. Quítalas con
-  `cmd /c rmdir` antes de `git worktree remove`.
-- `init.sh` en verde en el worktree (con `PYTHONPATH` a la comun del worktree); puerta de tamaño: 112/150 y 223/250.
+- Lecturas hechas en solo lectura:
+  - BBDD `albaranes` con `scratchpad/f141/f141d.ps1` (patrón de `bloq.ps1`, `read_only`, solo recuentos).
+  - Datamart con `bbdd-ruesma-azure`: unicidad de `codigo_contrato` en `compras.contratos`.
+- No se escribió nada ni se copiaron las capturas.
+- `init.sh` en verde en el worktree (con `PYTHONPATH` a la comun del worktree): 3751 passed, 46 skipped; puerta de tamaño 146/150 y 250/250.
+- `features.json`: servicios `sv3-persistencia`, `sv4-front`, `sv5-valoracion-api` y `comun`. `BACKLOG.md`
+  regenerado.
+- La fase 3 depende de la migración en producción. La feature no pasa a `done` hasta T27.
