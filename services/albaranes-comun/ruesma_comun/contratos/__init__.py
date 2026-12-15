@@ -7,6 +7,11 @@ ruta interna de cada modulo.
 """
 from ruesma_comun.contratos.clasificacion import ClasificacionAlbaran
 from ruesma_comun.contratos.contexto_linea import ContextoLinea
+from ruesma_comun.contratos.del_documento import (
+    SQL_IDS_CONTRATOS_DEL_DOCUMENTO,
+    contrato_del_documento,
+    ids_contratos_del_documento,
+)
 from ruesma_comun.contratos.origen_datos import (
     MOTIVO_REVISION_OBRA_CORREO_AMBIGUA,
     MOTIVO_REVISION_OBRA_CORREO_DISTINTA,
@@ -21,10 +26,13 @@ __all__ = [
     "MOTIVOS_REVISION_ORIGEN",
     "MOTIVO_REVISION_OBRA_CORREO_AMBIGUA",
     "MOTIVO_REVISION_OBRA_CORREO_DISTINTA",
+    "SQL_IDS_CONTRATOS_DEL_DOCUMENTO",
     "ClasificacionAlbaran",
     "ContextoLinea",
     "OrigenCampo",
     "OrigenDatos",
+    "contrato_del_documento",
     "contrato_es_del_albaran",
+    "ids_contratos_del_documento",
     "normalizar_codigo",
 ]

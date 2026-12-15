@@ -333,11 +333,13 @@ def test_f117_r11_docstring_de_la_funcion():
 # R12 · versión 0.14.0 y exportada desde ruesma_comun.sigrid
 # ------------------------------------------------------------------ #
 def test_f117_r12_version_0140():
-    assert ruesma_comun.__version__ == "0.14.0"
+    # F-141 sube a 0.15.0 (su test exige la exacta): desde 0.14.0, nunca menos,
+    # como hizo F-117 con el de F-111. Paquete y pyproject, iguales.
+    assert tuple(int(x) for x in ruesma_comun.__version__.split(".")) >= (0, 14, 0)
     pyproject = (Path(ruesma_comun.__file__).resolve().parents[1] / "pyproject.toml").read_text(
         encoding="utf-8"
     )
-    assert 'version = "0.14.0"' in pyproject
+    assert f'version = "{ruesma_comun.__version__}"' in pyproject
 
 
 def test_f117_r12_exportada():
