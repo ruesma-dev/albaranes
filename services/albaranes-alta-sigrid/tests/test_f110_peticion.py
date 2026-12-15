@@ -198,7 +198,9 @@ def test_f110_r8_detras_del_de_f106_y_sin_repetirlo():
 
 
 def test_f110_r8_sin_cantidad_solo_el_motivo_de_cantidad():
-    linea = _cecois(cantidad_albaran=None)
+    # (F-143 R13) Con la Q nula la fila es incompleta y se omite: el caso
+    # sigue vivo con Q 0 (y sin P, para que F-106 no la dé por no cuadrada).
+    linea = _cecois(cantidad_albaran=0.0, precio_unitario_final=None)
     assert validar_y_construir(datos(linea), ENCENDIDA, HOY, USU) == [
         Motivo("cantidad_no_valida", "", "7"),
     ]

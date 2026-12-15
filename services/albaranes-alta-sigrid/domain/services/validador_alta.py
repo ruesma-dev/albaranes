@@ -18,8 +18,10 @@ Sin motivos, devuelve la :class:`PeticionAlbaran` del modo extendido de
   ``fecha_albaran`` ``AAAAMMDD`` y ``empide`` (F-069: el del documento, lo
   resuelve el servicio y llega aquí; nulo = defecto de sigrid-api). Nunca ``lineas_recibidas`` ni
   ``naturaleza`` (H34).
-- Una línea por cada línea con importe ≠ 0 (R13), por ``line_index`` y las que
-  no lo tienen al final por ``id`` (H26). **Vinculada** (casa con una línea del
+- Una línea por cada línea con importe ≠ 0 (R13) que no esté incompleta
+  (F-143 R13: Q o importe nulos; se omite y queda el aviso
+  ``linea_sin_cantidad_o_importe``, R14), por ``line_index`` y las que no lo
+  tienen al final por ``id`` (H26). **Vinculada** (casa con una línea del
   contrato de la valoración con ``sigrid_ide`` y sin derivada): ``ctrpro_ide``
   y la cantidad convertida, sin ``unidad`` ni ``descripcion`` (H7) e ignorando
   ``producto_sigrid`` (R43). **Sin vincular**: producto efectivo (elegido o por
@@ -52,11 +54,12 @@ from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
 from ruesma_comun.alta_sigrid import (
-    es_linea_a_registrar,
     es_linea_vinculada,
+    falta_de_linea,
     linea_a_sigrid,
     producto_efectivo,
     productos_admitidos,
+    va_a_sigrid,
 )
 from ruesma_comun.importes import clasificar_descuento, cuadra_linea, importe_de_linea
 from ruesma_comun.obras import canonizar_codigo_obra
@@ -158,8 +161,9 @@ def _cod_obra(cab: CabeceraAlta) -> str:
     return canonizar_codigo_obra(cab.obra_codigo) or ""
 
 
-def _con_importe(linea: LineaAlta) -> bool:
-    return es_linea_a_registrar(linea.importe_calculado)
+def _va_a_sigrid(linea: LineaAlta) -> bool:
+    """(F-143 R13) ``va_a_sigrid`` de comun: a registrar y no incompleta."""
+    return va_a_sigrid(linea.cantidad_albaran, linea.cantidad_convertida, linea.importe_calculado)
 
 
 def es_vinculada(linea: LineaAlta, contrato: str | None) -> bool:
@@ -194,15 +198,45 @@ def _fecha(texto: str | None) -> date | None:
         return None
 
 
+def _clave_peticion(linea: LineaAlta) -> tuple[int, int, int]:
+    """Orden de la petición (H26): por ``line_index`` y, las que no lo tienen,
+    al final por ``id``."""
+    if linea.merge_line_id is not None and linea.line_index is not None:
+        return (0, linea.line_index, linea.id)
+    return (1, linea.id, 0)
+
+
 def lineas_a_registrar(datos: DatosAlta) -> list[LineaAlta]:
-    """Las de importe no nulo y ≠ 0 (R13), en el orden de la petición (H26)."""
+    """Las que van a Sigrid (R13; F-143 R13: importe no nulo y ≠ 0 y no
+    incompletas), en el orden de la petición (H26)."""
+    return sorted((l for l in datos.lineas if _va_a_sigrid(l)), key=_clave_peticion)
 
-    def clave(linea: LineaAlta) -> tuple[int, int, int]:
-        if linea.merge_line_id is not None and linea.line_index is not None:
-            return (0, linea.line_index, linea.id)
-        return (1, linea.id, 0)
 
-    return sorted((l for l in datos.lineas if _con_importe(l)), key=clave)
+#: (F-143 R14) Código del aviso de una fila incompleta que no se mandó.
+AVISO_LINEA_SIN_DATOS = "linea_sin_cantidad_o_importe"
+
+
+def lineas_sin_datos(datos: DatosAlta) -> list[tuple[LineaAlta, str]]:
+    """(F-143 R13) Las filas incompletas (Q o importe nulos), que no van en la
+    petición, con lo que les falta (``falta_de_linea`` de comun), en el orden
+    de la petición."""
+    faltas = (
+        (linea, falta_de_linea(
+            linea.cantidad_albaran, linea.cantidad_convertida, linea.importe_calculado,
+        ))
+        for linea in sorted(datos.lineas, key=_clave_peticion)
+    )
+    return [(linea, falta) for linea, falta in faltas if falta is not None]
+
+
+def avisos_lineas_sin_datos(datos: DatosAlta) -> tuple[dict, ...]:
+    """(F-143 R14) Un aviso ``linea_sin_cantidad_o_importe`` por fila
+    incompleta omitida, para ``avisos_json``: informativo, nunca motivo."""
+    return tuple(
+        {"codigo": AVISO_LINEA_SIN_DATOS, "referencia_linea": linea.referencia_linea,
+         "mensaje": falta}
+        for linea, falta in lineas_sin_datos(datos)
+    )
 
 
 def importes_por_referencia(datos: DatosAlta) -> dict[str, float]:

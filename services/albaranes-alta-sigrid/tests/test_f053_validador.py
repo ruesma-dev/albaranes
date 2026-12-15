@@ -138,7 +138,9 @@ def test_f053_r10_sin_lineas():
 
 
 def test_f053_r10_cantidad_no_valida():
-    for linea in (sin_vincular(3, cantidad_albaran=None), sin_vincular(3, cantidad_albaran=0.0),
+    # (F-143 R13) Con la Q nula la fila es incompleta: se omite y no da
+    # ``cantidad_no_valida`` (ver ``test_f143_alta``). Con Q 0, sí.
+    for linea in (sin_vincular(3, cantidad_albaran=0.0),
                   vinculada(3, cantidad_convertida=0.0)):
         assert _motivos(_validar(datos(linea))) == [Motivo("cantidad_no_valida", "", "3")]
 
