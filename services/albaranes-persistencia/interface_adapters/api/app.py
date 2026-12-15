@@ -63,6 +63,9 @@ from application.services.phase2_persistence_service import (
 from config.settings import Settings
 from infrastructure.clients.http_valuation_trigger import HttpValuationTrigger
 from infrastructure.database.phase2_ddl import apply_phase2_ddl
+from infrastructure.database.sqlalchemy_proveedor_alias_repository import (
+    SqlAlchemyProveedorAliasRepository,
+)
 from infrastructure.database import schema_contribution
 from infrastructure.database.session_factory import SessionFactory
 from infrastructure.database.sqlalchemy_albaran_repository import (
@@ -198,6 +201,9 @@ def build_app(settings: Settings) -> FastAPI:
             repository=repository,
             cache=contrato_cache,
             pdf_storage=document_storage,  # mismo storage cubre PDFs de contrato
+            # (F-142 · R17) Alias de proveedor: si el leído no tiene contrato
+            # en la obra, la búsqueda se repite con su alias.
+            alias=SqlAlchemyProveedorAliasRepository(session_factory),
             enabled=True,
         )
 

@@ -467,3 +467,61 @@ def test_f142_r10_repetir_la_busqueda_no_duplica_motivo_ni_nota(bbdd_r10):
         )).one()
     assert json.loads(motivos) == [f"proveedor_alias:{LEIDO}>{ALIAS}"]
     assert notas.count("[ALIAS] Proveedor") == 1
+
+
+# ------------------------------------------------------------------ #
+# R16, R17 (T7) · rutas que buscan contratos y composición
+# ------------------------------------------------------------------ #
+def test_f142_r16_reenrich_by_merge_id_aplica_el_alias():
+    """``MensajePersistencia(force=True)`` de sv4 ⇒ ``reenrich_by_merge_id``."""
+    from application.pipelines.persist_albaran_pipeline import PersistAlbaranPipeline
+
+    repo, cache, cliente, puerto, llamadas = _montar(sigrid=[_c_alias()])
+    pipeline = PersistAlbaranPipeline(
+        repository=repo, document_storage=None, normalizer=None,
+        contrato_enrichment_service=servicio(repo, cliente, cache=cache, alias=puerto),
+    )
+    assert pipeline.reenrich_by_merge_id(merge_document_id="d", force_refetch=True) is True
+    assert llamadas == [("sigrid", LEIDO), ("sigrid", ALIAS)]
+    assert repo.cif == ALIAS and repo.seleccion == "CTSU99/0001"
+
+
+def test_f142_r16_las_rutas_nueva_y_duplicado_pasan_por_el_mismo_servicio():
+    """Documento nuevo, duplicado y reenriquecido llaman al MISMO paso
+    (``_enrich_contratos_safely`` ⇒ ``enrich_merge_document``): el alias va
+    dentro del servicio y lo heredan las tres."""
+    import inspect as ins
+
+    from application.pipelines import persist_albaran_pipeline as modulo
+
+    fuente = ins.getsource(modulo.PersistAlbaranPipeline)
+    assert fuente.count("self._enrich_contratos_safely(") == 3
+    assert fuente.count("self._contrato_enrichment_service.enrich_merge_document(") == 1
+
+
+def test_f142_r16_refetch_del_portal_aplica_el_alias():
+    from application.services.contrato_refetch_service import ContratoRefetchService
+
+    repo, cache, cliente, puerto, _ = _montar(sigrid=[_c_alias()])
+    refetch = ContratoRefetchService(
+        enrichment=servicio(repo, cliente, cache=cache, alias=puerto), repository=repo,
+    )
+    resultado = refetch.refetch(document_id="d")
+    assert resultado.status == "found_single"
+    assert resultado.selected_contrato_codigo == "CTSU99/0001"
+    assert repo.cif == ALIAS and repo.origen == "alias"
+
+
+@pytest.mark.parametrize("modulo", ["interface_adapters/composition.py", "interface_adapters/api/app.py"])
+def test_f142_r17_los_dos_puntos_de_composicion_inyectan_el_puerto(modulo):
+    from pathlib import Path
+
+    fuente = " ".join(
+        (Path(__file__).resolve().parents[1] / modulo).read_text(encoding="utf-8").split()
+    )
+    assert "SqlAlchemyProveedorAliasRepository" in fuente
+    assert "alias=SqlAlchemyProveedorAliasRepository(session_factory)" in fuente
+    bloque = fuente.split("contrato_enrichment_service = ContratoEnrichmentService(", 1)[1]
+    assert "alias=SqlAlchemyProveedorAliasRepository(session_factory)" in bloque.split(
+        "enabled=True", 1
+    )[0]
