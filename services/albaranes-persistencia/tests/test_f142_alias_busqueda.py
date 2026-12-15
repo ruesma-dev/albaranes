@@ -1,0 +1,365 @@
+# tests/test_f142_alias_busqueda.py
+"""F-142 · R5–R7, R9, R11–R14 (T5) · búsqueda del contrato con alias en sv3.
+
+Orden (R5): caché con el leído → caché con cada alias → Sigrid con el leído →
+Sigrid con cada alias; se para en el primer paso que da contratos. Si sale
+por un alias, el merge pasa al alias ANTES de persistir los contratos (R7,
+R8) y el sello lleva el CIF efectivo (R9). Varios alias con contrato en el
+mismo paso ⇒ no se aplica ninguno (R11, D5). Sin red ni BBDD: dobles de
+``f142_dobles`` con el orden de llamadas registrado.
+"""
+from __future__ import annotations
+
+import logging
+
+import pytest
+from f142_dobles import (
+    ALIAS,
+    LEIDO,
+    NOMBRE_ALIAS,
+    NOMBRE_LEIDO,
+    OBRA,
+    OTRO_ALIAS,
+    Alias,
+    Cache,
+    Cliente,
+    RepoMem,
+    contrato,
+    servicio,
+)
+
+MOTIVO = f"proveedor_alias:{LEIDO}>{ALIAS}"
+
+
+def _c_alias(codigo="CTSU99/0001", **kw):
+    return contrato(codigo, ALIAS, nombre_proveedor=NOMBRE_ALIAS, **kw)
+
+
+def _montar(*, cache_hits=None, sigrid=(), alias=None, repo=None, error_con=None, con_cache=True):
+    llamadas: list = []
+    repo = repo or RepoMem()
+    cache = Cache(cache_hits, llamadas=llamadas) if con_cache else None
+    cliente = Cliente(sigrid, error_con=error_con, llamadas=llamadas)
+    puerto = alias if alias is not None else Alias({LEIDO: [ALIAS]})
+    return repo, cache, cliente, puerto, llamadas
+
+
+def _buscar(repo, cliente, cache, puerto, *, force=False):
+    return servicio(repo, cliente, cache=cache, alias=puerto).enrich_merge_document(
+        merge_document_id="d", force_refetch=force,
+    )
+
+
+# ------------------------------------------------------------------ #
+# R5 · orden de los pasos
+# ------------------------------------------------------------------ #
+def test_f142_r5_orden_completo_sin_contratos_en_ningun_paso():
+    puerto = Alias({LEIDO: [ALIAS, OTRO_ALIAS]})
+    repo, cache, cliente, puerto, llamadas = _montar(alias=puerto)
+
+    assert _buscar(repo, cliente, cache, puerto) == 0
+    assert llamadas == [
+        ("cache", LEIDO), ("cache", ALIAS), ("cache", OTRO_ALIAS),
+        ("sigrid", LEIDO), ("sigrid", ALIAS), ("sigrid", OTRO_ALIAS),
+    ]
+    assert repo.sellos == [(LEIDO, OBRA, "ninguno")]
+    assert repo.cif == LEIDO and repo.alias_aplicados == []
+
+
+def test_f142_r5_force_refetch_se_salta_los_dos_pasos_de_cache():
+    repo, cache, cliente, puerto, llamadas = _montar(
+        cache_hits={(OBRA, ALIAS): _c_alias()}, sigrid=[_c_alias("CTSU99/0002")],
+    )
+    assert _buscar(repo, cliente, cache, puerto, force=True) == 1
+    assert llamadas == [("sigrid", LEIDO), ("sigrid", ALIAS)]
+    assert repo.seleccion == "CTSU99/0002"
+
+
+def test_f142_r5_para_en_la_cache_del_alias_sin_ir_a_sigrid():
+    repo, cache, cliente, puerto, llamadas = _montar(
+        cache_hits={(OBRA, ALIAS): _c_alias()}, sigrid=[contrato("CTX/1", LEIDO)],
+    )
+    assert _buscar(repo, cliente, cache, puerto) == 1
+    assert llamadas == [("cache", LEIDO), ("cache", ALIAS)]
+
+
+def test_f142_r5_sin_cache_va_de_sigrid_leido_a_sigrid_alias():
+    repo, cache, cliente, puerto, llamadas = _montar(sigrid=[_c_alias()], con_cache=False)
+    assert _buscar(repo, cliente, cache, puerto) == 1
+    assert llamadas == [("sigrid", LEIDO), ("sigrid", ALIAS)]
+    assert repo.cif == ALIAS
+
+
+def test_f142_r5_el_puerto_se_consulta_con_el_leido_normalizado():
+    repo = RepoMem(cif=" b-10000001 ")
+    puerto = Alias({LEIDO: [ALIAS]})
+    _, cache, cliente, _, _ = _montar(sigrid=[_c_alias()])
+    _buscar(repo, cliente, cache, puerto)
+    assert puerto.consultas == [LEIDO]
+    assert repo.cif == ALIAS
+
+
+# ------------------------------------------------------------------ #
+# R6 · con contratos del leído, ningún alias
+# ------------------------------------------------------------------ #
+def test_f142_r6_hit_de_cache_del_leido_no_consulta_alias():
+    repo, cache, cliente, puerto, llamadas = _montar(
+        cache_hits={(OBRA, LEIDO): contrato("CTL/1", LEIDO, nombre_proveedor="CANON")},
+    )
+    assert _buscar(repo, cliente, cache, puerto) == 1
+    assert llamadas == [("cache", LEIDO)]
+    assert puerto.consultas == []
+    assert repo.sellos == [(LEIDO, OBRA, "encontrados")]
+    assert (repo.cif, repo.nombre, repo.seleccion) == (LEIDO, "CANON", "CTL/1")
+    assert repo.motivos == [] and repo.notas is None
+
+
+def test_f142_r6_sigrid_del_leido_no_consulta_alias():
+    repo, cache, cliente, puerto, llamadas = _montar(sigrid=[contrato("CTL/1", LEIDO), _c_alias()])
+    assert _buscar(repo, cliente, cache, puerto) == 1
+    assert llamadas == [("cache", LEIDO), ("cache", ALIAS), ("sigrid", LEIDO)]
+    assert ("sigrid", ALIAS) not in llamadas
+    assert (repo.cif, repo.seleccion, repo.origen_seleccion) == (LEIDO, "CTL/1", "auto_unico")
+    assert repo.alias_aplicados == [] and repo.sellos == [(LEIDO, OBRA, "encontrados")]
+
+
+def test_f142_r6_force_con_contratos_del_leido_no_consulta_el_puerto():
+    repo, cache, cliente, puerto, llamadas = _montar(sigrid=[contrato("CTL/1", LEIDO)])
+    _buscar(repo, cliente, cache, puerto, force=True)
+    assert puerto.consultas == [] and llamadas == [("sigrid", LEIDO)]
+
+
+# ------------------------------------------------------------------ #
+# R7, R9 · el contrato sale por el alias
+# ------------------------------------------------------------------ #
+def test_f142_r7_por_sigrid_aplica_el_alias_antes_de_persistir_y_usa_el_cif_efectivo():
+    repo, cache, cliente, puerto, _ = _montar(sigrid=[_c_alias()])
+
+    assert _buscar(repo, cliente, cache, puerto) == 1
+
+    assert repo.eventos[:2] == ["aplicar_alias", "replace_contratos"]
+    assert repo.alias_aplicados == [{
+        "cif": ALIAS, "nombre": NOMBRE_ALIAS, "motivo": MOTIVO,
+        "nota": repo.alias_aplicados[0]["nota"],
+    }]
+    assert (repo.cif, repo.nombre, repo.origen) == (ALIAS, NOMBRE_ALIAS, "alias")
+    assert [c.codigo_contrato for c in repo.contratos] == ["CTSU99/0001"]
+    assert (repo.seleccion, repo.origen_seleccion) == ("CTSU99/0001", "auto_unico")
+    assert cache.pdf_paths_pedidos == [ALIAS]
+    assert [c.cif_proveedor for c in cache.upserts] == [ALIAS]
+    assert repo.sellos == [(ALIAS, OBRA, "encontrados")]
+
+
+def test_f142_r7_por_cache_aplica_el_alias_copia_selecciona_y_sella():
+    repo, cache, cliente, puerto, _ = _montar(cache_hits={(OBRA, ALIAS): _c_alias()})
+
+    assert _buscar(repo, cliente, cache, puerto) == 1
+
+    assert repo.eventos == ["aplicar_alias", "replace_contratos"]
+    assert repo.cif == ALIAS and repo.origen == "alias"
+    assert repo.seleccion == "CTSU99/0001"
+    assert repo.nombre == NOMBRE_ALIAS
+    assert repo.sellos == [(ALIAS, OBRA, "encontrados")]
+
+
+def test_f142_r7_la_nota_dice_leido_alias_y_obra():
+    repo, cache, cliente, puerto, _ = _montar(sigrid=[_c_alias()])
+    repo_hdr = repo
+
+    class _ConCabecera:
+        proveedor_nombre = NOMBRE_LEIDO
+
+    repo_hdr.get_merge_header_for_resolution = lambda **_: _ConCabecera()
+    _buscar(repo, cliente, cache, puerto)
+
+    nota = repo.alias_aplicados[0]["nota"]
+    assert nota.startswith("[ALIAS] Proveedor: ")
+    assert f"leído {LEIDO} ({NOMBRE_LEIDO}) → {ALIAS} ({NOMBRE_ALIAS})" in nota
+    assert f"obra {OBRA}" in nota
+    assert "«Alias»" in nota
+
+
+def test_f142_r7_sin_nombre_leido_la_nota_no_inventa():
+    repo, cache, cliente, puerto, _ = _montar(sigrid=[_c_alias()])
+    _buscar(repo, cliente, cache, puerto)
+    assert f"leído {LEIDO} → {ALIAS} ({NOMBRE_ALIAS})" in repo.alias_aplicados[0]["nota"]
+
+
+def test_f142_r7_log_de_aviso_con_el_paso(caplog):
+    repo, cache, cliente, puerto, _ = _montar(sigrid=[_c_alias()])
+    with caplog.at_level(logging.WARNING):
+        _buscar(repo, cliente, cache, puerto)
+    assert any(
+        f"ALIAS leido={LEIDO} efectivo={ALIAS} paso=sigrid obra={OBRA}" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def test_f142_r7_varios_contratos_del_alias_usan_el_selector_de_siempre():
+    repo, cache, cliente, puerto, _ = _montar(sigrid=[_c_alias("CTA/1"), _c_alias("CTA/2")])
+    assert _buscar(repo, cliente, cache, puerto) == 2
+    assert repo.cif == ALIAS and repo.seleccion is None
+    assert repo.sellos == [(ALIAS, OBRA, "encontrados")]
+
+
+def test_f142_r7_fallo_aplicando_el_alias_no_deja_contratos_ajenos():
+    repo, cache, cliente, puerto, _ = _montar(
+        sigrid=[_c_alias()], repo=RepoMem(falla_aplicar_alias=True),
+    )
+    assert _buscar(repo, cliente, cache, puerto) == 0
+    assert repo.contratos == [] and repo.seleccion is None
+    assert repo.cif == LEIDO
+    assert repo.sellos == [(LEIDO, OBRA, "ninguno")]
+    assert cache.upserts == []
+
+
+def test_f142_r7_fallo_aplicando_el_alias_desde_la_cache_tampoco_copia():
+    repo, cache, cliente, puerto, llamadas = _montar(
+        cache_hits={(OBRA, ALIAS): _c_alias()}, repo=RepoMem(falla_aplicar_alias=True),
+    )
+    assert _buscar(repo, cliente, cache, puerto) == 0
+    assert repo.contratos == [] and repo.seleccion is None
+    assert repo.sellos == [(LEIDO, OBRA, "ninguno")]
+    assert llamadas == [("cache", LEIDO), ("cache", ALIAS)]
+
+
+# ------------------------------------------------------------------ #
+# R11 · varios alias con contrato en el mismo paso
+# ------------------------------------------------------------------ #
+def test_f142_r11_dos_alias_en_sigrid_no_aplica_ninguno():
+    puerto = Alias({LEIDO: [ALIAS, OTRO_ALIAS]})
+    repo, cache, cliente, puerto, _ = _montar(
+        alias=puerto, sigrid=[_c_alias(), contrato("CTO/1", OTRO_ALIAS)],
+    )
+    repo.notas = "[AVISO] Alias: una anterior"
+
+    assert _buscar(repo, cliente, cache, puerto) == 0
+
+    assert repo.alias_aplicados == [] and repo.contratos == []
+    assert repo.cif == LEIDO and repo.seleccion is None
+    assert repo.sellos == [(LEIDO, OBRA, "ninguno")]
+    assert repo.notas.count("[AVISO] Alias") == 1
+    assert ALIAS in repo.notas and OTRO_ALIAS in repo.notas
+    assert "una anterior" not in repo.notas
+
+
+def test_f142_r11_dos_alias_en_cache_no_sigue_a_sigrid():
+    puerto = Alias({LEIDO: [ALIAS, OTRO_ALIAS]})
+    repo, cache, cliente, puerto, llamadas = _montar(
+        alias=puerto,
+        cache_hits={(OBRA, ALIAS): _c_alias(), (OBRA, OTRO_ALIAS): contrato("CTO/1", OTRO_ALIAS)},
+        sigrid=[contrato("CTL/1", LEIDO)],
+    )
+    assert _buscar(repo, cliente, cache, puerto) == 0
+    assert llamadas == [("cache", LEIDO), ("cache", ALIAS), ("cache", OTRO_ALIAS)]
+    assert repo.contratos == [] and repo.sellos == [(LEIDO, OBRA, "ninguno")]
+    assert "[AVISO] Alias" in repo.notas
+
+
+def test_f142_r11_un_solo_alias_con_contrato_entre_varios_se_aplica():
+    puerto = Alias({LEIDO: [ALIAS, OTRO_ALIAS]})
+    repo, cache, cliente, puerto, _ = _montar(alias=puerto, sigrid=[_c_alias()])
+    assert _buscar(repo, cliente, cache, puerto) == 1
+    assert repo.cif == ALIAS
+
+
+def test_f142_r11_el_aviso_anterior_se_retira_cuando_ya_no_hay_ambiguedad():
+    repo, cache, cliente, puerto, _ = _montar(sigrid=[_c_alias()])
+    repo.notas = "[AVISO] Alias: una anterior"
+    _buscar(repo, cliente, cache, puerto)
+    assert "[AVISO] Alias" not in (repo.notas or "")
+
+
+# ------------------------------------------------------------------ #
+# R12 · leer los alias falla
+# ------------------------------------------------------------------ #
+def test_f142_r12_fallo_del_puerto_busca_solo_con_el_leido(caplog):
+    repo, cache, cliente, _, llamadas = _montar(sigrid=[_c_alias()])
+    puerto = Alias(error=True)
+    with caplog.at_level(logging.ERROR):
+        assert _buscar(repo, cliente, cache, puerto) == 0
+    assert llamadas == [("cache", LEIDO), ("sigrid", LEIDO)]
+    assert repo.sellos == [(LEIDO, OBRA, "ninguno")]
+    assert any(r.exc_info for r in caplog.records)
+
+
+def test_f142_r12_se_lee_el_puerto_una_sola_vez():
+    puerto = Alias({LEIDO: [ALIAS]})
+    repo, cache, cliente, puerto, _ = _montar(alias=puerto)
+    _buscar(repo, cliente, cache, puerto)
+    assert puerto.consultas == [LEIDO]
+
+
+# ------------------------------------------------------------------ #
+# R13 · Sigrid falla
+# ------------------------------------------------------------------ #
+@pytest.mark.parametrize("cae", [LEIDO, ALIAS])
+def test_f142_r13_sigrid_falla_sella_error_con_el_leido_sin_alias(cae):
+    repo, cache, cliente, puerto, _ = _montar(sigrid=[_c_alias()], error_con={cae})
+    assert _buscar(repo, cliente, cache, puerto) == 0
+    assert repo.sellos == [(LEIDO, OBRA, "error")]
+    assert repo.alias_aplicados == [] and repo.contratos == [] and repo.cif == LEIDO
+
+
+def test_f142_r13_si_falla_el_leido_no_se_prueba_el_alias():
+    repo, cache, cliente, puerto, llamadas = _montar(sigrid=[_c_alias()], error_con={LEIDO})
+    _buscar(repo, cliente, cache, puerto)
+    assert ("sigrid", ALIAS) not in llamadas
+
+
+# ------------------------------------------------------------------ #
+# R14 · repetir la búsqueda con el merge ya en el alias
+# ------------------------------------------------------------------ #
+@pytest.mark.parametrize("force", [False, True])
+def test_f142_r14_idempotente_la_segunda_busqueda_encuentra_con_el_leido(force):
+    puerto = Alias({LEIDO: [ALIAS], ALIAS: [LEIDO]})
+    repo, cache, cliente, puerto, llamadas = _montar(alias=puerto, sigrid=[_c_alias()])
+    _buscar(repo, cliente, cache, puerto, force=force)
+    nota, motivos = repo.notas, list(repo.motivos)
+    llamadas.clear()
+
+    assert _buscar(repo, cliente, cache, puerto, force=force) == 1
+
+    assert llamadas[0][1] == ALIAS
+    assert all(cif == ALIAS for _, cif in llamadas)
+    assert len(repo.alias_aplicados) == 1
+    assert repo.notas == nota and repo.motivos == motivos
+    assert repo.sellos[-1] == (ALIAS, OBRA, "encontrados")
+
+
+# ------------------------------------------------------------------ #
+# R17 · sin puerto, como antes
+# ------------------------------------------------------------------ #
+def test_f142_r17_sin_puerto_no_busca_alias_ni_toca_el_merge():
+    llamadas: list = []
+    repo = RepoMem()
+    cliente = Cliente([_c_alias()], llamadas=llamadas)
+    n = servicio(repo, cliente, cache=Cache(llamadas=llamadas)).enrich_merge_document(
+        merge_document_id="d",
+    )
+    assert n == 0
+    assert llamadas == [("cache", LEIDO), ("sigrid", LEIDO)]
+    assert repo.cif == LEIDO and repo.sellos == [(LEIDO, OBRA, "ninguno")]
+
+
+def test_f142_r7_alias_aplicado_desde_cache_sin_poder_copiar_sigue_a_sigrid_con_el_alias():
+    """Si el merge ya pasó al alias y falla copiar el contrato cacheado, la
+    búsqueda sigue a Sigrid con el alias (ya es el CIF del merge) y no
+    vuelve a probar alias."""
+    repo, cache, cliente, puerto, llamadas = _montar(
+        cache_hits={(OBRA, ALIAS): _c_alias()}, sigrid=[_c_alias("CTSU99/0002")],
+    )
+    copias = {"n": 0}
+    original = repo.replace_contratos
+
+    def _replace(*, document_id, contratos):
+        copias["n"] += 1
+        if copias["n"] == 1:
+            raise RuntimeError("fallo copiando la caché")
+        original(document_id=document_id, contratos=contratos)
+
+    repo.replace_contratos = _replace
+    assert _buscar(repo, cliente, cache, puerto) == 1
+    assert llamadas == [("cache", LEIDO), ("cache", ALIAS), ("sigrid", ALIAS)]
+    assert len(repo.alias_aplicados) == 1
+    assert repo.sellos == [(ALIAS, OBRA, "encontrados")]

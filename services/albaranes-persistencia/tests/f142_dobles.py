@@ -143,7 +143,10 @@ class Cache:
         return {}
 
     def upsert_contratos(self, *, contratos):
+        """Como la caché real: lo escrito sirve de hit a la siguiente."""
         self.upserts.extend(contratos)
+        for c in contratos:
+            self.hits[(c.codigo_obra, c.cif_proveedor)] = c
 
 
 class Alias:

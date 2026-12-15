@@ -7,6 +7,7 @@ import logging
 
 from ruesma_comun.contratos import contrato_es_del_albaran
 from ruesma_comun.obras import normalizar_codigo_obra
+from ruesma_comun.proveedores import normalizar_cif
 from application.services.contrato_selector import (
     elegir_contrato_probable,
 )
@@ -17,14 +18,33 @@ from domain.models.contrato_models import (
     BUSQUEDA_SIN_DATOS,
     ContratoEnrichmentResult,
 )
+from domain.models.header_resolution_models import (
+    MOTIVO_PROVEEDOR_ALIAS,
+    NOTA_ALIAS_AMBIGUO_PREFIJO,
+    NOTA_PROVEEDOR_ALIAS_PREFIJO,
+)
 from domain.ports.contrato_cache_port import ContratoCachePort
 from domain.ports.contrato_enrichment_port import ContratoEnrichmentClient
 from domain.ports.contrato_merge_repository_port import ContratoMergeRepository
 from domain.ports.contrato_pdf_storage_port import ContratoPdfStorage
+from domain.ports.proveedor_alias_port import ProveedorAliasPort
 
 logger = logging.getLogger(__name__)
 
 _LOG_PREFIX = "[contrato-enrichment]"
+
+#: (F-142) Pasos de la búsqueda en los que puede salir un alias (log y nota).
+_PASO_CACHE = "cache"
+_PASO_SIGRID = "sigrid"
+
+
+class _AliasAmbiguo(Exception):
+    """(F-142 · R11) Varios alias dan contratos en el mismo paso."""
+
+    def __init__(self, paso: str, candidatos: list[str]) -> None:
+        super().__init__(paso)
+        self.paso = paso
+        self.candidatos = candidatos
 
 
 def _fecha_iso_a_yyyymmdd(fecha_iso: str | None) -> int | None:
@@ -87,21 +107,25 @@ class ContratoEnrichmentService:
         cache: ContratoCachePort | None = None,
         pdf_storage: ContratoPdfStorage | None = None,
         enabled: bool = True,
+        alias: ProveedorAliasPort | None = None,
     ) -> None:
         self._client = client
         self._repository = repository
         self._cache = cache
         self._pdf_storage = pdf_storage
         self._enabled = enabled
+        # (F-142 · R17) Sin puerto, la búsqueda es la de siempre (R4).
+        self._alias = alias
         logger.info(
             "%s ContratoEnrichmentService INSTANCIADO "
-            "(enabled=%s client=%s repo=%s cache=%s pdf_storage=%s)",
+            "(enabled=%s client=%s repo=%s cache=%s pdf_storage=%s alias=%s)",
             _LOG_PREFIX,
             enabled,
             type(client).__name__,
             type(repository).__name__,
             type(cache).__name__ if cache is not None else "None",
             type(pdf_storage).__name__ if pdf_storage is not None else "None",
+            type(alias).__name__ if alias is not None else "None",
         )
 
     def enrich_merge_document(
@@ -191,9 +215,16 @@ class ContratoEnrichmentService:
                 "%s no se pudo retirar el aviso obsoleto.", _LOG_PREFIX
             )
 
+        # (F-142 · R5) Alias del leído: se leen UNA vez y solo si el leído
+        # no da contratos en un paso (R6: con contratos del leído, ni se
+        # consultan). ``None`` = aún sin leer.
+        cifs_alias: list[str] | None = None
+        cif_efectivo = cif_clean
+        alias_aplicado = False
+
         # ----------------------------------------------------------------
         # Paso A — Cache lookup (si la caché está disponible y no se
-        # fuerza refetch).
+        # fuerza refetch). F-142: A(leído) y, si falla, A(alias).
         # ----------------------------------------------------------------
         if self._cache is not None and not force_refetch:
             cached = self._try_cache_hit(
@@ -201,6 +232,41 @@ class ContratoEnrichmentService:
                 codigo_obra=obra_norm,
                 cif_proveedor=cif_clean,
             )
+            if cached is None and self._alias is not None:
+                cifs_alias = self._cifs_alias(merge_document_id, cif_clean)
+                try:
+                    alias_hit, cached_alias = self._resolver_paso(
+                        _PASO_CACHE,
+                        cifs_alias,
+                        lambda cif: self._leer_cache(
+                            merge_document_id=merge_document_id,
+                            codigo_obra=obra_norm,
+                            cif_proveedor=cif,
+                        ),
+                    )
+                except _AliasAmbiguo as ambiguo:
+                    return self._cerrar_alias_ambiguo(
+                        merge_document_id, cif_clean, obra_norm, ambiguo,
+                    )
+                if alias_hit is not None:
+                    if not self._aplicar_alias_safely(
+                        merge_document_id=merge_document_id,
+                        cif_leido=cif_clean,
+                        cif_alias=alias_hit,
+                        obra=obra_norm,
+                        nombre_alias=cached_alias.nombre_proveedor,
+                        paso=_PASO_CACHE,
+                    ):
+                        self._sellar_busqueda_safely(
+                            merge_document_id, cif_clean, obra_norm,
+                            BUSQUEDA_NINGUNO,
+                        )
+                        return 0
+                    cif_efectivo = alias_hit
+                    cached = self._copiar_cache_al_merge(
+                        merge_document_id=merge_document_id,
+                        cached=cached_alias,
+                    )
             if cached is not None:
                 # Hit válido: el contrato ya está en albaran_contratos_merge.
                 # Auto-select si lo recuperado es exactamente uno (siempre
@@ -225,28 +291,72 @@ class ContratoEnrichmentService:
                     nombre_proveedor=cached.nombre_proveedor,
                 )
                 self._sellar_busqueda_safely(
-                    merge_document_id, cif_clean, obra_norm,
+                    merge_document_id, cif_efectivo, obra_norm,
                     BUSQUEDA_ENCONTRADOS,
                 )
                 return 1
+            if cif_efectivo != cif_clean:
+                # (F-142) El merge ya pasó al alias pero no se pudo copiar
+                # el contrato cacheado: se sigue a Sigrid con el alias, que
+                # ya es el CIF del merge (y no se vuelve a probar alias).
+                cif_clean = cif_efectivo
+                alias_aplicado = True
             # Cache miss → continúa al flujo original (Sigrid).
 
         # ----------------------------------------------------------------
         # Paso B — Llamada a Sigrid (flujo original).
         # ----------------------------------------------------------------
+        # F-142: B(leído) y, si no da contratos, B(alias).
         try:
             contratos = self._client.fetch_contratos(
                 cif_proveedor=cif_clean,
                 codigo_obra_normalizado=obra_norm,
             )
+            alias_sigrid: str | None = None
+            if not contratos and self._alias is not None and not alias_aplicado:
+                if cifs_alias is None:
+                    cifs_alias = self._cifs_alias(merge_document_id, cif_clean)
+                alias_sigrid, contratos_alias = self._resolver_paso(
+                    _PASO_SIGRID,
+                    cifs_alias,
+                    lambda cif: self._client.fetch_contratos(
+                        cif_proveedor=cif,
+                        codigo_obra_normalizado=obra_norm,
+                    ) or None,
+                )
+                if alias_sigrid is not None:
+                    contratos = contratos_alias
+        except _AliasAmbiguo as ambiguo:
+            return self._cerrar_alias_ambiguo(
+                merge_document_id, cif_clean, obra_norm, ambiguo,
+            )
         except Exception:
             # Incluye SigridRespuestaTruncada (R13): sin todas las lineas
             # no se guarda nada y el rastro dice que la busqueda fallo.
+            # F-142 · R13: también si falla con un alias (sello con el leído).
             logger.exception("%s ERROR llamando a Sigrid.", _LOG_PREFIX)
             self._sellar_busqueda_safely(
                 merge_document_id, cif_clean, obra_norm, BUSQUEDA_ERROR,
             )
             return 0
+
+        if alias_sigrid is not None:
+            # (F-142 · R7) El merge pasa al alias ANTES de persistir sus
+            # contratos: si no se puede, no quedan contratos de otro CIF en
+            # un merge que no cambió.
+            if not self._aplicar_alias_safely(
+                merge_document_id=merge_document_id,
+                cif_leido=cif_clean,
+                cif_alias=alias_sigrid,
+                obra=obra_norm,
+                nombre_alias=contratos[0].nombre_proveedor,
+                paso=_PASO_SIGRID,
+            ):
+                self._sellar_busqueda_safely(
+                    merge_document_id, cif_clean, obra_norm, BUSQUEDA_NINGUNO,
+                )
+                return 0
+            cif_efectivo = alias_sigrid
 
         logger.info(
             "%s Sigrid devolvió %s contrato(s)", _LOG_PREFIX, len(contratos)
@@ -293,7 +403,7 @@ class ContratoEnrichmentService:
             try:
                 cache_pdfs = self._cache.get_pdf_paths_for_codigos(
                     codigo_obra=obra_norm,
-                    cif_proveedor=cif_clean,
+                    cif_proveedor=cif_efectivo,
                     codigos=[c.codigo_contrato for c in contratos],
                 )
             except AttributeError:
@@ -412,7 +522,7 @@ class ContratoEnrichmentService:
             # La consulta funciono pero el documento se queda sin los
             # contratos: ni 'encontrados' ni 'ninguno' serian verdad.
             self._sellar_busqueda_safely(
-                merge_document_id, cif_clean, obra_norm, BUSQUEDA_ERROR,
+                merge_document_id, cif_efectivo, obra_norm, BUSQUEDA_ERROR,
             )
             return 0
 
@@ -557,10 +667,156 @@ class ContratoEnrichmentService:
         )
 
         self._sellar_busqueda_safely(
-            merge_document_id, cif_clean, obra_norm,
+            merge_document_id, cif_efectivo, obra_norm,
             BUSQUEDA_ENCONTRADOS if contratos else BUSQUEDA_NINGUNO,
         )
         return len(contratos)
+
+    # ------------------------------------------------------------------ #
+    # Alias de proveedor (F-142 · R5–R14)
+    # ------------------------------------------------------------------ #
+    def _cifs_alias(self, merge_document_id: str, cif_leido: str) -> list[str]:
+        """Alias directos del leído; ``[]`` sin puerto o si falla (R12).
+
+        Retira además el aviso ``[AVISO] Alias`` de una búsqueda anterior:
+        lo vuelve a poner ``_cerrar_alias_ambiguo`` si sigue habiendo
+        ambigüedad (R11).
+        """
+        if self._alias is None:
+            return []
+        try:
+            cifs = list(self._alias.alias_de(normalizar_cif(cif_leido) or cif_leido))
+        except Exception:  # noqa: BLE001 - R12: se busca solo con el leído
+            logger.exception(
+                "%s no se pudieron leer los alias de %s; se busca solo con "
+                "el leído. doc=%s", _LOG_PREFIX, cif_leido, merge_document_id,
+            )
+            return []
+        try:
+            self._repository.remove_review_note_prefix(
+                document_id=merge_document_id,
+                prefijo=NOTA_ALIAS_AMBIGUO_PREFIJO,
+            )
+        except Exception:  # noqa: BLE001 - best-effort
+            logger.exception(
+                "%s no se pudo retirar el aviso de alias anterior. doc=%s",
+                _LOG_PREFIX, merge_document_id,
+            )
+        return cifs
+
+    @staticmethod
+    def _resolver_paso(paso, cifs_alias, consulta):
+        """Aplica ``consulta`` a cada alias del paso.
+
+        Devuelve ``(cif_alias, resultado)`` del ÚNICO alias con resultado o
+        ``(None, None)`` si ninguno lo tiene. Con más de uno lanza
+        ``_AliasAmbiguo`` (R11). Una excepción de ``consulta`` (Sigrid) se
+        propaga (R13).
+        """
+        con_resultado = []
+        for cif in cifs_alias:
+            resultado = consulta(cif)
+            if resultado:
+                con_resultado.append((cif, resultado))
+        if len(con_resultado) > 1:
+            raise _AliasAmbiguo(paso, [cif for cif, _ in con_resultado])
+        if con_resultado:
+            return con_resultado[0]
+        return None, None
+
+    def _cerrar_alias_ambiguo(
+        self,
+        merge_document_id: str,
+        cif_leido: str,
+        obra: str,
+        ambiguo: _AliasAmbiguo,
+    ) -> int:
+        """(R11, D5) Sin aplicar ningún alias: nota con los candidatos y
+        sello ``ninguno`` con el leído. Decide el revisor."""
+        candidatos = ", ".join(ambiguo.candidatos)
+        logger.warning(
+            "%s ALIAS AMBIGUO leido=%s candidatos=%s paso=%s obra=%s doc=%s",
+            _LOG_PREFIX, cif_leido, candidatos, ambiguo.paso, obra,
+            merge_document_id,
+        )
+        try:
+            self._repository.remove_review_note_prefix(
+                document_id=merge_document_id,
+                prefijo=NOTA_ALIAS_AMBIGUO_PREFIJO,
+            )
+            self._repository.append_review_note(
+                document_id=merge_document_id,
+                nota=(
+                    f"{NOTA_ALIAS_AMBIGUO_PREFIJO}: el proveedor leído "
+                    f"{cif_leido} no tiene contrato en la obra {obra} y "
+                    f"varios de sus alias sí ({candidatos}). No se ha "
+                    "aplicado ninguno: elige el proveedor con «Elegir "
+                    "proveedor»."
+                ),
+            )
+        except Exception:  # noqa: BLE001 - best-effort
+            logger.exception(
+                "%s no se pudo dejar la nota de alias ambiguo. doc=%s",
+                _LOG_PREFIX, merge_document_id,
+            )
+        self._sellar_busqueda_safely(
+            merge_document_id, cif_leido, obra, BUSQUEDA_NINGUNO,
+        )
+        return 0
+
+    def _nombre_leido(self, merge_document_id: str) -> str | None:
+        """Razón social del merge para la nota; ``None`` si no se sabe."""
+        lector = getattr(self._repository, "get_merge_header_for_resolution", None)
+        if lector is None:
+            return None
+        try:
+            cabecera = lector(document_id=merge_document_id)
+        except Exception:  # noqa: BLE001 - la nota sale sin el nombre
+            return None
+        nombre = (getattr(cabecera, "proveedor_nombre", None) or "").strip()
+        return nombre or None
+
+    def _aplicar_alias_safely(
+        self,
+        *,
+        merge_document_id: str,
+        cif_leido: str,
+        cif_alias: str,
+        obra: str,
+        nombre_alias: str | None,
+        paso: str,
+    ) -> bool:
+        """(R7, R8) Pasa el merge al alias. ``False`` si no se pudo: el
+        llamador no persiste contratos de otro CIF y sella ``ninguno``."""
+        nombre_leido = self._nombre_leido(merge_document_id)
+        razon = (nombre_alias or "").strip() or cif_alias
+        leido_txt = f"{cif_leido} ({nombre_leido})" if nombre_leido else cif_leido
+        nota = (
+            f"{NOTA_PROVEEDOR_ALIAS_PREFIJO}: leído {leido_txt} → {cif_alias} "
+            f"({razon}). No tiene contrato en la obra {obra}; el contrato "
+            "está a nombre de su alias. Si no es así, elige otro proveedor o "
+            "quita el alias en «Alias»."
+        )
+        try:
+            self._repository.aplicar_alias_proveedor(
+                document_id=merge_document_id,
+                cif=cif_alias,
+                nombre=razon,
+                motivo=f"{MOTIVO_PROVEEDOR_ALIAS}{cif_leido}>{cif_alias}",
+                nota=nota,
+            )
+        except Exception:  # noqa: BLE001 - el merge no cambió
+            logger.exception(
+                "%s no se pudo aplicar el alias %s -> %s; se deja sin "
+                "contrato. doc=%s", _LOG_PREFIX, cif_leido, cif_alias,
+                merge_document_id,
+            )
+            return False
+        logger.warning(
+            "%s ALIAS leido=%s efectivo=%s paso=%s obra=%s doc=%s",
+            _LOG_PREFIX, cif_leido, cif_alias, paso, obra, merge_document_id,
+        )
+        return True
 
     # ------------------------------------------------------------------ #
     # Selección ajena (F-115 · R2–R5)
@@ -781,7 +1037,31 @@ class ContratoEnrichmentService:
         Devuelve ``None`` en cualquier caso de miss (incluyendo errores
         de lectura, fecha del albarán no parseable o ausencia de
         ``ContratoCachePort``).
+
+        F-142: es ``_leer_cache`` (decide el hit, sin escribir) más
+        ``_copiar_cache_al_merge``; la conducta no cambia (R4).
         """
+        cached = self._leer_cache(
+            merge_document_id=merge_document_id,
+            codigo_obra=codigo_obra,
+            cif_proveedor=cif_proveedor,
+        )
+        if cached is None:
+            return None
+        return self._copiar_cache_al_merge(
+            merge_document_id=merge_document_id, cached=cached,
+        )
+
+    def _leer_cache(
+        self,
+        *,
+        merge_document_id: str,
+        codigo_obra: str,
+        cif_proveedor: str,
+    ) -> ContratoEnrichmentResult | None:
+        """Decide el hit de caché para (obra, CIF, fecha del albarán) SIN
+        escribir nada (F-142: así se prueba un alias antes de pasar a él).
+        ``None`` en cualquier miss."""
         # Necesitamos la fecha del albarán para evaluar la vigencia.
         try:
             fecha_iso = self._repository.get_merge_fecha(
@@ -867,9 +1147,6 @@ class ContratoEnrichmentService:
             )
             return None
 
-        # Hit: copiamos el contrato cacheado al merge usando
-        # replace_contratos. Reusamos los paths del PDF si los tenía
-        # cacheados (en cuyo caso ahorramos la subida a SharePoint).
         logger.info(
             "%s CACHE HIT obra=%s cif=%s fecha=%s -> codigo=%s "
             "vigencia=[%s, %s] fecha_alta=%s gra_rep_ide=%s pdf_path=%s. doc=%s",
@@ -885,7 +1162,16 @@ class ContratoEnrichmentService:
             cached.pdf_sharepoint_relative_path,
             merge_document_id,
         )
+        return cached
 
+    def _copiar_cache_al_merge(
+        self,
+        *,
+        merge_document_id: str,
+        cached: ContratoEnrichmentResult,
+    ) -> ContratoEnrichmentResult | None:
+        """Hit: copia el contrato cacheado al merge con ``replace_contratos``
+        (reusa los paths del PDF si los tenía). ``None`` si falla."""
         try:
             self._repository.replace_contratos(
                 document_id=merge_document_id,
