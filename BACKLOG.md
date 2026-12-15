@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **137 features**, 90 abiertas y 47 terminadas. Por columna: 1 en Review, 5 en Blocked, 0 en In progress, 10 en Spec aprobada, 0 en To do, 74 en Backlog y 47 en Done.
+Resumen: **138 features**, 91 abiertas y 47 terminadas. Por columna: 1 en Review, 5 en Blocked, 0 en In progress, 10 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
 
 ## Review
 
@@ -84,6 +84,7 @@ _Nada comprometido._
 | F-082 | Valoración directa (F-075): una línea con importe y sin cantidad no puede quedar valorada sin revisión, porque sv9 la rechaza en el alta | 28 | critico |  |
 | F-058 | Revalorar no pierde las partidas ni el almacén asignados a mano | 29 | critico |  |
 | F-059 | Etiquetas legibles para los motivos de revisión en sv4 | 30 | estandar |  |
+| F-140 | IA1: ¿un precio escrito a mano en el albarán es el precio del albarán? (caso GEN-003, Pavimarsa) | 30 | critico | `feature/F-140-precio-manuscrito` |
 | F-066 | Edición de líneas tipo hoja de cálculo en la ficha de detalle (sv4) | 32 | critico |  |
 | F-067 | Limpieza de la ficha de detalle (sv4) | 33 | estandar |  |
 | F-050 | Estudiar Jev (TypeSafe AI) para mejorar la clasificacion de albaranes | 36 | estandar |  |
@@ -546,6 +547,12 @@ ALCANCE: services/albaranes-front (plantilla y catálogo). NO ENTRA: cambiar los
 X24 (2026-10-09, progress/propuestas_ficha_detalle.md): motivos de revisión en código interno y bandera en casi todas las filas; textos en castellano y bandera solo en avisos reales (los informativos no cuentan en el ⚑).
 
 AMPLIACIÓN (humano, 2026-10-17, H3 de progress/review_F-073.md): cuando el revisor fija el proveedor a mano (origen manual, «Elegir proveedor»), sv4 retira también proveedor_nombre_ambiguo (F-073) y proveedor_cif_propio: (F-063), como ya hace con proveedor_cif_no_casa: (review_repository.py, retirada de F-062). Hoy se quedan visibles aunque el proveedor ya esté elegido.
+
+### F-140 · IA1: ¿un precio escrito a mano en el albarán es el precio del albarán? (caso GEN-003, Pavimarsa)
+
+estado **pendiente** · prioridad 30 · rigor `critico` · SDD sí · rama `feature/F-140-precio-manuscrito`
+
+PETICIÓN DEL HUMANO (2026-12-15): «ahora mismo no, pero ponlo como feature, explicando este caso para valorarlo más adelante». DE DÓNDE SALE: T11 de F-137 (progress/manual_F-137.md de su rama). El albarán GEN-003 del banco (Pavimarsa, azulejos) llega sin precios impresos; alguien de obra ha escrito a mano, en cada línea, la partida en la columna PRECIO y un precio en la columna NETO. La plantilla del banco (evals/ground_truth/IA1_extraccion.xlsx) espera precio e importe nulos y el prompt de dev no los lee; el prompt de la rama de F-137, que menciona el «código manuscrito propio» de las líneas, los leía como precio y calculaba el importe en las 3 repeticiones (5 críticos frente a 1). DECISIÓN VIGENTE (humano, 2026-12-15): HOY NO; un precio manuscrito no es precio del albarán, y F-137 se corrige para que no cambie esa conducta. QUÉ HAY QUE VALORAR: (1) quién escribe esos precios y qué son (¿precio de contrato anotado por el jefe de obra, precio pactado por teléfono, corrección del proveedor?); (2) qué pasa aguas abajo si se leen: con contrato, F-100/IA3 compararía el precio leído con el del contrato (valorado_distinto_de_albaran); sin contrato, la valoración directa de F-075 y F-133 los usaría como precio de la línea y llegarían a Sigrid; (3) si conviene leerlos en un campo aparte («precio anotado a mano») que el revisor vea en la ficha, en vez de como precio del proveedor; (4) cuántos albaranes del banco y de producción lo traen. Si se decide leerlos, hay que corregir la plantilla de GEN-003 y medir con evals de pago (dev y rama, repeticiones). No va ningún precio en este texto.
 
 ### F-066 · Edición de líneas tipo hoja de cálculo en la ficha de detalle (sv4)
 
