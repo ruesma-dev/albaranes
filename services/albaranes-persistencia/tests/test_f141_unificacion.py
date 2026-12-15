@@ -458,3 +458,29 @@ def test_f141_h1_r29_un_vinculo_perdido_aborta_sin_cambios(caso_fase_1, monkeypa
     codigo, salida = _correr(caso_fase_1, "--aplicar", "--confirmo", "unificar")
     assert codigo == 1 and "ABORTADO: (5)" in salida and salida.rstrip().endswith("ROLLBACK")
     assert _estado(caso_fase_1) == antes
+
+
+# ------------------------------------------------------------------ #
+# H2 de la review 1 · el DDL va antes del cerrojo (la tabla puede no existir)
+# ------------------------------------------------------------------ #
+def test_f141_h2_el_ddl_va_antes_del_cerrojo(caso, monkeypatch):
+    import scripts.unificar_contratos_f141 as script
+
+    orden: list[str] = []
+    for nombre in ("_ddl", "_bloquear"):
+        original = getattr(script, nombre)
+
+        def _anota(con, _nombre=nombre, _original=original):
+            orden.append(_nombre)
+            return _original(con)
+
+        monkeypatch.setattr(script, nombre, _anota)
+    _correr(caso)
+    assert orden == ["_ddl", "_bloquear"]
+
+
+def test_f141_h2_sin_la_tabla_de_vinculos_la_crea_y_unifica(caso):
+    ejecutar(caso, "DROP TABLE albaran_documento_contratos")
+    codigo, salida = _correr(caso, "--aplicar", "--confirmo", "unificar")
+    assert codigo == 0, salida
+    assert len(_estado(caso)["vinculos"]) == 4

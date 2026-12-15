@@ -172,7 +172,8 @@ def _es_postgres(con: Connection) -> bool:
 
 
 def _bloquear(con: Connection) -> None:
-    """(R24) Paso 0: sv3 y sv4 esperan; si no hay cerrojo en 10 s, aborta."""
+    """(R24) sv3 y sv4 esperan; si no hay cerrojo en 10 s, aborta. Va tras el
+    DDL (H2): ``SET LOCAL lock_timeout`` vale para el resto de la transacción."""
     if not _es_postgres(con):
         return
     con.execute(text("SET LOCAL lock_timeout = '10s'"))
@@ -316,8 +317,10 @@ def unificar(engine: Engine, *, aplicar: bool, escribir: Escribir = print) -> in
     with engine.connect() as con:
         transaccion = con.begin()
         try:
-            _bloquear(con)
+            # (H2, review 1) El DDL primero: el cerrojo incluye la tabla de
+            # vínculos, que en una BBDD anterior a la fase 1 aún no existe.
             _ddl(con)
+            _bloquear(con)
             antes = recuentos(con)
             foto = foto_filas(con)
             cabeceras = _cabeceras(con)
