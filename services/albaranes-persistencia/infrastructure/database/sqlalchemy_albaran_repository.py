@@ -474,6 +474,13 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
                     "ALTER TABLE albaran_contrato_lines_merge "
                     "ADD COLUMN IF NOT EXISTS descripcion_partida TEXT"
                 ),
+                # (F-141, D9) Espejo de schema_contribution v3. La tabla de
+                # vínculos la crea ``create_all`` (ORM). Los índices únicos
+                # globales los crea la migración, no el arranque.
+                (
+                    "ALTER TABLE albaran_contrato_lines_merge "
+                    "ADD COLUMN IF NOT EXISTS baja_en_sigrid_utc VARCHAR(64)"
+                ),
             ]
         )
 

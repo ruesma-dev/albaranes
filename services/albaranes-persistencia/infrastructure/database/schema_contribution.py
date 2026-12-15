@@ -75,6 +75,7 @@ from infrastructure.database.orm_models import (
 from infrastructure.database.orm_contrato_models import (  # noqa: F401
     AlbaranContratoLineMergeOrm,
     AlbaranContratoMergeOrm,
+    AlbaranDocumentoContratoOrm,
 )
 from infrastructure.database.orm_contrato_cache_models import (  # noqa: F401
     ContratoCacheLineOrm,
@@ -93,7 +94,7 @@ SCHEMA_NAME: str = "albaran_persist"
 """Nombre lógico único del schema (consumido por sv7 como clave de
 dependencia y como label en los logs)."""
 
-SCHEMA_VERSION: int = 2
+SCHEMA_VERSION: int = 3
 """Versión informativa. Súbela al añadir / cambiar / eliminar tablas
 o columnas. NO se usa para migraciones (no hay histórico aquí), solo
 para diagnóstico ("aplicando albaran_persist v2") y detección de
@@ -106,6 +107,13 @@ Historial:
     ``albaran_contratos_merge.document_id`` a ON DELETE SET NULL y
     nullable. Permite UPSERT por identidad de Sigrid en lugar de
     DELETE+INSERT por document_id.
+  * v3 — (F-141) un contrato único por contrato de Sigrid: tabla de
+    vínculos ``albaran_documento_contratos`` (documento ↔ contrato) y
+    ``albaran_contrato_lines_merge.baja_en_sigrid_utc``. Los índices
+    únicos globales (``uq_contratos_sigrid_ide``, ``uq_contratos_identidad``,
+    ``uq_contrato_lineas_sigrid_ide``) NO van aquí en la fase 1: con las
+    copias de antes fallarían. Los crea la migración
+    (``scripts/unificar_contratos_f141.py``).
 """
 
 SCHEMA_DEPENDS_ON: List[str] = []
@@ -125,6 +133,8 @@ _OWNED_TABLE_NAMES: Tuple[str, ...] = (
     "albaran_contrato_lines_merge",
     "contratos_cache",
     "contrato_cache_lines",
+    # F-141: vínculo documento ↔ contrato.
+    "albaran_documento_contratos",
     # F-053 · R36: la crea sv3 (DDL en phase2_ddl), la escribe solo sv9.
     "albaran_altas_sigrid",
 )
@@ -292,6 +302,10 @@ def _alter_columns_for_contrato_tables() -> List[Tuple[str, str]]:
         ("ALTER albaran_contrato_lines_merge.descripcion_partida",
          "ALTER TABLE albaran_contrato_lines_merge "
          "ADD COLUMN IF NOT EXISTS descripcion_partida TEXT"),
+        # (F-141, D9) Línea que ya no viene en la respuesta completa de Sigrid.
+        ("ALTER albaran_contrato_lines_merge.baja_en_sigrid_utc",
+         "ALTER TABLE albaran_contrato_lines_merge "
+         "ADD COLUMN IF NOT EXISTS baja_en_sigrid_utc VARCHAR(64)"),
     ]
 
 
