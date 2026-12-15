@@ -22,6 +22,7 @@ from typing import Any
 from f053_sv4_bbdd import _VALORACION, DDL_ALTAS, Fabrica, _merge
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 DOC = "f065-doc-0000-0000-000000000359"
 DOC_AJENO = "f065-doc-0000-0000-000000000999"
@@ -69,11 +70,17 @@ def linea(sesion: Session, **campos: Any) -> None:
     )
 
 
-def construir(*, aprobado: bool = False, con_altas: bool = False, status: str = "ok"):
-    """Motor SQLite con el albarán de METALFIRE (``DOC``) y uno ajeno."""
+def construir(*, aprobado: bool = False, con_altas: bool = False, status: str = "ok",
+              entre_hilos: bool = False):
+    """Motor SQLite con el albarán de METALFIRE (``DOC``) y uno ajeno.
+
+    ``entre_hilos`` (F-141): una sola conexión compartida, para que la API de
+    ``TestClient`` (que atiende en otro hilo) vea la misma BBDD en memoria."""
     from infrastructure.database.orm_models import Base
 
-    motor = create_engine("sqlite://")
+    motor = (create_engine("sqlite://", poolclass=StaticPool,
+                           connect_args={"check_same_thread": False})
+             if entre_hilos else create_engine("sqlite://"))
     Base.metadata.create_all(motor)
     with Session(motor) as s:
         for sentencia in _VALORACION:
