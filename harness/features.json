@@ -1787,6 +1787,19 @@
       ],
       "branch": "feature/F-140-precio-manuscrito",
       "description": "PETICIÓN DEL HUMANO (2026-12-15): «ahora mismo no, pero ponlo como feature, explicando este caso para valorarlo más adelante». DE DÓNDE SALE: T11 de F-137 (progress/manual_F-137.md de su rama). El albarán GEN-003 del banco (Pavimarsa, azulejos) llega sin precios impresos; alguien de obra ha escrito a mano, en cada línea, la partida en la columna PRECIO y un precio en la columna NETO. La plantilla del banco (evals/ground_truth/IA1_extraccion.xlsx) espera precio e importe nulos y el prompt de dev no los lee; el prompt de la rama de F-137, que menciona el «código manuscrito propio» de las líneas, los leía como precio y calculaba el importe en las 3 repeticiones (5 críticos frente a 1). DECISIÓN VIGENTE (humano, 2026-12-15): HOY NO; un precio manuscrito no es precio del albarán, y F-137 se corrige para que no cambie esa conducta. QUÉ HAY QUE VALORAR: (1) quién escribe esos precios y qué son (¿precio de contrato anotado por el jefe de obra, precio pactado por teléfono, corrección del proveedor?); (2) qué pasa aguas abajo si se leen: con contrato, F-100/IA3 compararía el precio leído con el del contrato (valorado_distinto_de_albaran); sin contrato, la valoración directa de F-075 y F-133 los usaría como precio de la línea y llegarían a Sigrid; (3) si conviene leerlos en un campo aparte («precio anotado a mano») que el revisor vea en la ficha, en vez de como precio del proveedor; (4) cuántos albaranes del banco y de producción lo traen. Si se decide leerlos, hay que corregir la plantilla de GEN-003 y medir con evals de pago (dev y rama, repeticiones). No va ningún precio en este texto."
+    },
+    {
+      "id": "F-141",
+      "title": "«Traer líneas contrato» falla con contratos de varios albaranes: ofrecer y crear solo las líneas del contrato de ESTE albarán (tabla de detalle de Sigrid)",
+      "status": "spec_ready",
+      "sdd": true,
+      "rigor": "critico",
+      "priority": 0,
+      "servicios": [
+        "sv4-front"
+      ],
+      "branch": "feature/F-141-traer-lineas-contrato",
+      "description": "INCIDENCIA DE PRODUCCIÓN (2026-12-15, documento 4a917048-ab4a-432b-96e2-acb14e7b98e1, Grúas Sánchez nº 12781, obra 0726, contrato CTSB26/0844): en la ficha de sv4, «Líneas a Sigrid → Traer líneas contrato» → marcar una línea, poner la cantidad e «Incorporar» da HTTP 400 «Ninguna de las líneas seleccionadas pertenece a un contrato de este albarán». PETICIÓN DEL HUMANO: «deberia traer lineas de contrato, me refiero a las lineas de la tabla del contrato» (capturas de la ficha de contrato de Sigrid y de su Excel, con partida y nombre de partida). CAUSA (medida en producción, solo lectura): cada albarán guarda su propia copia del contrato (albaran_contratos_merge + albaran_contrato_lines_merge); la ficha ofrece las líneas del CÓDIGO en cualquier albarán, fusionadas por (partida, descripción, precio, unidad), y el alta solo admite las de ESTE documento: falla en cuanto el contrato está en más de un albarán (75 códigos). Las líneas locales SÍ son la tabla de detalle de Sigrid completa (ctrpro con partida; comparado con el datamart). «Origen ✎» y el «+» de una blanca usan la misma lista sin validar. ALCANCE: sv4 ofrece solo la copia vigente del documento, todas sus líneas, y resuelve a ella las de otras copias (D1–D5 en design §9). FUERA: copias de más que crea sv3 en cada reprocesado (D6, propuesta F-142) y sv5 casando con la copia de otro albarán (P2). Spec: specs/F-141-traer-lineas-contrato/; resumen: progress/spec_F-141.md."
     }
   ]
 }

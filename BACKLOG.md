@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **138 features**, 91 abiertas y 47 terminadas. Por columna: 1 en Review, 5 en Blocked, 0 en In progress, 10 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
+Resumen: **139 features**, 92 abiertas y 47 terminadas. Por columna: 1 en Review, 5 en Blocked, 0 en In progress, 11 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
 
 ## Review
 
@@ -29,6 +29,7 @@ _Ninguna feature en implementación._
 
 | # | Feature | Spec aprobada | Prioridad | Rigor | Rama |
 |---|---|---|---|---|---|
+| F-141 | «Traer líneas contrato» falla con contratos de varios albaranes: ofrecer y crear solo las líneas del contrato de ESTE albarán (tabla de detalle de Sigrid) | pendiente de tu aprobación | 0 | critico | `feature/F-141-traer-lineas-contrato` |
 | F-133 | Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración | 2026-12-14 | 1 | critico | `feature/F-133-sin-contrato-lineas-a-sigrid` |
 | F-134 | Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5 | pendiente de tu aprobación | 1 | estandar | `feature/F-134-preproceso-impresion-palida` |
 | F-137 | Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa | 2026-12-12 | 1 | critico | `feature/F-137-obra-var-postventa-partida` |
@@ -177,6 +178,12 @@ _Nada comprometido._
 | F-077 | Ficha: «Guardar y aprobar» guarda antes las filas con cambios, el panel del alta dice «Alta en curso…» hasta que responde sv9, tooltip del ⚠ de partida y motivos de línea visibles (sv4) | sin fecha | sin anotar | 35 | estandar |
 
 ## Detalle
+
+### F-141 · «Traer líneas contrato» falla con contratos de varios albaranes: ofrecer y crear solo las líneas del contrato de ESTE albarán (tabla de detalle de Sigrid)
+
+estado **spec lista** · prioridad 0 · rigor `critico` · SDD sí · rama `feature/F-141-traer-lineas-contrato`
+
+INCIDENCIA DE PRODUCCIÓN (2026-12-15, documento 4a917048-ab4a-432b-96e2-acb14e7b98e1, Grúas Sánchez nº 12781, obra 0726, contrato CTSB26/0844): en la ficha de sv4, «Líneas a Sigrid → Traer líneas contrato» → marcar una línea, poner la cantidad e «Incorporar» da HTTP 400 «Ninguna de las líneas seleccionadas pertenece a un contrato de este albarán». PETICIÓN DEL HUMANO: «deberia traer lineas de contrato, me refiero a las lineas de la tabla del contrato» (capturas de la ficha de contrato de Sigrid y de su Excel, con partida y nombre de partida). CAUSA (medida en producción, solo lectura): cada albarán guarda su propia copia del contrato (albaran_contratos_merge + albaran_contrato_lines_merge); la ficha ofrece las líneas del CÓDIGO en cualquier albarán, fusionadas por (partida, descripción, precio, unidad), y el alta solo admite las de ESTE documento: falla en cuanto el contrato está en más de un albarán (75 códigos). Las líneas locales SÍ son la tabla de detalle de Sigrid completa (ctrpro con partida; comparado con el datamart). «Origen ✎» y el «+» de una blanca usan la misma lista sin validar. ALCANCE: sv4 ofrece solo la copia vigente del documento, todas sus líneas, y resuelve a ella las de otras copias (D1–D5 en design §9). FUERA: copias de más que crea sv3 en cada reprocesado (D6, propuesta F-142) y sv5 casando con la copia de otro albarán (P2). Spec: specs/F-141-traer-lineas-contrato/; resumen: progress/spec_F-141.md.
 
 ### F-121 · Importe de línea leído como precio neto unitario: la línea no cuadra; detectarlo, corregirlo y que «Recalcular importe» sea la opción por defecto
 
