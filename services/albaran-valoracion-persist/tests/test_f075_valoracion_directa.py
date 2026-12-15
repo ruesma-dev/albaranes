@@ -198,6 +198,9 @@ def test_f075_r6_cada_linea_lleva_su_propia_lista_de_motivos():
 # R7 · sin IA ni sintéticas
 # ------------------------------------------------------------------ #
 def test_f075_r7_sin_sinteticas_ni_ia():
+    # F-133 R32 sustituye a F-075 R7 en lo de las sintéticas: sin contrato se
+    # crean las de disparo leído. Este sobre no tiene familia (ni hormigón ni
+    # residuos), así que sigue sin ninguna; las de F-133, en test_f133_sinteticas.
     cabecera, lineas = _construir(_linea(1, neto=1.0), _linea(2, neto=2.0), _linea(3, neto=3.0))
     assert [l.line_kind for l in lineas] == ["from_albaran"] * 3
     assert all(l.parent_merge_line_id is None and l.ia_reasoning is None for l in lineas)

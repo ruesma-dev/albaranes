@@ -40,8 +40,6 @@ from __future__ import annotations
 import logging
 import re
 
-from domain.models.valuation_envelope import LineValuationDto, ValuationEnvelope
-
 from application.services.designacion_hormigon import (
     normalizar_texto,
     parsear_designacion_hormigon,
@@ -56,6 +54,7 @@ from application.services.valuation_builder import (
     _mod_ya_emitido,
     sinteticas_de_codigo,
 )
+from domain.models.valuation_envelope import LineValuationDto, ValuationEnvelope
 
 logger = logging.getLogger(__name__)
 

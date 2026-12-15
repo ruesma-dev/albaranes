@@ -13,6 +13,9 @@ Módulo puro: sin red, sin BBDD y sin LLM.
 from __future__ import annotations
 
 import pytest
+from ruesma_comun.contratos import ClasificacionAlbaran
+from ruesma_comun.contratos.contexto_linea import ContextoLinea
+
 from application.services.sinteticas_sin_contrato import sinteticas_sin_contrato
 from domain.models.valuation_envelope import (
     AlbaranLineContextDto,
@@ -21,8 +24,6 @@ from domain.models.valuation_envelope import (
     ValuationEnvelope,
     ValuationEnvelopeMeta,
 )
-from ruesma_comun.contratos import ClasificacionAlbaran
-from ruesma_comun.contratos.contexto_linea import ContextoLinea
 
 DOC = "7c1b2a10-0000-4000-8000-000000000222"
 

@@ -382,20 +382,24 @@ class RunValuationPipeline:
         normalizacion: NormalizacionSobre,
         residuos: AsignacionResiduos | None = None,
     ) -> RunValuationResult:
-        """(F-075 R5–R7, F-133 R6) Persiste la valoración directa: sin IA, sin
-        contrato y sin sintéticas, traiga o no importes el albarán. Pasa por ``completar_registros`` (F-078) y por
-        ``NormalizadorPartidas.anotar`` (F-076) como la rama normal."""
+        """(F-075 R5–R7, F-133 R6, R32) Persiste la valoración directa: sin IA
+        y sin contrato, traiga o no importes el albarán, con sus sintéticas de
+        disparo leído a importe 0. Pasa por ``completar_registros`` (F-078) y por
+        ``NormalizadorPartidas.anotar`` (F-076) como la rama normal; tras la
+        asignación de residuos (F-111), las sintéticas siguen a su blanca."""
         cabecera, directas = self._valoracion_directa.construir(envelope, document_id)
         directas = completar_registros(directas, envelope)
         NormalizadorPartidas.anotar(cabecera, directas, normalizacion)
         if residuos is not None:
             AsignadorPartidaResiduos.anotar(cabecera, directas, residuos)
+        ValoracionDirectaBuilder.alinear_sinteticas(directas)
         cabecera.raw_ia_envelope_json = envelope.model_dump_json()
         sin_importe = sum(1 for linea in directas if linea.importe_calculado is None)
+        sinteticas = sum(1 for linea in directas if linea.line_kind == "synthetic_modifier")
         logger.info(
             "[run-valuation] document_id=%s sin contrato; valoración directa "
-            "con %s líneas, %s sin importe, total=%.2f.",
-            document_id, len(directas), sin_importe, cabecera.total_valorado,
+            "con %s líneas, %s sin importe, %s sintéticas, total=%.2f.",
+            document_id, len(directas), sin_importe, sinteticas, cabecera.total_valorado,
         )
         persisted = self._repository.replace_valuation(header=cabecera, lines=directas)
         return RunValuationResult(

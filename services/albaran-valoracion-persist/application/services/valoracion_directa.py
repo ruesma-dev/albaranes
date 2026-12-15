@@ -10,13 +10,18 @@ Cuando sv5 devuelve el sobre ``no_contract`` con al menos una línea en
 desde F-075 R5 bis), sv6 construye la valoración desde las propias líneas
 del albarán:
 
-- sin IA, sin contrato y sin sintéticas (R7);
+- sin IA y sin contrato (R13);
 - cabecera ``no_contract`` (D2: así ``esta_valorado`` y sv9 no cambian) con
   ``prompt_key`` y motivo ``valoracion_directa_albaran``, que la distinguen
   de la cabecera vacía de siempre;
 - una línea ``from_albaran`` por cada línea del albarán (R6), con una
   derivada ``nueva_no_match`` con ``codigo_contrato=""`` (F-065: sin línea de
   contrato ni derivada la ficha no la pinta y no se aprueba).
+
+- (F-133 R32, R33) las sintéticas de disparo leído de
+  ``sinteticas_sin_contrato`` (S1–S12), colgadas de su blanca, a importe 0,
+  sin precio, ``no_match`` y a revisión con ``sintetica_sin_contrato``; no
+  cambian el total y cuentan en ``total_lines`` y ``lines_unmatched`` (R9).
 
 Se usa el ``precio_neto`` PURO, no ``importe_albaran``, que sv5 deriva con la
 fórmula cuando falta (P3): una línea sin importe leído queda con importe
@@ -28,14 +33,25 @@ Puro: sin BBDD ni red. El pipeline aplica después ``completar_registros``
 """
 from __future__ import annotations
 
-from domain.models.valuation_envelope import AlbaranLineContextDto, ValuationEnvelope
+from ruesma_comun.importes import difieren, importe_albaran, unitario_despejado
+
+from application.services.residuos_container_calc import calcular_contenedores_residuos
+from application.services.residuos_incrementos import (
+    FUENTE_GESTION_RESIDUOS,
+    RAZON_SIN_CANTIDAD,
+)
+from application.services.sinteticas_sin_contrato import sinteticas_sin_contrato
+from domain.models.valuation_envelope import (
+    AlbaranLineContextDto,
+    LineValuationDto,
+    ValuationEnvelope,
+)
 from domain.models.valuation_records import (
     DerivedContratoLineRecord,
     LineValuationRecord,
     PrecioUnitarioSource,
     ValuationHeaderRecord,
 )
-from ruesma_comun.importes import difieren, importe_albaran, unitario_despejado
 
 #: ``prompt_key`` y motivo de cabecera de una valoración directa.
 PROMPT_KEY_DIRECTA = "valoracion_directa_albaran"
@@ -44,6 +60,8 @@ MOTIVO_DIRECTA = "valoracion_directa_albaran"
 MOTIVO_SIN_IMPORTE = "sin_importe_en_albaran"
 #: El motivo de cabecera que pone el builder cuando alguna línea va a revisión.
 MOTIVO_CABECERA_REVISION = "at_least_one_line_requires_review"
+#: (F-133 R33) Motivo de revisión de una sintética de la directa (a importe 0).
+MOTIVO_SINTETICA_SIN_CONTRATO = "sintetica_sin_contrato"
 #: (R12) Prefijo del motivo «el valorado se aparta del importe del albarán».
 PREFIJO_VALORADO_DISTINTO = "valorado_distinto_de_albaran:"
 
@@ -74,8 +92,17 @@ class ValoracionDirectaBuilder:
     def construir(
         self, envelope: ValuationEnvelope, document_id: str,
     ) -> tuple[ValuationHeaderRecord, list[LineValuationRecord]]:
-        """(R5, R6) Cabecera y una línea por cada línea del albarán."""
+        """(R5, R6) Cabecera, una línea por cada línea del albarán y (F-133
+        R32) las sintéticas de disparo leído, detrás, a importe 0 (R33)."""
         lineas = [self._linea(l) for l in envelope.context.lineas_albaran]
+        filas = {f.merge_line_id: f for f in lineas}
+        contextos = {
+            l.merge_line_id: l.contexto_linea for l in envelope.context.lineas_albaran
+        }
+        lineas += [
+            self._sintetica(dto, filas[dto.parent_merge_line_id], contextos[dto.parent_merge_line_id])
+            for dto in sinteticas_sin_contrato(envelope=envelope)
+        ]
         resumen = importe_albaran(l.importe_calculado for l in lineas)
         revision = any(l.review_required for l in lineas)
         motivos = [MOTIVO_DIRECTA]
@@ -99,6 +126,96 @@ class ValoracionDirectaBuilder:
             raw_ia_envelope_json=None,
         )
         return cabecera, lineas
+
+    @staticmethod
+    def _sintetica(
+        dto: LineValuationDto, fila_blanca: LineValuationRecord, ctx,
+    ) -> LineValuationRecord:
+        """(F-133 R33, R36) La fila de una sintética sin contrato.
+
+        Del DTO: tipo, base, fuente, motivo, rol, descripción y, en S8 y S9,
+        la cantidad (S8 en minutos, unidad ``min`` y categoría ``time``). De la
+        fila de su blanca: cantidad, unidades, partida final, ``partida_action``
+        y descuento. En S12, la cantidad son los contenedores sin contrato
+        (``calcular_contenedores_residuos``) o nula con ``RAZON_SIN_CANTIDAD``.
+        Importe 0, sin precio, ``no_match``, derivada ``nueva_no_match`` y a
+        revisión con ``sintetica_sin_contrato``.
+        """
+        cantidad = fila_blanca.cantidad_albaran
+        unidad = fila_blanca.unidad_albaran
+        categoria = fila_blanca.unidad_categoria
+        motivos = [MOTIVO_SINTETICA_SIN_CONTRATO]
+        if dto.modifier_source == "tiempo_exceso":
+            cantidad, unidad, categoria = dto.cantidad_override, "min", "time"
+        elif dto.modifier_source == "carga_incompleta":
+            cantidad = dto.cantidad_override
+        elif dto.modifier_source == FUENTE_GESTION_RESIDUOS:
+            contenedores = calcular_contenedores_residuos(contexto_linea=ctx, contrato_lines=[])
+            cantidad = (
+                float(contenedores.num_contenedores)
+                if contenedores.num_contenedores is not None else None
+            )
+            if cantidad is None:
+                motivos.append(RAZON_SIN_CANTIDAD)
+        return LineValuationRecord(
+            merge_line_id=None,
+            matched_contrato_line_id=None,
+            derived_contrato_line_record=DerivedContratoLineRecord(
+                codigo_contrato="",
+                codigo_producto=None,
+                descripcion_linea=dto.descripcion_linea,
+                unidad_medida=unidad,
+                precio_unitario=None,
+                codigo_partida=fila_blanca.codigo_partida_final,
+                origen="nueva_no_match",
+            ),
+            precio_unitario_contrato_db=None,
+            precio_unitario_pdf_inferido=None,
+            precio_unitario_final=None,
+            precio_unitario_source="none",
+            precio_unitario_agreement="neither",
+            unidad_albaran=unidad,
+            unidad_contrato=unidad,
+            unidad_categoria=categoria,
+            unidad_category_match=True,
+            cantidad_albaran=cantidad,
+            cantidad_convertida=cantidad,
+            factor_conversion=1.0 if cantidad is not None else None,
+            importe_calculado=0.0,
+            importe_albaran_declarado=None,
+            importe_source="calculated",
+            codigo_partida_albaran=None,
+            codigo_partida_final=fila_blanca.codigo_partida_final,
+            partida_action=fila_blanca.partida_action,
+            match_confidence_pct=0.0,
+            match_method="no_match",
+            review_required=True,
+            review_reasons=motivos,
+            ia_reasoning=dto.razon_corta or None,
+            rol_linea=dto.rol_linea,
+            line_kind="synthetic_modifier",
+            parent_merge_line_id=dto.parent_merge_line_id,
+            modifier_source=dto.modifier_source,
+            modifier_reason=dto.modifier_reason,
+            descripcion_linea=dto.descripcion_linea,
+            descuento_albaran_aplicado=fila_blanca.descuento_albaran_aplicado,
+        )
+
+    @staticmethod
+    def alinear_sinteticas(lineas: list[LineValuationRecord]) -> None:
+        """(F-133 R33, R11) Cada sintética vuelve a tomar la partida final y el
+        ``partida_action`` de su blanca, en su sitio. El pipeline la llama tras
+        ``AsignadorPartidaResiduos.anotar``, que solo toca las ``from_albaran``
+        (un residuo sin capítulo pasa de almacén a ``no_action``: su S12 también)."""
+        blancas = {l.merge_line_id: l for l in lineas if l.line_kind == "from_albaran"}
+        for linea in lineas:
+            blanca = blancas.get(linea.parent_merge_line_id)
+            if linea.line_kind != "synthetic_modifier" or blanca is None:
+                continue
+            linea.codigo_partida_final = blanca.codigo_partida_final
+            linea.partida_action = blanca.partida_action
+            if linea.derived_contrato_line_record is not None:
+                linea.derived_contrato_line_record.codigo_partida = blanca.codigo_partida_final
 
     @staticmethod
     def _unitario(linea: AlbaranLineContextDto, importe: float | None) -> tuple[float | None, PrecioUnitarioSource]:
