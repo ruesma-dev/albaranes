@@ -1773,6 +1773,20 @@
       ],
       "branch": "feature/F-138-teclado-celdas-editables",
       "description": "PETICIÓN DEL HUMANO (2026-12-11): «que con los cursores o el tabulador pueda pasar de celda editable en celda editable». Sale de F-066 (fila X15 de progress/propuestas_ficha_detalle.md), que la agrupaba con otras doce mejoras de la ficha y estaba en prioridad 32; aquí va sola. QUÉ SE PIDE: en la tabla de líneas de la ficha de sv4, Tab / Mayús+Tab avanza / retrocede solo por las celdas editables (se salta las grises y los botones), pasando de una fila a la siguiente al final; las flechas arriba/abajo van a la misma columna de la fila de al lado y las de izquierda/derecha a la celda editable anterior/siguiente cuando el cursor está al principio/final del texto (para no impedir moverse dentro del texto). CUIDADO: los combos (partida, producto, unidad, IVA) ya usan las flechas arriba/abajo para moverse por su lista desplegada (app.js, varios keydown): con la lista abierta mandan ellos. Salir de una celda dispara el autoguardado de F-116 como hoy (blur), sin cambios. Pruebas: unitarias de la función que calcula la siguiente celda y prueba de navegador del líder (Chrome)."
+    },
+    {
+      "id": "F-140",
+      "title": "IA1: ¿un precio escrito a mano en el albarán es el precio del albarán? (caso GEN-003, Pavimarsa)",
+      "status": "pending",
+      "sdd": true,
+      "rigor": "critico",
+      "priority": 30,
+      "servicios": [
+        "sv2-api",
+        "sv6-valoracion-persist"
+      ],
+      "branch": "feature/F-140-precio-manuscrito",
+      "description": "PETICIÓN DEL HUMANO (2026-12-15): «ahora mismo no, pero ponlo como feature, explicando este caso para valorarlo más adelante». DE DÓNDE SALE: T11 de F-137 (progress/manual_F-137.md de su rama). El albarán GEN-003 del banco (Pavimarsa, azulejos) llega sin precios impresos; alguien de obra ha escrito a mano, en cada línea, la partida en la columna PRECIO y un precio en la columna NETO. La plantilla del banco (evals/ground_truth/IA1_extraccion.xlsx) espera precio e importe nulos y el prompt de dev no los lee; el prompt de la rama de F-137, que menciona el «código manuscrito propio» de las líneas, los leía como precio y calculaba el importe en las 3 repeticiones (5 críticos frente a 1). DECISIÓN VIGENTE (humano, 2026-12-15): HOY NO; un precio manuscrito no es precio del albarán, y F-137 se corrige para que no cambie esa conducta. QUÉ HAY QUE VALORAR: (1) quién escribe esos precios y qué son (¿precio de contrato anotado por el jefe de obra, precio pactado por teléfono, corrección del proveedor?); (2) qué pasa aguas abajo si se leen: con contrato, F-100/IA3 compararía el precio leído con el del contrato (valorado_distinto_de_albaran); sin contrato, la valoración directa de F-075 y F-133 los usaría como precio de la línea y llegarían a Sigrid; (3) si conviene leerlos en un campo aparte («precio anotado a mano») que el revisor vea en la ficha, en vez de como precio del proveedor; (4) cuántos albaranes del banco y de producción lo traen. Si se decide leerlos, hay que corregir la plantilla de GEN-003 y medir con evals de pago (dev y rama, repeticiones). No va ningún precio en este texto."
     }
   ]
 }
