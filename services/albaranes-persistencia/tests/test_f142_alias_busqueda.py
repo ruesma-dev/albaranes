@@ -363,3 +363,107 @@ def test_f142_r7_alias_aplicado_desde_cache_sin_poder_copiar_sigue_a_sigrid_con_
     assert llamadas == [("cache", LEIDO), ("cache", ALIAS), ("sigrid", ALIAS)]
     assert len(repo.alias_aplicados) == 1
     assert repo.sellos == [(ALIAS, OBRA, "encontrados")]
+
+
+# ------------------------------------------------------------------ #
+# R10 (T6) · caso real con datos sintéticos, repositorio real sobre SQLite
+# ------------------------------------------------------------------ #
+@pytest.fixture()
+def bbdd_r10(tmp_path):
+    """Merge, contratos y ``proveedor_alias`` reales (ORM + DDL de sv3)."""
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.orm import Session
+
+    from infrastructure.database.orm_models import Base
+    from infrastructure.database.phase2_ddl import _PHASE2_DDL
+    from infrastructure.database.sqlalchemy_albaran_repository import SqlAlchemyAlbaranRepository
+    from infrastructure.database.sqlalchemy_proveedor_alias_repository import (
+        SqlAlchemyProveedorAliasRepository,
+    )
+    import infrastructure.database.orm_contrato_models  # noqa: F401 - registra las tablas
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'r10.db'}")
+    Base.metadata.create_all(engine)
+    with engine.begin() as con:
+        for columna in ("review_notes TEXT", "selected_contrato_codigo TEXT",
+                        "selected_contrato_origen TEXT"):
+            con.execute(text(f"ALTER TABLE albaran_documents_merge ADD COLUMN {columna}"))
+        con.execute(text(next(s for s in _PHASE2_DDL if "proveedor_alias" in s)))
+        con.execute(text(
+            "INSERT INTO proveedor_alias (cif, cif_alias, creado_at_utc) "
+            "VALUES (:a, :b, '2026-12-15T00:00:00+00:00')"
+        ), {"a": LEIDO, "b": ALIAS})
+        con.execute(text(
+            "INSERT INTO albaran_documents_merge (id, proveedor_cif, proveedor_nombre, "
+            "proveedor_cif_origen, obra_codigo, fecha, review_required, provider_origin, "
+            "source_filename, source_mime_type, source_sha256, prompt_key, schema_name, "
+            "model_name, raw_extraction_json, created_at_utc) VALUES (:d, :c, :n, 'ia', :o, "
+            "'2026-12-01', 0, 'merge', 'f.pdf', 'application/pdf', 's', 'p', 's', 'm', '{}', 'x')"
+        ), {"d": "d", "c": LEIDO, "n": NOMBRE_LEIDO, "o": OBRA})
+
+    class _Fabrica:
+        generation = 1
+
+        def ensure_database_and_engine(self):
+            return None
+
+        def create_session(self):
+            return Session(engine)
+
+    repo = SqlAlchemyAlbaranRepository(_Fabrica())
+    repo._initialized_generation = 1
+    return repo, SqlAlchemyProveedorAliasRepository(_Fabrica()), engine
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_f142_r10_caso_real_sintetico_el_merge_pasa_al_alias(bbdd_r10, force):
+    import json
+
+    from sqlalchemy import text
+
+    repo, alias_repo, engine = bbdd_r10
+    cliente = Cliente([contrato("CTSU99/0001", ALIAS, nombre_proveedor=NOMBRE_ALIAS)])
+
+    n = servicio(repo, cliente, cache=Cache(), alias=alias_repo).enrich_merge_document(
+        merge_document_id="d", force_refetch=force,
+    )
+
+    assert n == 1
+    with engine.connect() as con:
+        fila = con.execute(text(
+            "SELECT proveedor_cif, proveedor_nombre, proveedor_cif_origen, "
+            "selected_contrato_codigo, selected_contrato_origen, contratos_busqueda_cif, "
+            "contratos_busqueda_obra, contratos_busqueda_resultado, review_reasons_json, "
+            "review_notes, review_required FROM albaran_documents_merge WHERE id = 'd'"
+        )).one()
+        contratos = con.execute(text(
+            "SELECT codigo_contrato, cif_proveedor FROM albaran_contratos_merge"
+        )).all()
+    (cif, nombre, origen, sel, origen_sel, sello_cif, sello_obra, sello, motivos, notas,
+     revision) = fila
+    assert (cif, nombre, origen) == (ALIAS, NOMBRE_ALIAS, "alias")
+    assert (sel, origen_sel) == ("CTSU99/0001", "auto_unico")
+    assert (sello_cif, sello_obra, sello) == (ALIAS, OBRA, "encontrados")
+    assert json.loads(motivos) == [f"proveedor_alias:{LEIDO}>{ALIAS}"]
+    assert notas.startswith(f"[ALIAS] Proveedor: leído {LEIDO} ({NOMBRE_LEIDO}) → {ALIAS}")
+    assert revision in (0, False)
+    assert [tuple(c) for c in contratos] == [("CTSU99/0001", ALIAS)]
+
+
+def test_f142_r10_repetir_la_busqueda_no_duplica_motivo_ni_nota(bbdd_r10):
+    import json
+
+    from sqlalchemy import text
+
+    repo, alias_repo, engine = bbdd_r10
+    cliente = Cliente([contrato("CTSU99/0001", ALIAS, nombre_proveedor=NOMBRE_ALIAS)])
+    for _ in range(2):
+        servicio(repo, cliente, cache=Cache(), alias=alias_repo).enrich_merge_document(
+            merge_document_id="d", force_refetch=True,
+        )
+    with engine.connect() as con:
+        motivos, notas = con.execute(text(
+            "SELECT review_reasons_json, review_notes FROM albaran_documents_merge"
+        )).one()
+    assert json.loads(motivos) == [f"proveedor_alias:{LEIDO}>{ALIAS}"]
+    assert notas.count("[ALIAS] Proveedor") == 1
