@@ -190,3 +190,12 @@ la reaplica sobre su pareja (misma blanca y `modifier_source`).
 
 ### Verificación
 
+- `python -m harness.tamano --feature F-133`: «PUERTA TAMAÑO: F-133 dentro de los topes (requirements 149/150,
+  design 243/250, impl 197/220)».
+- `PYTHONPATH=<worktree>/services/albaranes-comun bash harness/init.sh`, salida real (exit 0): «3751 passed, 46 skipped
+  in 3723.56s (1:02:03)», `[OK] pytest en verde (con medición de cobertura)`, los ocho servicios en verde, «PUERTA
+  COBERTURA: 100.0% de 7 líneas cambiadas cubiertas», «PUERTA TAMAÑO: F-133 dentro de los topes (requirements 149/150,
+  design 243/250, impl 203/220)», «ENTORNO LISTO. Puedes trabajar.». Avisos previos: F-133 y otras `blocked`, ruff
+  (deuda previa), infra sin tests, marcas [ADAPTAR] de F-034/F-035.
+- Mientras corría init.sh entró en la rama el commit `7e428f52` (informe del implementer, ajeno a esta enmienda);
+  la enmienda va encima en `8905265a`, sin conflicto.
