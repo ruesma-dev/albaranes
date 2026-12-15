@@ -288,11 +288,28 @@ class DocumentListItem(BaseModel):
     importe_error: bool = False
     # (F-075 R20) Los motivos del merge, para leer ``pie_no_cuadra`` de sv3.
     review_reasons_json: str | None = None
+    # (F-143 R11) Posiciones (las de la tabla de la ficha) de las filas sin
+    # cantidad o sin importe: no irán a Sigrid. Vacía si no hay.
+    lineas_sin_sigrid: list[int] = []
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def alta_estado_texto(self) -> str | None:
         return etiqueta_estado_alta(self.alta_estado)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def aviso_sin_sigrid(self) -> str | None:
+        """(F-143 R11) El ``title`` de la marca «⚠ N sin Sigrid» (el aviso
+        de la ficha, R8), o ``None``."""
+        return aviso_sin_sigrid(self.lineas_sin_sigrid)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def confirmar_aprobar(self) -> str | None:
+        """(F-143 R11) La confirmación de «Aprobar» del listado, o ``None``."""
+        aviso = self.aviso_sin_sigrid
+        return f"{aviso} ¿Aprobar igualmente?" if aviso else None
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -1222,6 +1239,28 @@ def faltas_sin_sigrid(lineas: Iterable[Any]) -> dict[int, str]:
         if falta is not None:
             faltas[linea.valuation_line_id] = falta
     return faltas
+
+
+def posiciones_incompletas_de_filas(
+    merge_line_ids: list[int], filas: list[dict[str, Any]],
+) -> list[int]:
+    """(F-143 R11, R12) Lo mismo que ``posiciones_sin_sigrid`` desde las filas
+    de la BBDD (sin montar la ficha): en el orden de ``orden_filas_ficha``,
+    numerando solo las que pinta la tabla (con línea de contrato o derivada).
+    Cada fila lleva además ``matched_contrato_line_id``,
+    ``derived_contrato_line_id``, ``cantidad_albaran``, ``cantidad_convertida``
+    e ``importe_calculado``."""
+    posiciones: list[int] = []
+    posicion = 0
+    for fila in orden_filas_ficha(merge_line_ids, filas):
+        if fila["matched_contrato_line_id"] is None and fila["derived_contrato_line_id"] is None:
+            continue
+        posicion += 1
+        if falta_de_linea(
+            fila["cantidad_albaran"], fila["cantidad_convertida"], fila["importe_calculado"],
+        ) is not None:
+            posiciones.append(posicion)
+    return posiciones
 
 
 def posiciones_sin_sigrid(display_lines: list[Any], faltas: Mapping[int, str]) -> list[int]:

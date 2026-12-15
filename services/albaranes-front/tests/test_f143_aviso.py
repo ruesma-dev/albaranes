@@ -152,3 +152,184 @@ def test_f143_r20_suma_filas_y_total_valorado_no_cambian():
     assert detalle.suma_filas == 2070.0
     assert total(motor) == 2120.0
     assert detalle.posiciones_sin_sigrid == [3]
+
+
+# =================================================================== #
+# R11 · el listado: marca, title y confirmación de «Aprobar»
+# =================================================================== #
+def _items(motor):
+    from domain.models.review_models import DocumentListFilters
+    from f065_bbdd import repositorio
+
+    resultado = repositorio(motor).list_documents(DocumentListFilters(approved="all"))
+    return {item.id: item for item in resultado.items}
+
+
+def _motor_60720():
+    from test_f143_aprobar import _motor_60720 as motor
+
+    return motor()
+
+
+def test_f143_r11_el_listado_trae_las_posiciones_de_la_ficha():
+    from f065_bbdd import DOC, DOC_AJENO
+
+    items = _items(_motor_60720())
+
+    assert items[DOC].lineas_sin_sigrid == [3]
+    assert items[DOC].aviso_sin_sigrid == "Líneas sin cantidad o importe: 3. No irán a Sigrid."
+    assert items[DOC].confirmar_aprobar == (
+        "Líneas sin cantidad o importe: 3. No irán a Sigrid. ¿Aprobar igualmente?")
+    assert items[DOC_AJENO].lineas_sin_sigrid == []
+    assert items[DOC_AJENO].aviso_sin_sigrid is None
+    assert items[DOC_AJENO].confirmar_aprobar is None
+
+
+def test_f143_r11_las_huerfanas_no_cuentan_ni_numeran():
+    """Mismo orden y numeración que la ficha (``orden_filas_ficha``): la
+    sintética va tras su blanca y la fila sin línea no se pinta."""
+    from f065_bbdd import DOC, construir, ejecutar, linea
+    from sqlalchemy.orm import Session
+
+    motor = construir()
+    ejecutar(motor, "UPDATE albaran_line_valuations SET importe_calculado = NULL WHERE id = 11")
+    with Session(motor) as s:
+        linea(s, id=29, merge_line_id=None, line_kind="manual", importe_calculado=None)
+        linea(s, id=15, merge_line_id=None, parent_merge_line_id=701,
+              line_kind="synthetic_modifier", matched_contrato_line_id=501,
+              importe_calculado=None)
+        s.commit()
+
+    # 11 (1.ª, sin importe), su sintética 15 (2.ª, sin importe), 12, 13.
+    assert _items(motor)[DOC].lineas_sin_sigrid == [1, 2]
+
+
+def _listado_html(monkeypatch, item):
+    from config.settings import Settings
+    from domain.models.review_models import PaginatedDocuments
+    from fastapi.testclient import TestClient
+    from interface_adapters.web import app as modulo_app
+
+    class _Servicio:
+        def initialize(self):
+            return True
+
+        def list_documents(self, filters):
+            return PaginatedDocuments(items=[item], total=1, page=1, page_size=25,
+                                      total_pages=1, approved_count=0, pending_count=1,
+                                      review_required_count=0)
+
+    monkeypatch.setattr(modulo_app, "SessionFactory", lambda **_: object())
+    monkeypatch.setattr(modulo_app, "AlbaranReviewRepository", lambda *_: object())
+    monkeypatch.setattr(modulo_app, "WorkflowRunsPurger", lambda *_: object())
+    monkeypatch.setattr(modulo_app, "ReviewService", lambda *_: _Servicio())
+    ajustes = Settings.model_construct(pg_password="x", pg_admin_password="x")
+    return TestClient(modulo_app.build_app(ajustes)).get("/documents?approved=all").text
+
+
+def _item(**campos):
+    from domain.models.review_models import DocumentListItem
+
+    base = {"id": "f143-doc", "source_filename": "a.pdf", "provider_origin": "merge",
+            "created_at_utc": "2026-12-15T08:00:00+00:00", "valorado": True}
+    base.update(campos)
+    return DocumentListItem(**base)
+
+
+@pytest.mark.parametrize("aprobado", [False, True])
+def test_f143_r11_la_marca_sale_aprobado_o_no(monkeypatch, aprobado):
+    html = _listado_html(monkeypatch, _item(approved=aprobado, lineas_sin_sigrid=[1, 3]))
+
+    assert ('<span class="marca-sin-sigrid" title="Líneas sin cantidad o importe: 1, 3. '
+            'No irán a Sigrid.">⚠ 2 sin Sigrid</span>') in html
+
+
+def test_f143_r11_aprobar_pide_confirmacion(monkeypatch):
+    import re
+
+    html = _listado_html(monkeypatch, _item(lineas_sin_sigrid=[3]))
+
+    formulario = re.search(r'<form method="post" action="/documents/f143-doc/approve"[^>]*>',
+                           html).group(0)
+    assert ('data-confirmar="Líneas sin cantidad o importe: 3. No irán a Sigrid. '
+            '¿Aprobar igualmente?"') in formulario
+    assert 'onsubmit="return confirm(this.dataset.confirmar);"' in formulario
+
+
+def test_f143_r19_sin_incompletas_el_listado_no_cambia(monkeypatch):
+    import re
+
+    html = _listado_html(monkeypatch, _item())
+
+    assert "marca-sin-sigrid" not in html
+    formulario = re.search(r'<form method="post" action="/documents/f143-doc/approve"[^>]*>',
+                           html).group(0)
+    assert formulario == '<form method="post" action="/documents/f143-doc/approve">'
+
+
+# =================================================================== #
+# R12 · el mensaje al aprobar desde el listado
+# =================================================================== #
+def test_f143_r12_el_repositorio_da_las_posiciones_de_un_documento():
+    from f065_bbdd import DOC, repositorio
+
+    motor = _motor_60720()
+    assert repositorio(motor).posiciones_sin_sigrid(document_id=DOC) == [3]
+
+
+def test_f143_r12_aprobar_del_listado_trae_las_posiciones():
+    from f065_bbdd import DOC
+    from test_f143_aprobar import _servicio
+
+    servicio, _ = _servicio(_motor_60720())
+
+    resultado = servicio.approve_document(document_id=DOC, approved_by="ana")
+
+    assert resultado.lineas_sin_sigrid == (3,)
+
+
+@pytest.mark.parametrize(("lineas", "alta_pedida", "texto"), [
+    ((3,), True, "Documento aprobado. Líneas sin cantidad o importe: 3. No irán a Sigrid."),
+    ((), True, "Documento aprobado"),
+    ((), False, "Documento aprobado, pero el alta en Sigrid no se pudo pedir: pulsa "
+                "«Solicitar alta en Sigrid» en la ficha"),
+    ((1, 3), False, "Documento aprobado. Líneas sin cantidad o importe: 1, 3. No irán a "
+                    "Sigrid. Pero el alta en Sigrid no se pudo pedir: pulsa «Solicitar alta "
+                    "en Sigrid» en la ficha"),
+])
+def test_f143_r12_el_mensaje_de_vuelta(monkeypatch, lineas, alta_pedida, texto):
+    from urllib.parse import parse_qs, urlsplit
+
+    from domain.models.alta_sigrid_models import ResultadoAprobacion
+    from test_f065_f1_cabecera import _cliente
+
+    class _Servicio:
+        def initialize(self):
+            return True
+
+        def approve_document(self, **_):
+            return ResultadoAprobacion(paso_a_aprobado=True, alta_pedida=alta_pedida,
+                                       lineas_sin_sigrid=lineas)
+
+    respuesta = _cliente(monkeypatch, _Servicio()).post(
+        "/documents/f143-doc/approve", data={"redirect_query": "approved=pending"})
+
+    assert respuesta.status_code == 303
+    assert parse_qs(urlsplit(respuesta.headers["location"]).query)["message"] == [texto]
+
+
+# =================================================================== #
+# R17 · el panel del alta enseña el aviso de sv9
+# =================================================================== #
+def test_f143_r17_el_panel_tiene_el_texto_del_aviso():
+    from domain.models.alta_sigrid_models import TEXTOS_MOTIVO_ALTA, AltaSigridVista
+
+    assert TEXTOS_MOTIVO_ALTA["linea_sin_cantidad_o_importe"] == (
+        "Sin cantidad o importe: no se llevó a Sigrid")
+    vista = AltaSigridVista(estado="registrado", avisos=[
+        {"codigo": "linea_sin_cantidad_o_importe", "referencia_linea": "4696",
+         "mensaje": "sin importe"}])
+    assert vista.avisos_sigrid == [{
+        "codigo": "linea_sin_cantidad_o_importe",
+        "texto": "Sin cantidad o importe: no se llevó a Sigrid",
+        "mensaje": "sin importe", "referencia_linea": "4696"}]
