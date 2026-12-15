@@ -181,3 +181,98 @@ def test_f133_r23_aprobado_o_alta_bloqueante_409_sin_publicar(monkeypatch):
         respuesta, publicador = _post_valuate(monkeypatch, _doc([None]), error=error)
         assert respuesta.status_code == 409, respuesta.text
         assert publicador.publicados == []
+
+
+# ------------------------------------------------------------------ #
+# T8 · R21, R28, R29 · caracterización (sin código nuevo)
+# ------------------------------------------------------------------ #
+def _sin_valoracion():
+    """El albarán de F-065 sin contrato y sin valoración."""
+    from f065_bbdd import DOC, VAL, construir, ejecutar
+
+    motor = construir()
+    ejecutar(motor, "UPDATE albaran_documents_merge SET selected_contrato_codigo = NULL WHERE id = :d", d=DOC)
+    ejecutar(motor, "DELETE FROM albaran_line_valuations WHERE valuation_id = :v", v=VAL)
+    ejecutar(motor, "DELETE FROM contrato_lines_derived WHERE created_by_valuation_id = :v", v=VAL)
+    ejecutar(motor, "DELETE FROM albaran_valuations WHERE id = :v", v=VAL)
+    return motor
+
+
+def _directa_sin_importes():
+    """El albarán de F-065 con la valoración directa de F-133: sin contrato,
+    una fila por blanca, sin importe (lo que escribe sv6, R6–R9)."""
+    from f065_bbdd import DOC, VAL, construir, ejecutar
+
+    motor = construir(status="no_contract")
+    ejecutar(motor, "UPDATE albaran_documents_merge SET selected_contrato_codigo = NULL WHERE id = :d", d=DOC)
+    ejecutar(motor, "UPDATE albaran_valuations SET contrato_codigo = NULL, total_valorado = 0, "
+             "review_reasons_json = :m WHERE id = :v",
+             m='["valoracion_directa_albaran", "at_least_one_line_requires_review"]', v=VAL)
+    for fila, blanca, derivada, concepto in ((11, 701, 611, "PUERTA EI2-60"), (12, 702, 612, "PUERTA EI2-90"),
+                                             (13, 703, 601, "PORTES")):
+        if derivada != 601:
+            ejecutar(motor, "INSERT INTO contrato_lines_derived (id, created_by_valuation_id, codigo_contrato, "
+                     "descripcion_linea, unidad_medida, precio_unitario, codigo_partida, origen) VALUES "
+                     "(:i, :v, '', :c, 'UD', NULL, NULL, 'nueva_no_match')", i=derivada, v=VAL, c=concepto)
+        ejecutar(motor, "UPDATE albaran_line_valuations SET matched_contrato_line_id = NULL, "
+                 "derived_contrato_line_id = :d, precio_unitario_final = NULL, importe_calculado = NULL, "
+                 "importe_source = 'none', precio_unitario_agreement = 'neither', codigo_partida_final = NULL, "
+                 "partida_action = 'almacen_sin_partida', descripcion_linea = :c, review_required = 1, "
+                 "review_reasons_json = '[\"sin_importe_en_albaran\"]' WHERE id = :f",
+                 d=derivada, c=concepto, f=fila)
+    ejecutar(motor, "UPDATE contrato_lines_derived SET codigo_contrato = '', precio_unitario = NULL, "
+             "codigo_partida = NULL WHERE id = 601")
+    return motor
+
+
+def test_f133_r21_copiar_en_un_documento_sin_valoracion_crea_cabecera_manual():
+    from f065_bbdd import DOC, repositorio
+    from sqlalchemy import text
+    from sqlalchemy.orm import Session
+
+    motor = _sin_valoracion()
+    assert repositorio(motor).add_conciliacion_for_merge_line(
+        document_id=DOC, merge_line_id=701, mode="nueva") is True
+
+    with Session(motor) as s:
+        (cabecera,) = s.execute(text(
+            "SELECT id, status, contrato_codigo FROM albaran_valuations WHERE document_id = :d"),
+            {"d": DOC}).mappings().all()
+        (fila,) = s.execute(text(
+            "SELECT merge_line_id, derived_contrato_line_id, matched_contrato_line_id, line_kind "
+            "FROM albaran_line_valuations WHERE valuation_id = :v"), {"v": cabecera["id"]}).mappings().all()
+        derivada = s.execute(text(
+            "SELECT origen, codigo_contrato, descripcion_linea FROM contrato_lines_derived WHERE id = :i"),
+            {"i": fila["derived_contrato_line_id"]}).mappings().one()
+    assert cabecera["status"] == "manual" and cabecera["contrato_codigo"] is None
+    assert fila["merge_line_id"] == 701 and fila["matched_contrato_line_id"] is None
+    assert fila["line_kind"] == "from_albaran"
+    assert derivada["origen"] == "manual_override"
+    assert derivada["codigo_contrato"] == ""
+    assert derivada["descripcion_linea"] == "PUERTA EI2-60"
+
+
+# R28: pendiente de decisión del humano (``progress/impl_F-133.md``, bloqueo de
+# T8). El código rechaza con «No se puede aprobar un albarán sin valorar»
+# (F-053 R37, ``AlbaranSinValorarError``), no con «Líneas sin cantidad o
+# importe: …» como dice R28.
+
+
+def test_f133_r29_completadas_todas_con_el_patch_se_aprueba():
+    from f065_bbdd import DOC, documento, filas, repositorio
+
+    from ruesma_comun.valoracion import esta_valorado
+
+    motor = _directa_sin_importes()
+    repo = repositorio(motor)
+    assert repo.update_line_conciliacion(document_id=DOC, valuation_line_id=11,
+                                         campos={"precio_unitario": 115.0}, cuadrar=None) is True
+    assert repo.update_line_conciliacion(document_id=DOC, valuation_line_id=12,
+                                         campos={"importe": 1150.0}, cuadrar=None) is True
+    assert repo.update_line_conciliacion(document_id=DOC, valuation_line_id=13,
+                                         campos={"precio_unitario": 50.0}, cuadrar=None) is True
+    importes = [f["importe_calculado"] for f in filas(motor)]
+    assert all(i is not None for i in importes)
+    assert esta_valorado("no_contract", importes) is True
+    assert repo.set_approved(document_id=DOC, approved=True, approved_by="ana") is True
+    assert documento(motor)["approved"] in (1, True)
