@@ -1,0 +1,191 @@
+# F-142 · Informe del implementer (`critico`)
+
+Rama `feature/F-142-alias-proveedor` (worktree `../albaranes-F-142`), desde `8e547120`. Spec
+`specs/F-142-alias-proveedor/` aprobada el 2026-12-15 con la (a) en D1–D14.
+
+## 1. Qué cambió
+
+- **comun 0.15.0** (`ruesma_comun.proveedores.alias`): `par_canonico`, `validar_par`, `alias_de` (R1–R3);
+  `distancia_edicion` sube de sv3 a `proveedores.identificador` y sv3 la reexporta (R27).
+- **sv3**: tabla `proveedor_alias` en `_PHASE2_DDL` con la semilla Corredor SOLO si la tabla no existía en ese
+  arranque (R18); repositorio de alias y puerto (R19); `aplicar_alias_proveedor` y depuración de
+  `proveedor_alias:` (R8, R15); `ContratoEnrichmentService` busca caché(leído) → caché(alias) → Sigrid(leído) →
+  Sigrid(alias), pasa el merge al alias ANTES de guardar contratos y sella con el CIF efectivo (R5–R14);
+  inyección en `composition.py` y `api/app.py` (R16, R17).
+- **sv4**: pestaña «Alias» (`/alias`, entrada del menú tras «Proveedores»): listado, alta, «Editar» en un
+  `<details>`, «Quitar» con confirmación nativa y sugerencias con «Confirmar» (R20–R28); `ALIAS_SUGERENCIA_MIN`.
+- **docs**: regla 30 de `docs/ARCHITECTURE.md`; `azure-apps/albaranes.md` §2 y §18 (commit `dfac06eb`, sin push).
+
+Commits: `957e488c` (spec aprobada, in_progress, F-136 a `blocked` en esta rama), T1 `1905870a`, T2 `aa71c658`,
+T3 `5da1e5c4`, T4 `e88c9be7`, T5 `e24ed7ab`, T6 `20b8e6a8`, T7 `2324c089`, T8 `9a866b1e`, T9 `78a684d6`,
+T10 `e08f2d98`, T11 `6e763582`.
+
+## 2. Ficheros
+
+- comun: `ruesma_comun/proveedores/alias.py` (nuevo), `proveedores/__init__.py`, `proveedores/identificador.py`,
+  `ruesma_comun/__init__.py` y `pyproject.toml` (0.15.0), `tests/test_f142_alias.py` (nuevo),
+  `tests/test_f117_equivalentes_partida.py` (versión «desde 0.14.0», como hizo F-141).
+- sv3: `application/services/contrato_enrichment_service.py`, `application/services/similitud_proveedor.py`,
+  `domain/models/header_resolution_models.py`, `domain/ports/contrato_merge_repository_port.py`,
+  `domain/ports/proveedor_alias_port.py` (nuevo), `infrastructure/database/phase2_ddl.py`,
+  `infrastructure/database/schema_contribution.py` (docstring), `infrastructure/database/sqlalchemy_albaran_repository.py`,
+  `infrastructure/database/sqlalchemy_proveedor_alias_repository.py` (nuevo), `interface_adapters/composition.py`,
+  `interface_adapters/api/app.py`; tests `f142_dobles.py`, `test_f142_caracterizacion.py`,
+  `test_f142_repositorio.py`, `test_f142_alias_busqueda.py` (nuevos).
+- sv4: `application/services/proveedor_alias_service.py`, `domain/models/alias_models.py`,
+  `infrastructure/database/proveedor_alias_repository.py`, `templates/alias.html` (nuevos);
+  `interface_adapters/web/app.py`, `templates/base.html`, `config/settings.py`; tests `f142_bbdd.py`,
+  `test_f142_alias_pagina.py` (nuevos).
+- `docs/ARCHITECTURE.md`, `progress/current.md`, `harness/features.json`, `BACKLOG.md`, la spec (Decidido y tasks).
+
+## 3. Decisiones de diseño y desviaciones (justificadas)
+
+1. **`depurar_motivos_proveedor` conserva su firma** `(json, retiro_correccion)`: los tests de F-062 comparan la
+   tupla. La marca nueva va en `depurar_motivos_proveedor_con_alias` → `(json, retiro_correccion, retiro_alias)`,
+   que usan `retirar_motivos_proveedor` (quita la nota `[ALIAS] Proveedor`, R15) y `aplicar_alias_proveedor`.
+2. **`aplicar_alias_proveedor` con SQL `text()`** (no ORM): misma transacción y misma conducta que la de F-062; si
+   la depuración retira una corrección `proveedor_cif_corregido:` caducada, quita también su nota `[CORREGIDO]`.
+3. **El puerto de alias se lee tarde**: solo cuando el leído falla en un paso, y una sola vez por búsqueda (design
+   lo leía tras validar CIF y obra). Con contratos del leído no hay ni una consulta más (R6 más estricto). Recibe
+   el CIF normalizado.
+4. **`_resolver_paso` devuelve `(cif_alias, resultado)` y la ambigüedad lanza `_AliasAmbiguo`** (interna) en vez
+   de devolver la lista de candidatos: el llamador cierra con la nota y el sello en un solo sitio.
+5. **Texto de la nota**: «…o quita el alias en «Alias»» (design decía «Proveedores»; con D11 la pestaña es «Alias»).
+6. **El aviso `[AVISO] Alias` anterior se retira** cada vez que se vuelven a evaluar los alias (si sigue habiendo
+   ambigüedad, se vuelve a poner): sin esto, un aviso viejo contradiría un alias ya resuelto.
+7. **Semilla**: `INSERT … ON CONFLICT (cif, cif_alias) DO NOTHING` dentro de la misma transacción del DDL, solo si
+   `inspect(engine).has_table` dijo que no existía; dos réplicas que arrancan a la vez no tumban su DDL. Si no se
+   puede comprobar, no se siembra (peor que vuelva tras quitarla que que falte; T14 lo comprueba).
+8. **Alias aplicado desde la caché pero sin poder copiar el contrato**: la búsqueda sigue a Sigrid con el alias
+   (ya es el CIF del merge) y no vuelve a probar alias (test `..._sin_poder_copiar_sigue_a_sigrid_con_el_alias`).
+9. **sv4**: `listar()` devuelve `ListadoAlias(pares, sugerencias, aviso)` (design: `list | AvisoTabla`); el servicio
+   se construye por petición con `app.state.sigrid_lookup_client`. «Tabla inexistente» solo cuando el error de BBDD
+   nombra `proveedor_alias` (o `undo_log` en las sugerencias); cualquier otro error se propaga (test R24).
+   Editar a un par igual al viejo vuelve a guardarlo (quien edita, fecha y nombres de Sigrid).
+10. **Choques con las ramas en paralelo** (los resuelve el líder en el rebase): comun **0.15.0** (F-137 y F-141 suben
+    a la misma), **regla 30** de `ARCHITECTURE.md` (F-137 y F-141 también la usan) y `contrato_enrichment_service.py`
+    (F-141): el diff de F-142 ahí son los pasos A/B, `_leer_cache`/`_copiar_cache_al_merge` y `cif_efectivo`.
+11. `contrato_refetch_service.py` no se toca (design §3): su mensaje al revisor sigue nombrando el CIF leído.
+
+## 4. Tests por requisito
+
+| Req. | Tests |
+|---|---|
+| R1–R3, R27 | comun `test_f142_alias.py` (`r1_*`, `r2_*`, `r3_*`, `r27_*`, versión) |
+| R4 | sv3 `test_f142_caracterizacion.py` (a–f; verde en el código de `dev`, T1) |
+| R5–R7, R9, R11–R14, R17 | sv3 `test_f142_alias_busqueda.py` (orden de llamadas registrado) |
+| R8, R15, R18, R19 | sv3 `test_f142_repositorio.py` (SQLite, SQL real; semilla por `apply_phase2_ddl`) |
+| R10 | sv3 `test_f142_alias_busqueda.py::test_f142_r10_*` (repositorio real + alias real sobre SQLite, con y sin `force_refetch`) |
+| R16 | `r16_*`: `reenrich_by_merge_id`, `ContratoRefetchService.refetch` y las tres rutas del pipeline |
+| R20–R28 | sv4 `test_f142_alias_pagina.py` (servicio y repositorio sobre SQLite con el DDL de sv3 leído por `ast`; rutas con `TestClient`) |
+
+## 5. Fase RED (comandos reales; trazas recortadas)
+
+Todos con `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-142\services\albaranes-comun` y el `python` del
+`.venv` (sv4: el suyo).
+
+**T2 (comun)** `python -m pytest tests/test_f142_alias.py -q`
+```
+E   ImportError: cannot import name 'distancia_edicion' from 'ruesma_comun.proveedores' (...albaranes-F-142\services\albaranes-comun\ruesma_comun\proveedores\__init__.py)
+ERROR tests/test_f142_alias.py
+1 error in 0.60s
+```
+**T3 (sv3)** `python -m pytest tests/test_f142_repositorio.py -q -k "r18 or r19"`
+```
+E       ModuleNotFoundError: No module named 'domain.ports.proveedor_alias_port'
+FAILED tests/test_f142_repositorio.py::test_f142_r18_primer_arranque_crea_la_tabla_con_la_semilla
+FAILED tests/test_f142_repositorio.py::test_f142_r18_quitar_la_semilla_no_la_resucita
+10 failed, 3 errors in 3.64s
+```
+**T4 (sv3)** `python -m pytest tests/test_f142_repositorio.py -q -k "r8 or r15"`
+```
+tests\test_f142_repositorio.py:273: AttributeError
+FAILED tests/test_f142_repositorio.py::test_f142_r8_aplica_cif_nombre_origen_motivo_y_nota
+FAILED tests/test_f142_repositorio.py::test_f142_r15_retirar_motivos_quita_la_nota_de_alias
+15 failed, 13 deselected in 4.82s
+```
+**T5 (sv3, el núcleo)** `python -m pytest tests/test_f142_alias_busqueda.py -q`
+```
+E       TypeError: ContratoEnrichmentService.__init__() got an unexpected keyword argument 'alias'
+FAILED tests/test_f142_alias_busqueda.py::test_f142_r13_sigrid_falla_sella_error_con_el_leido_sin_alias[B20000002]
+FAILED tests/test_f142_alias_busqueda.py::test_f142_r14_idempotente_la_segunda_busqueda_encuentra_con_el_leido[False]
+27 failed, 1 passed in 3.32s
+```
+(El que pasaba era `r17_sin_puerto_*`, la conducta de antes.) **T6** (R10) se escribió tras T5 y pasó a la primera:
+su RED es la de T5 (el servicio no tenía alias).
+
+**T7 (sv3)** `python -m pytest tests/test_f142_alias_busqueda.py -q -k "r16 or r17"`
+```
+tests\test_f142_alias_busqueda.py:522: AssertionError
+FAILED tests/test_f142_alias_busqueda.py::test_f142_r17_los_dos_puntos_de_composicion_inyectan_el_puerto[interface_adapters/composition.py]
+FAILED tests/test_f142_alias_busqueda.py::test_f142_r17_los_dos_puntos_de_composicion_inyectan_el_puerto[interface_adapters/api/app.py]
+2 failed, 4 passed, 31 deselected in 2.22s
+```
+(Los 4 de R16 ya pasaban: las rutas heredan el alias del servicio de T5, que es lo que dice design §3.)
+
+**T8 (sv4)** `python -m pytest tests/test_f142_alias_pagina.py -q` → `44 failed in 10.33s`
+(`ModuleNotFoundError: application.services.proveedor_alias_service`).
+**T9 (sv4)** mismo comando → `12 failed, 44 passed` (las 12 de rutas, plantilla y menú; 404 en `/alias`).
+
+Tras el código, en verde: comun `test_f142_alias.py` 27 passed; sv3 `test_f142_*` 73 passed; sv4
+`test_f142_alias_pagina.py` 56 passed.
+
+## 6. Salida de `bash harness/init.sh`
+
+Comando: `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-142\services\albaranes-comun bash harness/init.sh`
+(HEAD `6e763582`). **Resultado real: exit 1, «3 comprobaciones fallidas»**, las tres explicadas y ninguna de F-142:
+
+1. Raíz: `1 failed, 2058 passed, 18 skipped in 1677.54s`. El único rojo es
+   `tests/test_f059_ejecucion.py::test_f059_r9_timeout_mata_el_arbol_y_no_es_rojo` (máquina cargada: había otras
+   ramas en paralelo). Aparte: `python -m pytest tests/test_f059_ejecucion.py` → `98 passed in 33.93s`.
+2. sv3: `1 failed, 394 passed` y para (`-x`). El rojo es
+   `test_f052_t19_script_arranca_como_script_desde_otra_carpeta`, **artefacto del worktree**: el test quita
+   `PYTHONPATH` y lanza el script con el python del `.venv` (junction al árbol principal), cuya comun editable es la
+   de `dev`, sin `distancia_edicion` (`ImportError ... albaranes\services\albaranes-comun\ruesma_comun\proveedores`).
+   En `dev` sin F-142 pasa; tras la fusión (comun 0.15.0 en el árbol principal) pasará. Reproducido a mano:
+   `cd %TEMP%; python services\albaranes-persistencia\scripts\verificar_f052_proveedores_obra.py --obra 12` →
+   mismo `ImportError`. Con ese único test fuera, la suite entera con la orden de init.sh bajo coverage:
+   `1680 passed, 1 deselected in 84.39s`.
+3. `PUERTA COBERTURA` en KO (69,9 %): consecuencia del punto 2. Al parar en el test 395, el `coverage.json` de sv3
+   no tenía los tests de F-142. Rehecho el `coverage.json` de sv3 con la suite completa (punto 2) y relanzado
+   `python -m harness.cobertura --config harness/rigor.json`:
+   **`PUERTA COBERTURA: 95.4% de 482 líneas cambiadas cubiertas (460/482, umbral 90% (del nivel critico))`**.
+
+Resto en verde: sv1 514, sv2 586, sv4 2618, sv5 149, sv6 706, sv9 1219, comun 1516 (+5 skipped); `PUERTA TAMAÑO`
+(requirements 143/150, design 216/250, impl 161/220); `PUERTA CARRIL` N/A (critico); `CAPA E2E` N/A; rama correcta.
+**Para el líder**: el verde formal de init.sh llegará en `dev` tras la fusión (o con la comun del worktree
+instalada en un `.venv` propio); conviene repetirlo allí.
+
+## 7. Verificaciones MANUAL pendientes (no ejecutadas; comandos exactos)
+
+- **T0** (líder, opcional, solo lectura vía sigrid-api, nunca SQL directo): `POST /api/sql/read` con
+  `SELECT p.cif, p.raz, a.cif AS cif_asociado, a.raz AS raz_asociado FROM prv p LEFT JOIN prv a ON a.ide =
+  p.prvasoide WHERE p.cif IN ('B83814855','B84200617')` y `SELECT COUNT(*) FROM prv WHERE ISNULL(prvasoide, 0) <> 0`
+  (comprobar `truncated`). No hecha: informativa, ya no condiciona D2.
+- **T13** (líder, local con Azurite, `infra/docs/levantar-pipeline-local.md`): BBDD local SIN `proveedor_alias`;
+  arrancar sv3 ⇒ en sv4 `/alias` está la semilla `B83814855 ~ B84200617`; «Solo volver a buscar» de un merge local
+  con `B83814855` en la 0711 ⇒ `B84200617`, `CTSU26/0085`, nota `[ALIAS]`; 3 `guardar` locales de otro par ⇒ sale
+  la sugerencia y «Confirmar» la crea; «Editar» y «Quitar»; quitar la semilla, reiniciar sv3 y comprobar que no vuelve.
+- **T14** (humano): `.\infra\deploy.ps1 -Only sv3`, `.\infra\check_deploy.ps1`, `.\infra\deploy.ps1 -Only sv4`;
+  abrir «Alias» en producción y ver la semilla (no se da de alta a mano).
+- **T15** (humano, reproceso por la ficha): la SQL de solo lectura de tasks.md T15; hoy 0 filas del par real.
+- **T16** (líder, solo lectura): Log Analytics de sv3,
+  `[contrato-enrichment] ALIAS leido=B83814855 efectivo=B84200617` y el merge con `proveedor_cif_origen = 'alias'`.
+- **T12** (campaña de mutación `critico`): en la pasada de campaña, tras el APPROVED (implementer.md).
+
+## 8. Qué queda fuera y qué falta
+
+- Fuera (spec §E): sv9, sigrid-api, sv5, sv6; resolución sin CIF (D8); combo de la ficha (D7); F-144.
+- Falta: review, T12 (mutación), T13–T16 MANUAL y el push del humano (rama y `azure-apps` `dfac06eb`).
+
+## 9. Evidencias
+
+| Evidencia | Valor real |
+|---|---|
+| Tests ejecutados | raíz 2058 passed + 1 failed (f059, verde aparte: 98 passed); sv3 1680 passed (1 deselected, artefacto); sv4 2618; comun 1516 (+5 skipped); sv1 514; sv2 586; sv5 149; sv6 706; sv9 1219 |
+| Tests de F-142 | comun 27, sv3 73 (8 de caracterización + 28 de repositorio + 37 de búsqueda), sv4 56 |
+| Cobertura de líneas cambiadas | **95,4 %** (460/482, umbral 90 % de `critico`), con el `coverage.json` de sv3 completo (§6.3) |
+| Sin cubrir (22) | `composition.py` y `api/app.py` (6 + 6, sin tests en el arranque real; R17 los comprueba leyendo el fuente); `contrato_enrichment_service.py` 7 (ramas de log/except de `_nombre_leido` y `_aplicar_alias_safely`); `phase2_ddl.py` 3 (`_tabla_alias_existe` con error ⇒ no siembra); sv4 10 (ramas de error del repositorio y del servicio) |
+| Mutación | **PENDIENTE de la pasada de campaña** (T12, `python -m harness.mutacion --feature F-142`, tras el APPROVED) |
+| Tiempo de las suites | raíz 1677,5 s (cargada); sv3 84,4 s; sv4 724,8 s (en init) / 434,9 s (sola); comun 176,0 s |
+| Capa e2e | N/A (`CAPA E2E: N/A`, ningún servicio declara el bloque e2e) |
