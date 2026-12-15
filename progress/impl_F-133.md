@@ -1,203 +1,194 @@
 <!-- progress/impl_F-133.md -->
-# F-133 · Informe del implementer (2026-12-15) · **BLOCKED en T8 (R28)**
+# F-133 · Informe del implementer (2026-12-15, segunda pasada) · T8 pendiente de F-143
 
 Rama `feature/F-133-sin-contrato-lineas-a-sigrid`, worktree `../albaranes-F-133`. Rigor `critico`.
 Suites con `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-133\services\albaranes-comun`.
-`features.json`: F-133 pasa a `blocked` (motivo también en `progress/current.md`).
+`features.json`: F-133 `in_progress` (implementación en paralelo con F-137, F-141, F-142 y F-143, humano 2026-12-15;
+`init.sh` no se quejó de varias activas en esta rama, así que no se tocó el estado de ninguna otra).
 
-## 0. Motivo del bloqueo: R28 contradice al código (decisión del humano)
+## 0. Qué queda y por qué
 
-R28: «MIENTRAS alguna fila de R7 siga sin cantidad o sin importe, el documento no está "valorado" y aprobar se
-rechaza con **«Líneas sin cantidad o importe: …»** (F-065, F-053 R37), en la ficha y en el listado». D3 = (a):
-sin código nuevo, solo tests.
-
-Lo que hace el código (sv4 `review_repository.py`, `set_approved` ~5100 y `update_document_y_transicion` ~4550):
-primero `if paso_a_aprobado and not self._valorado_in_session(...)`: `raise AlbaranSinValorarError` («No se puede
-aprobar un albarán sin valorar», F-053 R37); **después** `_exigir_lineas_completas` (F-065 R20, «Líneas sin
-cantidad o importe»). Una valoración `no_contract` con **algún** importe nulo no está valorada
-(`ruesma_comun.valoracion.esta_valorado`: en `manual`/`no_contract`, cualquier `None` ⇒ `False`). Por tanto, con
-las filas de F-133 la guarda de F-065 R20 **no se alcanza nunca**: el aviso es siempre el de «sin valorar».
-
-Traza real con los tests de R28 tal como dice la spec (fixture `f065_bbdd` convertido a valoración directa sin
-importes, sin contrato):
-
-```
-$ .venv/Scripts/python -m pytest -q -p no:cacheprovider tests/test_f133_ficha.py -k "r21 or r28 or r29"
-E               domain.models.alta_sigrid_models.AlbaranSinValorarError: No se puede aprobar un albarán sin valorar
-FAILED tests/test_f133_ficha.py::test_f133_r28_aprobar_desde_el_listado_con_filas_sin_importe_se_rechaza
-FAILED tests/test_f133_ficha.py::test_f133_r28_guardar_y_aprobar_en_la_ficha_se_rechaza
-FAILED tests/test_f133_ficha.py::test_f133_r28_una_sola_fila_completada_no_basta
-3 failed, 2 passed, 13 deselected in 9.18s
-```
-
-Lo que **sí** se cumple: no se aprueba (nada cambia en BBDD) mientras quede una fila sin importe, también con una
-sola completada; R29 (todas completadas ⇒ se aprueba) pasa. Solo discrepa el mensaje.
-
-Opciones para el humano:
-- **(a)** Enmendar R28: el rechazo es «No se puede aprobar un albarán sin valorar» (F-053 R37). Sin código;
-  fijo los tests con ese aviso. Es lo coherente con D3 = (a).
-- **(b)** Cambiar sv4 para que, en `no_contract`/`manual`, se compruebe antes `_exigir_lineas_completas` (o que
-  `AlbaranSinValorarError` diga qué líneas faltan). Código nuevo en la validación de aprobar, contra D3 y design §7.
-
-Los tests de R28 se quitaron del fichero (comentario en su lugar) para dejar la rama en verde; se reescriben en
-cuanto haya respuesta.
+- **T8 (R21, R28, R29 con F-143)**: F-143 **no está en `dev`** (último `dev`: `86a66e13`). R21 y R29 ya estaban
+  fijados (pasada anterior); los tests de R28 enmendado (aprobar avisa y no bloquea) **no se escriben ni se
+  simulan** hasta que F-143 llegue a `dev` y se haga rebase. En `test_f133_ficha.py` queda un comentario que lo dice.
+- **T11 (mutación)**: va en la pasada de campaña, tras el APPROVED (implementer.md). No lanzada.
+- **T13–T15**: MANUAL (§8). **T16**: `init.sh`, §7.
 
 ## 1. Tareas
 
 | Tarea | Estado | Commit |
 |---|---|---|
-| T0 | hecha antes (spec) | — |
-| T1 sv6 `aplica` + tests R6–R9, R13, R14 | [x] | `80a514fd` |
-| T2 sv6 pipeline: docstring, comentarios, log + tests R10–R12, R15, R30, R31 | [x] | `d960bb75` |
-| T3 sv6 `test_f133_reaplicar.py` (R16, R17) | [x] | `56040f83` |
-| T4 sv3 `_lineas_leidas_safely` + condición nueva (R1–R5) | [x] | `53b4c8f6` |
-| T5 sv4 plantilla (R18, R19, R24, R26) | [x] | `4bf69f3c` |
-| T6 sv4 `valuate_document_api` (R22, R23) | [x] | `000ab65c` |
-| T7 sv4 `app.js` (R20, R24, R25) | [x] | `42000698` |
-| T8 sv4 caracterización R21, R28, R29 | **a medias**: R21 y R29 hechas; R28 bloqueada | `f1a3c408` |
-| T9 R27, T10 docs, T11 mutación, T12 azure-apps, T16 init.sh | sin empezar (bloqueo) | — |
-| T13–T15 | MANUAL (abajo) | — |
+| T0–T7 | hechas (pasada anterior; detalle en el historial de este fichero, `git log`) | `80a514fd`…`42000698` |
+| T8 | R21 y R29 hechas (`f1a3c408`); **R28 pendiente de F-143 en `dev`** | — |
+| T9 sv4 R27 (sin fila con importe ≠ 0 no hay valorado) | [x] | `9c406eb0` |
+| T20 sv4 R38 (`partida_para_nueva`, `partida_de`) | [x] | `aceabbe8` |
+| T17 sv6 extracción de `sinteticas_de_codigo` | [x] | `65833740` |
+| T21 sv5 R35 (H1: `contexto_linea` en el sobre) | [x] | `68554612` |
+| T22 sv6 `sinteticas_sin_contrato` (S1, S3, S5–S9, red de código, S12) | [x] | `41c7aec5` |
+| T18 sv6 directa con sintéticas (R32, R33, R36, R9, R13, R31, R10) | [x] | `e73ff50a` |
+| T19 sv6 R34 y R17 con sintéticas (caracterización) | [x] | `6cf34de1` |
+| T10 docs (ARCHITECTURE 11/20/25, sv4.md, sv5.md) | [x] | `a23ad0fb` |
+| T12 azure-apps `albaranes.md` §12 | [x] | `3f059e11` (azure-apps `9847547`) |
+| T11 mutación · T13–T15 MANUAL · T16 init.sh | pendientes / §7 | — |
 
-## 2. Ficheros tocados
+## 2. Ficheros tocados (esta pasada)
 
-- sv6: `application/services/valoracion_directa.py` (`aplica` = `no_contract` y alguna línea; docstring),
-  `application/pipelines/run_valuation_pipeline.py` (docstring paso 3, comentarios, log «N líneas, M sin
-  importe»). Tests: `test_f133_directa_sin_importes.py` (nuevo, 25), `test_f133_reaplicar.py` (nuevo, 4),
-  `test_f075_valoracion_directa.py` y `test_f076_pipeline.py` (reescritos, ver §4).
-- sv3: `application/pipelines/persist_albaran_pipeline.py` (`_trae_importes_safely` ⇒ `_lineas_leidas_safely`,
-  condición `codigo or not (force or lineas > 0)`). Tests: `test_f133_disparo.py` (nuevo, 17),
-  `test_f075_disparo.py` y `test_f115_disparo_force.py` (reescritos).
-- sv4: `templates/document_detail.html`, `interface_adapters/web/app.py`, `static/app.js`. Tests:
-  `test_f133_ficha.py` (nuevo), `test_f133_js.py` (nuevo), `test_f075_ficha.py` (reescritos).
-- `specs/.../tasks.md` (T1–T7 marcadas), `harness/features.json` (`blocked`), `progress/current.md`.
+- **sv4**: `domain/models/review_models.py` (`hay_importe_valorado`, `EPSILON_IMPORTE`, `importe_valorado`),
+  `infrastructure/database/review_repository.py` (`sql_valorado_documento`, `total_valorado` del listado,
+  `add_conciliacion_for_merge_line(partida_de=…)`), `domain/services/partidas_ficha.py` (`partida_para_nueva`),
+  `application/services/review_service.py` (`_partida_para_nueva`). Tests: `test_f133_ficha.py` (+11).
+- **sv5**: `application/pipelines/value_albaran_pipeline.py` (`_raw_albaran_line_to_dict`). Tests nuevos:
+  `test_f133_sobre_no_contract.py` (6).
+- **sv6**: `application/services/valuation_builder.py` (extracción, sin cambio), `sinteticas_sin_contrato.py`
+  (nuevo), `valoracion_directa.py` (`construir`, `_sintetica`, `alinear_sinteticas`,
+  `MOTIVO_SINTETICA_SIN_CONTRATO`), `application/pipelines/run_valuation_pipeline.py` (`_persistir_directa`: alinear
+  y log). Tests: `test_f133_sinteticas_sin_contrato.py` (60), `test_f133_sinteticas.py` (17),
+  `test_f133_reaplicar.py` (+3), comentario en `test_f075_valoracion_directa.py::test_f075_r7_*`.
+- **Docs**: `docs/ARCHITECTURE.md`, `services/albaranes-front/sv4.md`, `services/albaran-valoracion-api/sv5.md`.
+- **azure-apps**: `albaranes.md` §12 (solo ese fichero; `git pull --rebase` antes: al día, sin conflicto).
+- `harness/features.json` (`in_progress`), `specs/.../tasks.md` (marcas), `progress/current.md`.
 
-## 3. Decisiones de diseño
+## 3. Decisiones de diseño (esta pasada)
 
-- sv3: el orden de la condición es el de design §4: con código (M1) no se leen las blancas; con `force`
-  tampoco (cortocircuito), así que «lectura rota + force» publica (R4 solo exige no publicar sin `force`).
-- sv6: `aplica` no consulta importes; `construir`/`_linea` sin tocar (ya dejaban importe nulo, precio leído o
-  nulo, `sin_importe_en_albaran`). La rama de cabecera vacía queda solo para el sobre sin líneas (R14).
-- sv4: mensaje de la respuesta de `valuate` sin contrato reescrito («las líneas del albarán pasan a «Líneas a
-  Sigrid» sin valorarlas»): el de F-075 hablaba de importes y dejaba de ser cierto. No lo fija la spec.
-- `app.js`: en la rama «Sin contrato» se pone `valuateBtn.disabled = false` (R24: activo siempre); el estado
-  inicial ya no toca el botón. Se quita la variable `codigo` de `triggerValuate`, sin uso.
+1. **R27**: la regla vive en `hay_importe_valorado` (sv4, dominio) con el mismo épsilon que `esta_valorado`
+   (1e-9; comun no se toca). Mandan las filas, no la cabecera: un `total_valorado` sin ninguna fila con importe ≠ 0
+   que lo respalde no se pinta ni suma (test con total 7 y filas nulas). Afecta a ficha, bandeja (columna, orden,
+   filtro), «Importe pendiente», Obras y Proveedores (todos usan `sql_valorado_documento`).
+2. **R38**: `codigo_partida_albaran` de la fila creada en `nueva` guarda la **leída** y `codigo_partida_final` y la
+   derivada la de la lista (como hace sv6 con F-076/F-117: la leída queda como rastro). En `contract_line` no cambia
+   nada. La lista de la obra se pide solo si la blanca trae partida.
+3. **T22, reglas**: base = blanca con `rol_linea` nulo o `base`; texto leído = `descripcion_extendida` + `descripcion`
+   normalizados; negación = «SIN»/«NO» antes de la clave **en la misma frase** (separadores `. ; , \n`). S8: el
+   declarado manda (también 0); con horas, regex de «INICIO … DESCARGA hh:mm» y «FIN … DESCARGA hh:mm» (`:`, `.` o
+   `H`), cruce de medianoche suma un día; con 0 min se emite igual (como M6). S9 sin cantidad leída ⇒
+   `cantidad_override` nulo (fila sin cantidad, F-143). Textos: S1/S3 los de IA3; S5 «INCREMENTO POR FIBRA»; S7
+   «INCREMENTO POR {ADITIVO}» (sin tilde: HIDROFUGO). Orden por base: S1, red de código, S3, S5, S6, S7, S8, S9; S12.
+4. **T18**: `alinear_sinteticas` tras `AsignadorPartidaResiduos.anotar`: un residuo sin capítulo pasa de almacén a
+   `no_action` y su S12 lo sigue (si no, la S12 quedaba en almacén, contra F-111 / R11). Partida de la derivada de la
+   sintética = final de su blanca. `ia_reasoning` de la sintética = `razon_corta` del DTO (determinista).
+5. **S12 y su unidad**: la cantidad son contenedores (R36) pero, como manda R33/design §4, la unidad se hereda de la
+   blanca (p. ej. `M3`). **Para el reviewer/humano**: con contrato la unidad sería la de la línea casada (UD).
+   Está a 0 y no viaja; si se quiere `UD`, es una línea en `_sintetica` y una enmienda de R33.
 
 ## 4. Desviaciones (justificadas)
 
-1. **Tests reescritos no listados en design §4**: `test_f076_pipeline.py::test_f076_r14_no_contract_persiste_el_sobre_normalizado`
-   fijaba la cabecera vacía sin importes (ahora R6: una fila); se conserva lo que fija F-076 R14 (sobre
-   normalizado persistido) y se cita F-133 R6. `test_f115_disparo_force.py::test_f115_r7_sin_force_sin_importes_sigue_el_skip_de_f075`
-   fijaba F-075 R4 (SKIP sin `force` ni importes), que R1 sustituye explícitamente; design §4 decía «no debería
-   cambiar, si falla se para y se anota». Se anota aquí: no es un caso de `force` (es `force=False`), el test
-   copia literalmente la regla que R1 deroga; se reescribe citando R1 y R2. Los otros tests de F-115 no cambian.
-2. **`test_f075_r3_sin_contrato_con_importes_publica_con_contrato_nulo`** exigía leer los importes con `force`;
-   con el orden de design §4 ya no se leen: el test cubre ahora los dos casos (sin `force` lee, con `force` no).
-3. **Reparto de commits**: los tests de pipeline de T2 entraron en el commit de T1 (se escribieron antes, para
-   la fase RED) y la reescritura del test de pipeline de F-075 R8 también, para no dejar un commit en rojo. Igual
-   en T5 con el test del botón de F-075 R10 (rompía con la plantilla nueva).
-4. R20 (JS): el manejador de «Copiar sin casar» no cambia (design §4), así que sus dos tests JS pasaron a la
-   primera: son caracterización. La RED de R20 es la de R18 (el botón no se pintaba sin valoración).
-5. Tests de R6 sobre `status` distinto de `ok`/`no_contract`: imposible (el sobre es `Literal`), se quitó.
+1. Commits de esta pasada: un commit por tarea, en el orden del líder (T9, T20, T17, T21, T22, T18, T19, T10, T12).
+   Los arreglos de orden de imports (ruff I001) de los tests de T9/T22 entraron en el commit de la tarea siguiente.
+2. T17 «731 hoy»: la suite de sv6 daba **735** antes y después de la extracción (medido con `git stash`).
+3. `test_f075_valoracion_directa.py::test_f075_r7_sin_sinteticas_ni_ia` no se reescribe: su sobre no tiene familia y
+   no dispara ninguna; se le añade un comentario que cita R32 (tasks.md: «si su fixture las dispara»).
+4. RED de T22: primero se lanzó sin módulo (ImportError); para que la RED fuese por comportamiento se puso un stub
+   que devolvía `[]` y se relanzó (traza abajo). El stub no se commiteó.
 
 ## 5. Fase RED (comandos y salidas reales, antes del código)
 
-**R6 (sv6)** — `cd services/albaran-valoracion-persist; ../../.venv/Scripts/python -m pytest -q -p no:cacheprovider tests/test_f133_directa_sin_importes.py`
+Pasada anterior (comandos completos en el historial del fichero, commit `cf6b696c`):
+- **R6 (sv6)** `tests/test_f133_directa_sin_importes.py` ⇒ `8 failed, 17 passed`; `assert False is True`
+  (`aplica` sin importes), `assert None == 'valoracion_directa_albaran'` (se guardaba la cabecera vacía).
+- **R1 (sv3)** `tests/test_f133_disparo.py` ⇒ `5 failed, 12 passed`; `assert [] == [('25113baf-…', None, False)]`,
+  `'PersistAlbaranPipeline' object has no attribute '_lineas_leidas_safely'`.
+- **R18, R24, R26 (sv4)** `tests/test_f133_ficha.py` ⇒ `4 failed, 4 passed`; `assert None is not None`
+  (`bulk-copy-btn` sin valoración), `data-trae-importes="1"`.
+- **R22 (sv4)** `-k "r22 or r23"` ⇒ `2 failed, 3 passed`; `{"detail":"El documento no tiene contrato seleccionado…"}`,
+  `assert 409 == 200`.
+- **R24, R25 (sv4 JS)** `tests/test_f133_js.py` ⇒ `5 failed, 2 passed`; `function motivoNoValorar(codigo, traeImportes)`.
+
+Esta pasada (desde el directorio de cada servicio: `../../.venv/Scripts/python -m pytest -q -p no:cacheprovider …`):
+
+**R27 (sv4)** — `tests/test_f133_ficha.py -k r27`
 ```
-FAILED tests/test_f133_directa_sin_importes.py::test_f133_r6_aplica_sin_ningun_importe
-FAILED tests/test_f133_directa_sin_importes.py::test_f133_r6_aplica_con_una_sola_linea_sin_importe
-FAILED ...::test_f133_pipeline_r6_r13_sin_importes_persiste_una_fila_por_linea_sin_ia
-FAILED ...::test_f133_pipeline_r12_pasa_por_completar_registros
-FAILED ...::test_f133_pipeline_r10_partida_normalizada_y_almacen_sin_importes
-FAILED ...::test_f133_pipeline_r11_residuos_sin_partida_reciben_la_del_capitulo_sin_importes
-FAILED ...::test_f133_pipeline_r11_residuos_sin_capitulo_a_revision_nunca_almacen
-FAILED ...::test_f133_pipeline_r15_con_force_si_reejecuta
-8 failed, 17 passed in 5.46s
-E       AssertionError: assert False is True   (ValoracionDirectaBuilder.aplica(_sobre(_linea(1), _linea(2, precio=4.0))))
-E       assert None == 'valoracion_directa_albaran'   (cabecera.prompt_key: se guardaba la cabecera vacía)
+E       AssertionError: assert 0.0 is None   (DocumentDetailPayload.importe_valorado, filas nulas)
+E       'Valorado:' is contained here:   · Valorado: <strong>0,00 €</strong>
+E       assert (0.0 is None)                 (sql_valorado_documento, filas nulas)
+E       AssertionError: assert 0.0 is None   (DocumentListItem.total_valorado)
+E       AssertionError: assert (7.0 == 0.0)  (ObraResumenItem.importe, cabecera sin filas que la respalden)
+6 failed, 1 passed, 15 deselected in 12.26s
 ```
-**R1 (sv3)** — `cd services/albaranes-persistencia; ../../.venv/Scripts/python -m pytest -q -p no:cacheprovider tests/test_f133_disparo.py`
+**R38 (sv4)** — `tests/test_f133_ficha.py -k r38`
 ```
-E       AssertionError: assert [] == [('25113baf-0... None, False)]
-E         Right contains one more item: ('25113baf-0000-4000-8000-000000000133', None, False)
-E       AttributeError: 'PersistAlbaranPipeline' object has no attribute '_lineas_leidas_safely'
-FAILED tests/test_f133_disparo.py::test_f133_r1_sin_contrato_sin_importes_publica_con_contrato_nulo[False]
-FAILED tests/test_f133_disparo.py::test_f133_r1_una_sola_blanca_sin_importe_basta
-FAILED tests/test_f133_disparo.py::test_f133_r1_codigo_vacio_cuenta_como_sin_contrato
-FAILED tests/test_f133_disparo.py::test_f133_r4_lineas_leidas_devuelve_cero_ante_error
-FAILED tests/test_f133_disparo.py::test_f133_r4_lineas_leidas_cuenta_las_blancas
-5 failed, 12 passed in 4.47s
+E       ImportError: cannot import name 'partida_para_nueva' from 'domain.services.partidas_ficha'
+E       AssertionError: assert ('CD.02.15', ...', 'CD.02.15') == ('02.15', 'CD.02.15', '02.15')
+FAILED tests/test_f133_ficha.py::test_f133_r38_partida_para_nueva_pura - Impo...
+FAILED tests/test_f133_ficha.py::test_f133_r38_nueva_con_lista_de_la_obra - A...
+2 failed, 2 passed, 22 deselected in 12.00s
 ```
-**R18, R24, R26 (sv4, plantilla)** — `cd services/albaranes-front; .venv/Scripts/python -m pytest -q -p no:cacheprovider tests/test_f133_ficha.py`
+**R35 (sv5)** — `tests/test_f133_sobre_no_contract.py`
 ```
-E       assert None is not None   (_boton(html, "bulk-copy-btn") sin valoración)
-E       - contrato, pasa las líneas del albarán a «Líneas a Sigrid» sin valorarlas.
-E       + contrato, con los importes del albarán.
-E                   data-trae-importes="1"
-FAILED tests/test_f133_ficha.py::test_f133_r18_boton_copiar_sin_valoracion
-FAILED tests/test_f133_ficha.py::test_f133_r18_boton_copiar_va_delante_de_anadir_linea
-FAILED tests/test_f133_ficha.py::test_f133_r26_texto_fijo_con_y_sin_importes
-FAILED tests/test_f133_ficha.py::test_f133_r24_boton_valorar_sin_data_trae_importes
-4 failed, 4 passed in 19.05s
+E       KeyError: 'contexto_linea'
+FAILED tests/test_f133_sobre_no_contract.py::test_f133_r35_contexto_linea_deserializado
+FAILED tests/test_f133_sobre_no_contract.py::test_f133_r35_pipeline_sin_prefiltro_lo_lleva
+5 failed, 1 passed in 2.08s
 ```
-**R22 (sv4, ruta)** — `... tests/test_f133_ficha.py -k "r22 or r23"`
+**R32, R37 (sv6, T22)** — `tests/test_f133_sinteticas_sin_contrato.py` (stub que devolvía `[]`)
 ```
-E       AssertionError: {"detail":"El documento no tiene contrato seleccionado. Elige un contrato antes de valorar."}
-E       assert 409 == 200
-FAILED tests/test_f133_ficha.py::test_f133_r22_sin_contrato_sin_importes_publica_la_revaloracion
-FAILED tests/test_f133_ficha.py::test_f133_r23_sin_blancas_ok_false_sin_publicar
-2 failed, 3 passed, 8 deselected, 1 warning in 54.01s
+E       ValueError: not enough values to unpack (expected 1, got 0)      (×22)
+E       AssertionError: assert [] == ['INCREMENTO ... EN HORMIGÓN']
+34 failed, 26 passed in 2.73s
 ```
-**R24, R25 (sv4, JS)** — `... tests/test_f133_js.py`
+(los 26 que pasaban son los «no dispara», que con `[]` pasan por construcción.)
+**R32, R33, R36, R9, R31, R10 (sv6, T18)** — `tests/test_f133_sinteticas.py` (con la constante ya definida)
 ```
-E           function motivoNoValorar(codigo, traeImportes) {
-E       'valuateBtn.disabled = !' is contained here: ... !puedeValorar(current, valuateBtn.dataset.traeImportes === "1");
-E       At index 0 diff: 'Contrato eliminado. Este albarán queda sin contrato (no se valora).' != 'Contrato eliminado. Sin contrato no se valora: pulsa «Val…
-FAILED tests/test_f133_js.py::test_f133_r24_fuera_las_reglas_de_f075_en_app_js
-FAILED tests/test_f133_js.py::test_f133_r24_triggervaluate_no_exige_contrato
-FAILED tests/test_f133_js.py::test_f133_r24_estado_inicial_y_sin_contrato_dejan_el_boton_activo
-FAILED tests/test_f133_js.py::test_f133_r25_aviso_sin_contrato_fijo
-FAILED tests/test_f133_js.py::test_f133_r25_la_rama_sin_contrato_usa_el_aviso
-5 failed, 2 passed in 19.57s
+E       ValueError: not enough values to unpack (expected 1, got 0)      (×10)
+E       assert 2 == (2 + 6)
+E       assert set() == {0.0}
+FAILED tests/test_f133_sinteticas.py::test_f133_r32_r33_hormigon_sin_importes
+FAILED tests/test_f133_sinteticas.py::test_f133_pipeline_r11_s12_sigue_a_su_blanca_nunca_almacen
+16 failed, 1 passed in 3.42s
 ```
-**R27**: pendiente (T9, tras el bloqueo).
+R17, R34 (T19) y R30 (T17) son caracterización: pasan a la primera, sin código (como dice tasks.md).
 
 ## 6. Fase GREEN (salidas reales tras el código)
 
-- sv6 suite entera: `../../.venv/Scripts/python -m pytest -q -p no:cacheprovider tests` ⇒ `731 passed in 37.74s`.
-- sv6 T3: `tests/test_f133_reaplicar.py tests/test_f106_reaplicar.py` ⇒ `30 passed in 11.04s`.
-- sv3 suite entera: `../../.venv/Scripts/python -m pytest -q -p no:cacheprovider tests` ⇒ `1625 passed in 45.31s`.
-- sv4 T5: `tests/test_f133_ficha.py tests/test_f051_almacen_front.py` ⇒ `85 passed`.
-- sv4 T6: `tests/test_f133_ficha.py tests/test_f075_ficha.py tests/test_f053_t20_rutas.py` ⇒ `118 passed`.
-- sv4 T7: `tests/test_f133_js.py tests/test_f075_ficha.py tests/test_f106_js.py tests/test_f065_f1_js.py` ⇒ `78 passed`; `node --check static/app.js` OK.
-- sv4 T8 (R21, R29): `-k "r21 or r29"` ⇒ `2 passed`.
+- sv4 T9: `tests/test_f133_ficha.py tests/test_f075_bandeja.py tests/test_f075_vistas.py tests/test_f075_ficha.py`
+  ⇒ `81 passed in 60.09s`. T20: `test_f133_ficha.py test_f098_ficha_partida.py test_f098_lista_sv4.py
+  test_f098_combo_js.py test_f051_almacen_front.py` ⇒ `203 passed in 94.55s`.
+- sv4 suite entera tras T9 (con `-x`): `1 failed, 647 passed` — el fallo
+  (`test_f053_t19_cerrojo.py::test_f053_r26_…`, lee el fuente del repositorio) se debió a que edité
+  `review_repository.py` con la suite corriendo; aislado, con y sin el cambio: `1 passed`. Suite completa en `init.sh`.
+- sv6 T17: suite entera `735 passed` antes y después. T22: `60 passed in 2.86s`. T18: suite entera
+  `812 passed in 27.38s`; verificación de T18 `185 passed in 11.49s`. T19: `test_f133_reaplicar.py
+  test_f106_reaplicar.py` ⇒ `33 passed in 7.58s`.
+- sv5 T21: verificación `34 passed in 5.11s`; suite entera `155 passed in 37.94s`.
 
-## 7. `bash harness/init.sh` (2026-12-15, HEAD `f1a3c408` + informe; máquina muy cargada por otras sesiones)
+## 7. `bash harness/init.sh` (2026-12-15, HEAD `3f059e11`)
 
-**Rojo por 1 comprobación, ajena a F-133**: `tests/test_f019_plugin.py::test_f019_r1_mide_el_mapa_con_el_sha_de_head`
-(raíz) ⇒ `Degradado(motivo='la medición del mapa expiró a los 240 s')`. Relanzado aislado
-(`.venv/Scripts/python -m pytest -q -p no:cacheprovider tests/test_f019_plugin.py`): `18 passed in 354.81s`.
-Todo lo demás en verde: sv1, sv2, sv3, sv4, sv5, sv6, sv9 y comun «pytest en verde»;
-`PUERTA COBERTURA: 100.0% de 7 líneas cambiadas cubiertas (7/7, umbral 90% del nivel critico)`;
-`PUERTA TAMAÑO: F-133 dentro de los topes`; `PUERTA CARRIL: N/A`; `CAPA E2E: N/A`. Ruff: los 4 avisos nuevos
-de los tests de F-133 (orden de imports) corregidos en `d4cfc981`. Hay que repetir `init.sh` con la máquina libre.
+`PYTHONPATH=…\albaranes-comun bash harness/init.sh` ⇒ **exit 1 por un único test de la raíz, ajeno a F-133**:
+`tests/test_f059_ejecucion.py::test_f059_r9_timeout_mata_el_arbol_y_no_es_rojo` ⇒ `FileNotFoundError: … nieto.pid`
+(prueba de tiempos de un árbol de procesos, con la máquina cargada por otras sesiones). Relanzado aparte:
+`.venv/Scripts/python -m pytest -q -p no:cacheprovider tests/test_f059_ejecucion.py` ⇒ `98 passed in 47.72s`.
+Resto, real: raíz `1 failed, 2058 passed, 18 skipped in 1938.17s`; sv4 `2595 passed in 889.18s`; sv5 `155 passed
+in 73.80s`; sv6 `815 passed in 60.58s`; sv1, sv2, sv3, sv9 y comun en verde (caché); activa: `['F-133']` (sin queja
+de varias activas). `PUERTA COBERTURA: 98.1% de 212 líneas cambiadas cubiertas (208/212, umbral 90%, nivel
+critico)`; `PUERTA TAMAÑO: … impl 182/220`; `PUERTA CARRIL: N/A`; `CAPA E2E: N/A`. **Aviso** `PUERTA RUTAS
+SENSIBLES [evals]`: falta `progress/evals_F-133.md` por tocar `sinteticas_sin_contrato.py`, `valoracion_directa.py`
+y `valuation_builder.py`; pide `python -m evals.runner --con-llm --feature F-133` (de pago: lo lanza el humano, §8).
+Hay que repetir `init.sh` con la máquina libre antes de cerrar.
 
 ## 8. MANUAL y externas pendientes (no ejecutadas)
 
-- **T12 (azure-apps)**: no empezada (bloqueo). Cuando se retome: `git -C C:\Users\pgris\PycharmProjects\azure-apps pull --rebase`,
-  editar solo `albaranes.md` §12 (design §11), commit aparte, sin push.
+- **T8 (R28)**: cuando F-143 esté en `dev`: rebase de la rama y caracterización (directa con una fila sin importe y
+  una S12 sin cantidad: avisa según F-143, no bloquea, aprueba; R29: las sintéticas a 0 y esas filas no entran en
+  las líneas a registrar). Si algo falla, es de F-143 y se para.
 - **T11 (mutación)**: `python -m harness.mutacion --feature F-133` en la pasada de campaña, tras el APPROVED.
-- **T13 (líder + humano, local)**: pipeline con Azurite según `infra/docs/levantar-pipeline-local.md`; un albarán
-  sin contrato y sin importes ⇒ una fila por blanca sin importe, botón visible; con precio en todas se aprueba;
-  al elegir contrato, las no tocadas se sustituyen.
-- **T14 (humano)**: desde `infra/`: `.\deploy.ps1 -Only sv6`, `.\check_deploy.ps1`; luego `-Only sv3`; luego `-Only sv4`.
+- **T12 (azure-apps)**: commit `9847547` local en `C:\Users\pgris\PycharmProjects\azure-apps`, **sin push**. Para el
+  humano: `git -C C:\Users\pgris\PycharmProjects\azure-apps pull` y después `git -C … push`.
+- **T13 (líder + humano, local con Azurite, `infra/docs/levantar-pipeline-local.md`)**: un albarán sin contrato y sin
+  importes ⇒ una fila por blanca sin importe y el botón; aprobar avisa y no bloquea (F-143); al elegir contrato las
+  no tocadas se sustituyen; `HA-25/F/12/XC2/F/P` con horas y fecha ⇒ S1, S2, S3, S4, S8 y S10 a 0 y a revisión;
+  residuos con LER y 6 m³ ⇒ S12 con 1 contenedor; partida `02.14` en obra con `02.14n` ⇒ `02.14n` (directa y botón).
+- **T14 (humano)**: desde `infra/`: `.\deploy.ps1 -Only sv5`, `.\check_deploy.ps1`; luego `-Only sv6`, `-Only sv3` y
+  `-Only sv4`, uno a uno, **después de F-143**. Vuelta atrás: imágenes anteriores en orden inverso.
+- **Evals (humano, de pago)**: `python -m evals.runner --con-llm --feature F-133` ⇒ `progress/evals_F-133.md`
+  (aviso de rutas sensibles de `init.sh`; las reglas nuevas son deterministas, sin IA).
 - **T15 (humano, producción)**: «Valorar ahora» sin contrato en `70fe966a-…` y `25113baf-…`.
 
 ## 9. Evidencias
 
 | Evidencia | Valor |
 |---|---|
-| Tests nuevos de F-133 | sv6 29, sv3 17, sv4 22 (ficha 15 + JS 7) |
-| Suites completas en verde | sv6 731, sv3 1625 (sv4 por partes, §6) |
-| Cobertura de líneas cambiadas | 100,0 % (7/7), `PUERTA COBERTURA` de `init.sh` |
+| Tests nuevos de F-133 | sv6 109 (directa 25, reaplicar 7, sinteticas 17, sin_contrato 60), sv3 17, sv4 33 (ficha 26 + JS 7), sv5 6 |
+| Suites completas | sv4 2595, sv5 155, sv6 815 en verde; raíz 2058 + 1 fallo ajeno (relanzado: 98 passed) |
+| Cobertura de líneas cambiadas | 98,1 % (208/212), `PUERTA COBERTURA` |
 | Mutación | pendiente (T11, pasada de campaña) |
+| Tiempo de la suite | raíz 32:18, sv4 14:49, sv5 1:13, sv6 1:00 |
 | Capa e2e | N/A: todos los requisitos son `(capa: unit)` |
