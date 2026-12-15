@@ -93,7 +93,10 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
    (`SQL_OBRA_DEL_DOCUMENTO`, solo lectura).
 4. **`albaran_contrato_lines_merge` la crean sv3 Y sv4** (`IF NOT EXISTS`
    ambos; gana el que arranca primero). Acoplamiento conocido y documentado:
-   si se toca ese DDL, se toca en los dos sitios.
+   si se toca ese DDL, se toca en los dos sitios. Desde F-141 también la
+   tabla de vínculos `albaran_documento_contratos` y la columna
+   `baja_en_sigrid_utc` de las líneas: las declara sv3 (dueño,
+   `SCHEMA_VERSION` 3) y sv4 las repite en su DDL defensivo.
 5. **sv4 edita el merge in-place, sin control optimista**: dos revisores
    simultáneos se pisan (limitación conocida, no un bug a "arreglar" de
    pasada sin feature propia).
@@ -1081,6 +1084,26 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
     `{stem del primero}__correo_{desde}-{hasta}_of_{T}.pdf` con `union_adjuntos`
     en el `meta`. Si la unidad no se puede segmentar, cada fichero va por el
     bloque A. Lo prueba `python -m scripts.probar_segmentacion --correo`.
+
+30. **Un contrato único por contrato de Sigrid** (F-141, dic 2026). Spec:
+    `specs/F-141-traer-lineas-contrato/`. `albaran_contratos_merge` guarda cada
+    contrato UNA vez (identidad `sigrid_ide` o, sin él, código, CIF y obra) y
+    `albaran_contrato_lines_merge`, una línea por `ctrpro`; el documento tiene sus
+    contratos por **vínculo** (`albaran_documento_contratos`). `document_id` de los
+    contratos queda obsoleto (lo llevan solo las copias anteriores a la
+    migración). «Los contratos del documento» y «el contrato del documento con el
+    código X» se leen en UN sitio, `ruesma_comun.contratos.del_documento`
+    (vínculos ∪ copias hasta la fase 3; con varios del mismo código, el de mayor
+    `id`), que usan sv3, sv4 y sv5. sv3 refresca en su sitio (sin cambiar ids) y
+    marca `baja_en_sigrid_utc` la línea que ya no viene de Sigrid (nunca la
+    borra: las filas la apuntan); la caché solo vincula. Borrar un documento
+    borra sus vínculos, no el contrato. La ficha ofrece y acepta solo las líneas
+    vigentes del contrato del documento (todo o nada, 400 con los ids). La fila
+    guarda lo valorado: un cambio de precio en Sigrid no la toca, y la ficha lo
+    avisa. La migración de las copias es un script MANUAL de sv3
+    (`scripts/unificar_contratos_f141.py`) que crea los índices únicos
+    `uq_contratos_sigrid_ide`, `uq_contratos_identidad` y
+    `uq_contrato_lineas_sigrid_ide`.
 
 ## Acceso a datos y sistemas externos
 

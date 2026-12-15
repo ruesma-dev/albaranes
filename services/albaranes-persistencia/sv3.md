@@ -35,6 +35,17 @@ extractor (sv2) en un dato canónico, trazable y enriquecido. Su pipeline princi
    contratos con líneas → descarga el PDF de cada contrato (`gra_rep_ide`) vía
    `sigrid-api` → lo sube a SharePoint → persiste todo en `albaran_contratos_merge`
    y `albaran_contrato_lines_merge`. Si hay **un único** contrato, lo auto-selecciona.
+   **F-141 (contrato único)**: cada contrato se guarda UNA vez (identidad
+   `sigrid_ide` o código, CIF y obra; cerrojo `pg_advisory_xact_lock` por
+   contrato) y el documento queda **vinculado** en `albaran_documento_contratos`
+   (`upsert_contratos(document_id, contratos, desde_cache)`). Las líneas se
+   actualizan en su sitio por `ctrpro`; la que ya no viene en la respuesta
+   completa de Sigrid se marca `baja_en_sigrid_utc` (y se desmarca si vuelve). La
+   caché solo vincula. Reprocesar o borrar un documento quita sus vínculos, no el
+   contrato. Las lecturas «del documento» van por `ruesma_comun.contratos`. La
+   migración de las copias anteriores es `scripts/unificar_contratos_f141.py`
+   (MANUAL: `--dry-run` por defecto, `--aplicar --confirmo unificar`,
+   `--recuentos`, `--restaurar`, `--borrar-respaldo`).
 10. **Dispara la valoración (sv6)**: si hay contrato seleccionado con líneas,
     `POST /v1/valuation/run-async` fire-and-forget al sv6 (timeout corto, 3 s).
 
@@ -119,7 +130,7 @@ albaranes-persistence-api/
 │     ├─ obra_merge_repository_port.py              # get/update obra fields del merge
 │     ├─ contrato_enrichment_port.py                # fetch_contratos_by_proveedor_obra
 │     ├─ contrato_cache_port.py                     # cache opcional (no usado en wiring actual)
-│     ├─ contrato_merge_repository_port.py          # replace_contratos / select / has_lines
+│     ├─ contrato_merge_repository_port.py          # upsert_contratos (F-141) / select / has_lines
 │     ├─ contrato_pdf_storage_port.py               # upload_contrato_pdf (StoredContratoPdf)
 │     └─ valuation_trigger_port.py                  # trigger_async / trigger_sync (+ ValuationSyncResult)
 ├─ application/
