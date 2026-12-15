@@ -98,6 +98,9 @@ albaran_factura_es:
     - En una obra contenedor su código va a TODAS las líneas del albarán,
       también a las que traen un código manuscrito propio y a los
       complementos: manda sobre cualquier otro código.
+    - Esta regla solo decide cabecera.obra_codigo y codigo_imputacion: no
+      cambia cómo se leen el precio, el importe, la cantidad ni los
+      descuentos.
 
     ## Obras entre las que elegir
 

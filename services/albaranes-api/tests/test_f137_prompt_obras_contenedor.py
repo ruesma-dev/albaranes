@@ -71,6 +71,12 @@ FRASE_R4 = (
     "que traen un código manuscrito propio y a los complementos: manda sobre cualquier "
     "otro código."
 )
+#: Acotación (T11, decisión del humano 2026-12-15): la regla de R4 solo decide la obra y la
+#: imputación; no cambia cómo IA1 lee precio, importe, cantidad ni descuentos (GEN-003).
+FRASE_ACOTA_R4 = (
+    "Esta regla solo decide cabecera.obra_codigo y codigo_imputacion: no cambia cómo se "
+    "leen el precio, el importe, la cantidad ni los descuentos."
+)
 #: R3 · la frase de siempre y la excepción.
 FRASE_OBRA_DE_SIEMPRE = "obra_codigo: código de 4 números que empieza por 0."
 FRASE_R3 = "Excepción: las obras contenedor VAR y POSTV2 (ver «Obras contenedor: VAR y postventa»)."
@@ -90,7 +96,7 @@ FRASE_R6 = (
     "a todas las líneas como codigo_imputacion solo si el papel no trae una obra "
     "contenedor con su propio código; si la trae, manda el del papel."
 )
-FRASES_SECCION = (*FRASES_R1, *FRASES_R2, FRASE_R4)
+FRASES_SECCION = (*FRASES_R1, *FRASES_R2, FRASE_R4, FRASE_ACOTA_R4)
 
 
 def _plano(texto: str) -> str:
@@ -207,6 +213,16 @@ def test_f137_r3_vineta_obra_codigo_conserva_su_frase_y_anade_la_excepcion():
 # ------------------------------------------------------------------ #
 def test_f137_r4_el_codigo_de_la_obra_contenedor_va_a_todas_las_lineas():
     assert FRASE_R4 in _seccion(_task())
+
+
+def test_f137_r4_la_regla_se_acota_a_obra_e_imputacion_justo_tras_su_vineta():
+    """T11 · GEN-003: R4 no debe arrastrar la lectura de precio, importe, cantidad ni descuentos."""
+    seccion = _seccion(_task())
+    assert seccion.count(FRASE_ACOTA_R4) == 1
+    fin_r4 = seccion.index(FRASE_R4) + len(FRASE_R4)
+    assert seccion[fin_r4:seccion.index(FRASE_ACOTA_R4)].strip() in ("", "-")
+    # Sin regla nueva sobre precios manuscritos (eso es F-140).
+    assert "precio manuscrito" not in seccion and "precios manuscritos" not in seccion
 
 
 # ------------------------------------------------------------------ #
