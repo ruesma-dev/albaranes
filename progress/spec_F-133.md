@@ -87,3 +87,106 @@ también a valoraciones con contrato en ese estado.
   que el estado original no se ve; no hay rastro de que tuviera contrato.
 - **D7:** 23 albaranes afectados (sin contrato elegido, sin aprobar, con líneas leídas y sin filas). La consulta no
   separa los que tienen candidatos por elegir.
+
+### Consultas de T0 (trasladadas desde design §9 el 2026-12-15 para dejar sitio a la enmienda)
+
+Solo recuentos y códigos, ningún importe. Lectura: `selected_contrato_codigo` nulo y `status` nulo ⇒ sv3 no publicó
+(R1); `status='no_contract'` con 0 filas ⇒ cabecera vacía (R6); `selected_contrato_codigo` no nulo ⇒ M1, fuera de
+alcance. La segunda es el recuento de afectados de D7.
+
+```sql
+SELECT d.id, d.selected_contrato_codigo, d.approved,
+       (SELECT COUNT(*) FROM albaran_lines_merge l WHERE l.document_id = d.id)            AS blancas,
+       (SELECT COUNT(l.precio_neto) FROM albaran_lines_merge l WHERE l.document_id = d.id) AS con_importe,
+       (SELECT COUNT(*) FROM albaran_contratos_merge c WHERE c.document_id = d.id)        AS candidatos,
+       v.status, v.prompt_key, v.contrato_codigo, v.review_reasons_json,
+       (SELECT COUNT(*) FROM albaran_line_valuations lv WHERE lv.valuation_id = v.id)     AS filas
+FROM albaran_documents_merge d LEFT JOIN albaran_valuations v ON v.document_id = d.id
+WHERE d.id IN ('70fe966a-4305-4258-b26c-5f2d12411cdf', '25113baf-81e5-40a2-be2a-18ab25f1fad7');
+```
+
+Lectura: `selected_contrato_codigo` nulo y `status` nulo ⇒ sv3 no publicó (R1 lo arregla); `status='no_contract'` con
+0 filas ⇒ cabecera vacía (R6); **`selected_contrato_codigo` no nulo ⇒ PARAR**: es M1 (contrato sin líneas), fuera de
+alcance. Para D7, el recuento de afectados:
+
+```sql
+SELECT COUNT(*) FROM albaran_documents_merge d
+WHERE COALESCE(d.selected_contrato_codigo, '') = '' AND d.approved = FALSE AND d.deleted_at_utc IS NULL
+  AND EXISTS (SELECT 1 FROM albaran_lines_merge l WHERE l.document_id = d.id)
+  AND NOT EXISTS (SELECT 1 FROM albaran_line_valuations lv JOIN albaran_valuations v ON v.id = lv.valuation_id
+                  WHERE v.document_id = d.id);
+```
+
+## Enmienda 2026-12-15 (spec-author, a petición del humano)
+
+Origen: el bloqueo de T8 (`progress/impl_F-133.md` §0) y una petición nueva del humano. Spec enmendada en
+`specs/F-133-sin-contrato-lineas-a-sigrid/` (`requirements.md` 149/150, `design.md` 243/250; T0–T7 intactas). No se
+tocó código, tests ni `features.json` (F-133 sigue `blocked` hasta que el humano apruebe la enmienda).
+
+### Qué cambia
+
+1. **R28 = opción (a)** (decidido por el humano). Con filas sin importe, aprobar se rechaza con el aviso de hoy «No se
+   puede aprobar un albarán sin valorar» (F-053 R37, `AlbaranSinValorarError`), en ficha y listado. Sin código nuevo.
+   D3 anota la enmienda; design §1 (fila «aprobar») y T8 al día. Design §7 no lo citaba.
+2. **Sintéticas sin contrato** («que también genere las líneas sintéticas que toquen, por ejemplo en hormigones»;
+   importe «igual que F-118»). Nuevos **R32** (qué se emite), **R33** (cómo: importe 0, precio nulo, a revisión) y
+   **R34** (revalorar). Enmendados **R9** (recuentos de cabecera con sintéticas), **R12**, **R13** (ya no «ni
+   sintéticas»), **R17**, **R27** (el «—» pasa a «sin ninguna fila con importe distinto de 0», si no la sintética a 0
+   pintaría «0,00 €»), **R29** (aprobable con sintéticas a 0; sv9 no las manda), **R30** y **R31**. Sustituye a F-075 R7
+   en lo de las sintéticas. Design: §2 bis nuevo (tabla y ciclo de vida), §4 (sv6 toca `valuation_builder.py` solo para
+   extraer la red de código a `sinteticas_de_codigo`), §5, §7, §8, §10, §11, §12 (D9–D12, P3–P5).
+3. **Tareas nuevas:** T17 (extracción sin cambio de comportamiento), T18 (RED de R32/R33 y constructor), T19 (R34). T8,
+   T9, T10, T12 y T13 cambian de texto. Para caber: el SQL de T0 pasó aquí (arriba), el texto de D1–D8 ya decididas
+   se resumió y el origen y el diagnóstico de `requirements.md` se compactaron, sin tocar ningún requisito normativo.
+
+### Tabla de las reglas sintéticas (detalle en design §2 bis)
+
+| Regla | Dónde vive | ¿Sin contrato? | Por qué |
+|---|---|---|---|
+| M2 consistencia F/L/S | red de código sv6 (`_sinteticas_codigo_faltantes`) e IA3 | **Sí** | Disparo: 2ª posición de la designación leída |
+| M8 fratasado /F/ | ídem | **Sí** | Extra /F/ tras la exposición, leído |
+| M4 fibras /P/ | ídem | **Sí** | Extra /P/ de la designación, leído |
+| M9 cemento SR | ídem | **Sí** | «SR» en el cemento del albarán, leído |
+| M1 incremento por año | red M1 sv6 e IA3 | No | Necesita el año del contrato (prefijo `CTSU{AA}`); sin contrato `_sinteticas_m1_faltantes` devuelve [] |
+| M3 árido ≤ 12 | solo IA3 | No | Solo «si el PDF tarifa ARIDO 6/12» |
+| M4 «sin aditivo», aditivos de planta | solo IA3 | No | Solo si el contrato lo tarifa |
+| M5 gestión de residuos en hormigón | solo IA3 | No | Es un cargo fijo del contrato |
+| M7 carga incompleta | solo IA3 | No | «Si el contrato NO tarifa carga incompleta → NO emitas» |
+| M6 tiempo de descarga | solo IA3 | No en F-133 (P5) | El disparo es leído (horas), pero no hay regla determinista: haría falta una nueva o IA3 sin contrato |
+| M4 aditivos especiales, fibras por observaciones | solo IA3 | No en F-133 (P5) | Igual que M6 |
+| Incremento por LER (F-036 R16) | red de residuos sv6 | No en F-133 (P3) | El LER va en `contexto_linea`, que no llega sin contrato (H1); la cantidad debe ser de contenedores (F-036 R19) y la directa no los cuenta |
+| Contenedores 3/6/9 (F-036, F-111) | `residuos_container_calc` | No aplica | No genera líneas: cambia la cantidad de la base. La blanca conserva la cantidad leída (R8) |
+
+**Convivencia:** la sintética cuelga de su blanca (`parent_merge_line_id`), hereda cantidad, unidad, partida final (o
+almacén) y descuento, y va a importe 0 con precio nulo. La blanca sin importe sigue a `NULL` y bloquea con «sin
+valorar» (R28); la sintética no bloquea (importe no nulo y cantidad la de la blanca; `esta_valorado` solo pide ningún
+nulo y alguno ≠ 0; F-065 R20 solo mira cantidad e importe nulos). sv9 no la manda (`es_linea_a_registrar(0)` falso).
+**Revalorar:** sin tocar se sustituye (con contrato, la red la vuelve a emitir con tarifa o en Forma C); editada, F-106
+la reaplica sobre su pareja (misma blanca y `modifier_source`).
+
+### Decisiones nuevas (design §12)
+
+| | Opciones | Recomendado |
+|---|---|---|
+| D9 qué sintéticas | (a) solo las cuatro de la red de código de hormigón; (b) además LER (sv5 + contenedores); (c) además reglas nuevas para M6 y aditivos leídos | (a) |
+| D10 en qué directas | (a) todas, traiga o no importes (como con contrato); (b) solo si la blanca padre no trae importe | (a) |
+| D11 importe y precio | (a) importe 0, precio nulo, a revisión `sintetica_sin_contrato`; (b) importe 0 y precio 0; (c) nulos | (a). **Importe 0 ya decidido** por el humano |
+| D12 sintética que ya cobra una línea leída | (a) como con contrato, solo dedupe contra sintéticas; (b) además no emitirla si otra blanca nombra la clave | (a) |
+
+### Preguntas para el humano
+
+- **P3.** Incremento por LER sin contrato: el recargo lo fija el contrato del gestor; F-036 R17 lo emite aunque no esté
+  tarifado. ¿Existe sin contrato? Si sí, exige H1 (sv5) y contar contenedores en la directa: feature aparte.
+- **P4.** **Hallazgo H1** (viene de F-075, no lo causa F-133): en el sobre `no_contract` sv5 manda `contexto_linea_json`
+  crudo y sv6 lo descarta (`extra="ignore"`; comprobado: `AlbaranLineContextDto.model_validate` deja `contexto_linea`
+  en `None`). Consecuencias: `rol_linea` nulo en toda fila directa, familia solo por la clasificación del documento
+  (albarán `mixto` ⇒ sin sintéticas), designación leída solo de `descripcion`, LER perdido. ¿Feature aparte de sv5
+  (recomendado) o dentro de F-133 (añade sv5 y cambia el orden de despliegue)?
+- **P5.** M6 con horas leídas y aditivos especiales o fibras por observaciones solo los emite IA3. ¿Se quieren sin
+  contrato? Sería regla determinista nueva o IA3 sin contrato. Recomendado: fuera de F-133.
+- **F-118 no tiene spec ni código** (`pending`). «Igual que F-118» se toma de su decisión registrada en `features.json`
+  (importe 0, no bloquea, no viaja a Sigrid). Sus preguntas abiertas (precio 0 o nulo, motivo de revisión) son las de
+  D11: si F-118 decide otra cosa, D11 se alinea.
+
+### Verificación
+
