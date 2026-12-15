@@ -358,6 +358,199 @@ def _es_movimiento_residuos(
     return bool(_RE_MOVIMIENTO_RESIDUOS.search(textos))
 
 
+def _dto_red_codigo(
+    *,
+    base,
+    rol: str,
+    descripcion: str,
+    motivo: str,
+    etiqueta: str,
+    tarifa,
+) -> LineValuationDto:
+    """DTO sintético de la red de código (espejo del de la M1)."""
+    logger.info(
+        "[builder][red-codigo] base merge=%s %s tarifa=%s "
+        "(IA3 no lo emitió).",
+        base.merge_line_id, etiqueta,
+        "sí" if tarifa is not None else "no",
+    )
+    return LineValuationDto(
+        merge_line_id=None,
+        line_kind="synthetic_modifier",
+        parent_merge_line_id=base.merge_line_id,
+        modifier_source="codigo_producto",
+        modifier_reason=(
+            f"Red determinista de código: {motivo}; "
+            "IA3 no lo emitió."
+        ),
+        descripcion_linea=descripcion,
+        rol_linea=rol,
+        match_method=(
+            "semantic" if tarifa is not None else "no_match"
+        ),
+        matched_contrato_line_id=(
+            tarifa.contrato_line_id if tarifa is not None else None
+        ),
+        match_confidence_pct=(
+            90.0 if tarifa is not None else 0.0
+        ),
+        precio_unitario_contrato_db=(
+            tarifa.precio_unitario if tarifa is not None else None
+        ),
+        razon_corta=(
+            f"Incremento por {etiqueta} generado por red "
+            "determinista de código"
+            + (
+                "" if tarifa is not None
+                else "; el contrato no lo tarifa"
+            )
+        ),
+    )
+
+
+def sinteticas_de_codigo(
+    *,
+    bases,
+    albaran_by_id,
+    clasificacion,
+    contrato_lines,
+    sinteticas,
+) -> list[LineValuationDto]:
+    """Red determinista de CÓDIGO (jul 2026, feedback JO).
+
+    Por cada base de hormigón parsea la designación posicional
+    (designacion_hormigon) desde descripcion_extendida +
+    descripción del albarán y genera las sintéticas que IA3 no
+    emitió: consistencia especial (F/L/S), FRATASADO (extra /F/
+    tras la exposición), FIBRAS DE POLIPROPILENO (extra /P/) y
+    CEMENTO SULFORRESISTENTE (/SR en el cemento). Dedupe contra
+    las de IA3; tarifa por grafías; sin tarifa → Forma C.
+
+    (F-133 T17) Función de módulo, extraída tal cual de
+    ``ValuationBuilder._sinteticas_codigo_faltantes`` (que delega aquí):
+    la directa sin contrato la llama con ``contrato_lines=[]``.
+    ``bases`` son los pares ``(índice, dto)`` de las líneas base y
+    ``sinteticas`` los de las sintéticas ya emitidas (para el dedupe).
+    """
+    nuevas: list[LineValuationDto] = []
+
+    for _, base in bases:
+        if base.merge_line_id is None:
+            continue
+        alb = albaran_by_id.get(base.merge_line_id)
+        ctx = alb.contexto_linea if alb is not None else None
+        if _familia_de(ctx, clasificacion) != "hormigon":
+            continue
+        texto = " ".join(
+            parte for parte in (
+                getattr(ctx, "descripcion_extendida", None) or "",
+                (alb.descripcion or "") if alb is not None else "",
+            ) if parte
+        ).strip()
+        if not texto:
+            continue
+        desig = parsear_designacion_hormigon(texto)
+
+        # a) Consistencia especial (2ª posición ∈ {F, L, S}).
+        if (
+            desig is not None
+            and desig.consistencia in CONSISTENCIAS_CON_INCREMENTO
+            and not _mod_ya_emitido(
+                sinteticas, base.merge_line_id,
+                roles=("incremento_consistencia",),
+                claves=("CONSISTENCIA",),
+            )
+        ):
+            nombre = NOMBRE_CONSISTENCIA[desig.consistencia]
+            tarifa = (
+                _tarifa_por_claves(
+                    contrato_lines, todas=("CONSISTENCIA", nombre),
+                )
+                or _tarifa_por_claves(contrato_lines, todas=(nombre,))
+            )
+            nuevas.append(_dto_red_codigo(
+                base=base,
+                rol="incremento_consistencia",
+                descripcion=f"INCREMENTO POR CONSISTENCIA {nombre}",
+                motivo=(
+                    f"consistencia {desig.consistencia} "
+                    f"({nombre.lower()}) en {desig.texto}"
+                ),
+                etiqueta=f"consistencia {nombre.lower()}",
+                tarifa=tarifa,
+            ))
+
+        # b) FRATASADO (extra /F/ tras la exposición).
+        if (
+            desig is not None
+            and desig.fratasado
+            and not _mod_ya_emitido(
+                sinteticas, base.merge_line_id,
+                roles=("incremento_fratasado",),
+                claves=("FRATASAD",),
+            )
+        ):
+            tarifa = _tarifa_por_claves(
+                contrato_lines, todas=("FRATASAD",),
+            )
+            nuevas.append(_dto_red_codigo(
+                base=base,
+                rol="incremento_fratasado",
+                descripcion="INCREMENTO POR HORMIGÓN FRATASADO",
+                motivo=(
+                    f"extra /F/ (fratasado) tras la exposición "
+                    f"en {desig.texto}"
+                ),
+                etiqueta="fratasado",
+                tarifa=tarifa,
+            ))
+
+        # c) FIBRAS DE POLIPROPILENO (extra /P/). Dedupe SOLO por
+        #    clave FIBRA: el rol incremento_aditivo también lo usan
+        #    las sintéticas 'SIN ADITIVO' y no deben bloquear.
+        if (
+            desig is not None
+            and desig.fibras_polipropileno
+            and not _mod_ya_emitido(
+                sinteticas, base.merge_line_id,
+                claves=("FIBRA",),
+            )
+        ):
+            tarifa = _tarifa_por_claves(
+                contrato_lines, todas=("FIBRA",),
+            )
+            nuevas.append(_dto_red_codigo(
+                base=base,
+                rol="incremento_aditivo",
+                descripcion="INCREMENTO POR FIBRA DE POLIPROPILENO",
+                motivo=(
+                    f"extra /P/ (fibras polipropileno) "
+                    f"en {desig.texto}"
+                ),
+                etiqueta="fibras polipropileno",
+                tarifa=tarifa,
+            ))
+
+        # d) CEMENTO SULFORRESISTENTE (/SR real en el albarán).
+        if cemento_es_sr(texto) and not _mod_ya_emitido(
+            sinteticas, base.merge_line_id,
+            roles=("incremento_cemento",),
+            claves=("SULFORRES", "CEMENTO"),
+        ):
+            tarifa = _tarifa_cemento_sr(contrato_lines)
+            nuevas.append(_dto_red_codigo(
+                base=base,
+                rol="incremento_cemento",
+                descripcion=(
+                    "INCREMENTO POR CEMENTO SULFORRESISTENTE (SR)"
+                ),
+                motivo="cemento /SR declarado en el albarán",
+                etiqueta="cemento SR",
+                tarifa=tarifa,
+            ))
+    return nuevas
+
+
 class ValuationBuilder:
     """Transforma el envelope del servicio 5 en los records a persistir.
 
@@ -745,137 +938,17 @@ class ValuationBuilder:
         base_lines,
         sinteticas,
     ) -> list[LineValuationDto]:
-        """Red determinista de CÓDIGO (jul 2026, feedback JO).
-
-        Por cada base de hormigón parsea la designación posicional
-        (designacion_hormigon) desde descripcion_extendida +
-        descripción del albarán y genera las sintéticas que IA3 no
-        emitió: consistencia especial (F/L/S), FRATASADO (extra /F/
-        tras la exposición), FIBRAS DE POLIPROPILENO (extra /P/) y
-        CEMENTO SULFORRESISTENTE (/SR en el cemento). Dedupe contra
-        las de IA3; tarifa por grafías; sin tarifa → Forma C.
-        """
-        albaran_by_id = {
-            l.merge_line_id: l for l in envelope.context.lineas_albaran
-        }
-        contrato_lines = envelope.context.lineas_contrato
-        nuevas: list[LineValuationDto] = []
-
-        for _, base in base_lines:
-            if base.merge_line_id is None:
-                continue
-            alb = albaran_by_id.get(base.merge_line_id)
-            ctx = alb.contexto_linea if alb is not None else None
-            if _familia_de(ctx, self._clasificacion) != "hormigon":
-                continue
-            texto = " ".join(
-                parte for parte in (
-                    getattr(ctx, "descripcion_extendida", None) or "",
-                    (alb.descripcion or "") if alb is not None else "",
-                ) if parte
-            ).strip()
-            if not texto:
-                continue
-            desig = parsear_designacion_hormigon(texto)
-
-            # a) Consistencia especial (2ª posición ∈ {F, L, S}).
-            if (
-                desig is not None
-                and desig.consistencia in CONSISTENCIAS_CON_INCREMENTO
-                and not _mod_ya_emitido(
-                    sinteticas, base.merge_line_id,
-                    roles=("incremento_consistencia",),
-                    claves=("CONSISTENCIA",),
-                )
-            ):
-                nombre = NOMBRE_CONSISTENCIA[desig.consistencia]
-                tarifa = (
-                    _tarifa_por_claves(
-                        contrato_lines, todas=("CONSISTENCIA", nombre),
-                    )
-                    or _tarifa_por_claves(contrato_lines, todas=(nombre,))
-                )
-                nuevas.append(self._dto_red_codigo(
-                    base=base,
-                    rol="incremento_consistencia",
-                    descripcion=f"INCREMENTO POR CONSISTENCIA {nombre}",
-                    motivo=(
-                        f"consistencia {desig.consistencia} "
-                        f"({nombre.lower()}) en {desig.texto}"
-                    ),
-                    etiqueta=f"consistencia {nombre.lower()}",
-                    tarifa=tarifa,
-                ))
-
-            # b) FRATASADO (extra /F/ tras la exposición).
-            if (
-                desig is not None
-                and desig.fratasado
-                and not _mod_ya_emitido(
-                    sinteticas, base.merge_line_id,
-                    roles=("incremento_fratasado",),
-                    claves=("FRATASAD",),
-                )
-            ):
-                tarifa = _tarifa_por_claves(
-                    contrato_lines, todas=("FRATASAD",),
-                )
-                nuevas.append(self._dto_red_codigo(
-                    base=base,
-                    rol="incremento_fratasado",
-                    descripcion="INCREMENTO POR HORMIGÓN FRATASADO",
-                    motivo=(
-                        f"extra /F/ (fratasado) tras la exposición "
-                        f"en {desig.texto}"
-                    ),
-                    etiqueta="fratasado",
-                    tarifa=tarifa,
-                ))
-
-            # c) FIBRAS DE POLIPROPILENO (extra /P/). Dedupe SOLO por
-            #    clave FIBRA: el rol incremento_aditivo también lo usan
-            #    las sintéticas 'SIN ADITIVO' y no deben bloquear.
-            if (
-                desig is not None
-                and desig.fibras_polipropileno
-                and not _mod_ya_emitido(
-                    sinteticas, base.merge_line_id,
-                    claves=("FIBRA",),
-                )
-            ):
-                tarifa = _tarifa_por_claves(
-                    contrato_lines, todas=("FIBRA",),
-                )
-                nuevas.append(self._dto_red_codigo(
-                    base=base,
-                    rol="incremento_aditivo",
-                    descripcion="INCREMENTO POR FIBRA DE POLIPROPILENO",
-                    motivo=(
-                        f"extra /P/ (fibras polipropileno) "
-                        f"en {desig.texto}"
-                    ),
-                    etiqueta="fibras polipropileno",
-                    tarifa=tarifa,
-                ))
-
-            # d) CEMENTO SULFORRESISTENTE (/SR real en el albarán).
-            if cemento_es_sr(texto) and not _mod_ya_emitido(
-                sinteticas, base.merge_line_id,
-                roles=("incremento_cemento",),
-                claves=("SULFORRES", "CEMENTO"),
-            ):
-                tarifa = _tarifa_cemento_sr(contrato_lines)
-                nuevas.append(self._dto_red_codigo(
-                    base=base,
-                    rol="incremento_cemento",
-                    descripcion=(
-                        "INCREMENTO POR CEMENTO SULFORRESISTENTE (SR)"
-                    ),
-                    motivo="cemento /SR declarado en el albarán",
-                    etiqueta="cemento SR",
-                    tarifa=tarifa,
-                ))
-        return nuevas
+        """Red determinista de CÓDIGO: delega en :func:`sinteticas_de_codigo`
+        (F-133 T17), con las líneas y el contrato del sobre."""
+        return sinteticas_de_codigo(
+            bases=base_lines,
+            albaran_by_id={
+                l.merge_line_id: l for l in envelope.context.lineas_albaran
+            },
+            clasificacion=self._clasificacion,
+            contrato_lines=envelope.context.lineas_contrato,
+            sinteticas=sinteticas,
+        )
 
     def _sinteticas_residuos_faltantes(
         self,
@@ -933,56 +1006,6 @@ class ValuationBuilder:
                     continue
                 nuevas.append(dto)
         return nuevas
-
-    @staticmethod
-    def _dto_red_codigo(
-        *,
-        base,
-        rol: str,
-        descripcion: str,
-        motivo: str,
-        etiqueta: str,
-        tarifa,
-    ) -> LineValuationDto:
-        """DTO sintético de la red de código (espejo del de la M1)."""
-        logger.info(
-            "[builder][red-codigo] base merge=%s %s tarifa=%s "
-            "(IA3 no lo emitió).",
-            base.merge_line_id, etiqueta,
-            "sí" if tarifa is not None else "no",
-        )
-        return LineValuationDto(
-            merge_line_id=None,
-            line_kind="synthetic_modifier",
-            parent_merge_line_id=base.merge_line_id,
-            modifier_source="codigo_producto",
-            modifier_reason=(
-                f"Red determinista de código: {motivo}; "
-                "IA3 no lo emitió."
-            ),
-            descripcion_linea=descripcion,
-            rol_linea=rol,
-            match_method=(
-                "semantic" if tarifa is not None else "no_match"
-            ),
-            matched_contrato_line_id=(
-                tarifa.contrato_line_id if tarifa is not None else None
-            ),
-            match_confidence_pct=(
-                90.0 if tarifa is not None else 0.0
-            ),
-            precio_unitario_contrato_db=(
-                tarifa.precio_unitario if tarifa is not None else None
-            ),
-            razon_corta=(
-                f"Incremento por {etiqueta} generado por red "
-                "determinista de código"
-                + (
-                    "" if tarifa is not None
-                    else "; el contrato no lo tarifa"
-                )
-            ),
-        )
 
     @staticmethod
     def _get_albaran_ctx(
