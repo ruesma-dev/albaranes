@@ -607,11 +607,12 @@ class PersistAlbaranPipeline:
         force: bool = False,
     ) -> None:
         """Dispara el servicio 6 si hay contrato seleccionado con líneas o
-        (F-075 R3) si NO hay contrato seleccionado y el albarán trae importes
-        leídos: entonces publica con ``codigo_contrato=None`` y sv6 hace la
-        valoración directa. Con contrato seleccionado sin líneas, SKIP (M1).
-        (F-115 R7) Sin contrato y con ``force``, publica sin contrato aunque
-        no traiga importes.
+        (F-133 R1) si NO hay contrato seleccionado y el merge tiene al menos
+        una línea leída, traiga o no importes: entonces publica con
+        ``codigo_contrato=None`` y sv6 hace la valoración directa. Sin
+        contrato ni líneas leídas, SKIP (R2). Con contrato seleccionado sin
+        líneas, SKIP sin leer las líneas (M1, R3). (F-115 R7) Sin contrato y
+        con ``force``, publica sin contrato siempre.
 
         ``force`` (jul 2026) — FIX re-valorado: se propaga tal cual a
         ``trigger_async`` → ``MensajeValoracion.force`` → sv6. Antes
@@ -651,21 +652,21 @@ class PersistAlbaranPipeline:
             return
 
         if not has_lines:
-            # (F-115 R7, D7) Con ``force`` (acción humana en sv4) y sin
-            # contrato se revalora SIEMPRE sin contrato, traiga o no
-            # importes: sv6 sustituye la valoración del contrato anterior
-            # (directa con importes; ``no_contract`` sin ellos).
+            # (F-133 R1–R3) Sin contrato seleccionado se publica si hay
+            # líneas leídas, traigan o no importes; con ``force`` (acción
+            # humana en sv4, F-115 R7) siempre, sin leerlas. El orden
+            # importa: con código (contrato sin líneas, M1) no se leen.
             if codigo or not (
-                self._trae_importes_safely(merge_document_id) or force
+                force or self._lineas_leidas_safely(merge_document_id) > 0
             ):
                 logger.info(
-                    "[valuation-trigger][pipeline] SKIP: no hay contrato "
-                    "seleccionado con líneas ni (sin contrato) importes "
-                    "leídos. document_id=%s codigo=%s",
+                    "[valuation-trigger][pipeline] SKIP: ni contrato "
+                    "seleccionado con líneas ni (sin contrato) líneas "
+                    "leídas. document_id=%s codigo=%s",
                     merge_document_id, codigo,
                 )
                 return
-            # (F-075 R3) Sin contrato y con importes: valoración directa.
+            # (F-075 R3, F-133 R1) Sin contrato: valoración directa en sv6.
             codigo = None
 
         try:
@@ -687,21 +688,22 @@ class PersistAlbaranPipeline:
                 merge_document_id,
             )
 
-    def _trae_importes_safely(self, merge_document_id: str) -> bool:
-        """(F-075 R3, R4) ¿Alguna línea del merge trae importe leído
-        (``precio_neto``)? Ante cualquier error, ``False``: no se publica."""
+    def _lineas_leidas_safely(self, merge_document_id: str) -> int:
+        """(F-133 R1, R4) Número de líneas leídas (blancas) del merge;
+        ``importes_leidos`` devuelve una entrada por línea. Ante cualquier
+        error, ``0``: no se publica."""
         try:
             importes = self._repository.importes_leidos(
                 document_id=merge_document_id,
             )
-            return importe_albaran(importes).trae_importes
+            return importe_albaran(importes).lineas
         except Exception:
             logger.exception(
-                "[valuation-trigger][pipeline] Error leyendo los importes "
+                "[valuation-trigger][pipeline] Error leyendo las líneas "
                 "del albarán; se omite trigger. document_id=%s",
                 merge_document_id,
             )
-            return False
+            return 0
 
     def _validate_sha256(
         self,
