@@ -130,3 +130,266 @@ def test_f141_planificar_un_sigrid_ide_en_dos_identidades_es_inconsistente():
 
     with pytest.raises(PlanInconsistente, match="8440"):
         planificar([_cab(1), _cab(2, obra="0999")], [])
+
+
+# =================================================================== #
+# T14 · el script sobre SQLite: el caso 12781
+# =================================================================== #
+import ast  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from f141_bbdd import ejecutar, merge, motor  # noqa: E402
+
+D1, D2, D3 = "doc-12781", "doc-otro-1", "doc-otro-aprobado"
+_SV9 = (Path(__file__).resolve().parents[2] / "albaranes-alta-sigrid" / "infrastructure"
+        / "database" / "sql_alta_repository.py")
+
+
+def _sql_lineas_sv9() -> str:
+    """``SQL_LINEAS`` de sv9 leído del fuente, sin importarlo (R33)."""
+    for nodo in ast.parse(_SV9.read_text(encoding="utf-8")).body:
+        if isinstance(nodo, ast.Assign) and getattr(nodo.targets[0], "id", "") == "SQL_LINEAS":
+            return ast.literal_eval(nodo.value)
+    raise AssertionError("sv9 ya no declara SQL_LINEAS")
+
+
+def _copia(engine, cid, doc, *, ide=8440, fetched, codigo="CTSB26/0844"):
+    ejecutar(engine, "INSERT INTO albaran_contratos_merge (id, document_id, codigo_contrato, "
+             "cif_proveedor, codigo_obra, sigrid_ide, fetched_at_utc) VALUES "
+             "(:i, :d, :c, 'B00000844', '0726', :ide, :f)",
+             i=cid, d=doc, c=codigo, ide=ide, f=fetched)
+
+
+def _linea_copia(engine, lid, cid, ctrpro, *, fetched, partida="01.01", codigo="CTSB26/0844"):
+    ejecutar(engine, "INSERT INTO albaran_contrato_lines_merge (id, contrato_id, codigo_contrato, "
+             "descripcion_linea, precio_unitario, codigo_partida, sigrid_ide, fetched_at_utc) "
+             "VALUES (:l, :c, :cod, 'GRUA', 115.0, :p, :s, :f)",
+             l=lid, c=cid, cod=codigo, p=partida, s=ctrpro, f=fetched)
+
+
+def _fila(engine, vid, doc, linea):
+    ejecutar(engine, "INSERT INTO albaran_line_valuations (id, valuation_id, "
+             "matched_contrato_line_id, precio_unitario_final, importe_calculado) "
+             "VALUES (:v, :val, :l, 115.0, 230.0)", v=vid, val=f"val-{doc}", l=linea)
+
+
+@pytest.fixture
+def caso(tmp_path):
+    """Tres copias en D1 (una sin sigrid_ide), una en D2 y otra en D3 (aprobado),
+    con una partida distinta en una versión; un segundo contrato en D1; filas
+    casadas con copias. El canónico de CTSB26/0844 es la copia 3."""
+    engine = motor(tmp_path)
+    ejecutar(engine, "CREATE TABLE albaran_valuations (id TEXT PRIMARY KEY, document_id TEXT, "
+             "status TEXT, contrato_codigo TEXT)")
+    for col in ("merge_line_id INTEGER", "derived_contrato_line_id INTEGER",
+                "cantidad_albaran REAL", "cantidad_convertida REAL", "unidad_albaran TEXT",
+                "codigo_partida_final TEXT", "descripcion_linea TEXT", "producto_sigrid TEXT",
+                "descuento_albaran_aplicado REAL"):
+        ejecutar(engine, f"ALTER TABLE albaran_line_valuations ADD COLUMN {col}")
+    for doc in (D1, D2, D3):
+        merge(engine, doc)
+        ejecutar(engine, "INSERT INTO albaran_valuations (id, document_id, status) "
+                 "VALUES (:v, :d, 'ok')", v=f"val-{doc}", d=doc)
+    ejecutar(engine, "ALTER TABLE albaran_documents_merge ADD COLUMN approved BOOLEAN")
+    ejecutar(engine, "UPDATE albaran_documents_merge SET approved = 1 WHERE id = :d", d=D3)
+    _copia(engine, 1, D1, ide=None, fetched="2026-12-14")
+    _copia(engine, 2, D1, fetched="2026-12-10")
+    _copia(engine, 3, D1, fetched="2026-12-12")
+    _copia(engine, 4, D2, fetched="2026-12-11")
+    _copia(engine, 5, D3, fetched="2026-12-05")
+    _copia(engine, 6, D1, ide=9000, fetched="2026-12-12", codigo="OTRO/1")
+    lid = 10
+    for cid, fetched in ((1, "2026-12-14"), (2, "2026-12-10"), (3, "2026-12-12"),
+                         (4, "2026-12-11"), (5, "2026-12-05")):
+        _linea_copia(engine, lid, cid, 100, fetched=fetched)
+        _linea_copia(engine, lid + 1, cid, 101, fetched=fetched,
+                     partida="02.02" if cid == 4 else "01.01")
+        lid += 10
+    _linea_copia(engine, 52, 5, 102, fetched="2026-12-05")
+    _linea_copia(engine, 60, 6, 200, fetched="2026-12-12", codigo="OTRO/1")
+    _fila(engine, 1, D1, 10)   # ctrpro 100 de la copia 1
+    _fila(engine, 2, D1, 60)   # el otro contrato
+    _fila(engine, 3, D2, 41)   # ctrpro 101 de la copia 4 (partida distinta)
+    _fila(engine, 4, D3, 52)   # aprobado: ctrpro 102, solo en la copia 5
+    _fila(engine, 5, D3, 51)   # ctrpro 101 de la copia 5
+    return engine
+
+
+def _correr(engine, *args):
+    from scripts.unificar_contratos_f141 import main
+
+    salida: list[str] = []
+    codigo = main(list(args), motor=lambda: engine, escribir=salida.append)
+    return codigo, "\n".join(salida)
+
+
+def _estado(engine):
+    from f141_bbdd import consulta
+
+    return {
+        "contratos": consulta(engine, "SELECT id, document_id, sigrid_ide FROM "
+                                      "albaran_contratos_merge ORDER BY id"),
+        "lineas": consulta(engine, "SELECT id, contrato_id, sigrid_ide, codigo_partida FROM "
+                                   "albaran_contrato_lines_merge ORDER BY id"),
+        "filas": consulta(engine, "SELECT id, matched_contrato_line_id, precio_unitario_final, "
+                                  "importe_calculado FROM albaran_line_valuations ORDER BY id"),
+        "vinculos": consulta(engine, "SELECT document_id, contrato_id FROM "
+                                     "albaran_documento_contratos ORDER BY document_id, contrato_id"),
+    }
+
+
+def _sv9(engine):
+    from f141_bbdd import consulta
+
+    sql = _sql_lineas_sv9()
+    return {doc: [(r["id"], r["ctrpro_ide"], r["contrato_linea"])
+                  for r in consulta(engine, sql, document_id=doc)] for doc in (D1, D2, D3)}
+
+
+def test_f141_r23_dry_run_por_defecto_acaba_en_rollback_sin_cambios(caso):
+    antes = _estado(caso)
+    codigo, salida = _correr(caso)
+    assert codigo == 0
+    assert "ANTES" in salida and "DESPUÉS (simulado)" in salida
+    assert salida.rstrip().endswith("ROLLBACK (dry-run)")
+    assert "  contratos: 6" in salida and "  contratos: 2" in salida
+    assert "  filas remapeadas: 2" in salida and "  copias borradas: 4" in salida
+    assert _estado(caso) == antes
+
+
+def test_f141_r23_la_salida_no_lleva_precios_ni_importes(caso):
+    _, salida = _correr(caso)
+    assert "115" not in salida and "230" not in salida and "€" not in salida
+
+
+def test_f141_aplicar_exige_la_confirmacion(caso):
+    antes = _estado(caso)
+    codigo, salida = _correr(caso, "--aplicar")
+    assert codigo == 2 and "--confirmo unificar" in salida
+    assert _estado(caso) == antes
+
+
+def test_f141_r25_r28_aplicar_deja_un_contrato_por_identidad_y_sus_vinculos(caso):
+    codigo, salida = _correr(caso, "--aplicar", "--confirmo", "unificar")
+    assert codigo == 0 and salida.rstrip().endswith("COMMIT"), salida
+    estado = _estado(caso)
+    assert estado["contratos"] == [{"id": 3, "document_id": None, "sigrid_ide": 8440},
+                                   {"id": 6, "document_id": None, "sigrid_ide": 9000}]
+    assert estado["vinculos"] == [{"document_id": d, "contrato_id": c}
+                                  for d, c in ((D1, 3), (D1, 6), (D2, 3), (D3, 3))]
+
+
+def test_f141_r26_aplicar_deja_una_linea_por_ctrpro_la_mas_reciente(caso):
+    _correr(caso, "--aplicar", "--confirmo", "unificar")
+    assert [(r["id"], r["contrato_id"], r["sigrid_ide"]) for r in _estado(caso)["lineas"]] == [
+        (10, 3, 100), (11, 3, 101), (52, 3, 102), (60, 6, 200)]
+
+
+def test_f141_r27_r29_las_filas_apuntan_al_mismo_ctrpro_sin_tocar_lo_demas(caso):
+    antes = _estado(caso)["filas"]
+    _correr(caso, "--aplicar", "--confirmo", "unificar")
+    despues = _estado(caso)["filas"]
+    assert [f["matched_contrato_line_id"] for f in despues] == [10, 60, 11, 52, 11]
+    sin_linea = [{k: v for k, v in f.items() if k != "matched_contrato_line_id"} for f in antes]
+    assert [{k: v for k, v in f.items() if k != "matched_contrato_line_id"}
+            for f in despues] == sin_linea
+
+
+def test_f141_r33_sql_lineas_de_sv9_da_los_mismos_ctrpro(caso):
+    antes = _sv9(caso)
+    assert antes[D1] == [(1, 100, "CTSB26/0844"), (2, 200, "OTRO/1")]
+    _correr(caso, "--aplicar", "--confirmo", "unificar")
+    assert _sv9(caso) == antes
+
+
+def test_f141_r33_sql_lineas_de_sv9_igual_tras_un_refresco_de_sv3(caso):
+    from f141_bbdd import contrato, linea, repositorio
+
+    _correr(caso, "--aplicar", "--confirmo", "unificar")
+    antes = _sv9(caso)
+    repositorio(caso).upsert_contratos(
+        document_id=D2, contratos=[contrato([linea(100), linea(101), linea(102), linea(103)])])
+    assert _sv9(caso) == antes
+
+
+def test_f141_r30_la_segunda_pasada_no_cambia_nada_y_lo_dice(caso):
+    _correr(caso, "--aplicar", "--confirmo", "unificar")
+    tras_la_primera = _estado(caso)
+    codigo, salida = _correr(caso, "--aplicar", "--confirmo", "unificar")
+    assert codigo == 0 and "Nada que unificar" in salida
+    assert _estado(caso) == tras_la_primera
+
+
+def test_f141_r28_crea_los_indices_unicos(caso):
+    from f141_bbdd import consulta
+
+    _correr(caso, "--aplicar", "--confirmo", "unificar")
+    # El de identidad es de expresión: el inspector de SQLite no lo lista.
+    nombres = {r["name"] for r in consulta(
+        caso, "SELECT name FROM sqlite_master WHERE type = 'index'")}
+    assert {"uq_contratos_sigrid_ide", "uq_contratos_identidad",
+            "uq_contrato_lineas_sigrid_ide"} <= nombres
+
+
+def test_f141_r24_r29_un_control_que_falla_aborta_sin_cambios(caso, monkeypatch):
+    import scripts.unificar_contratos_f141 as script
+
+    original = script._aplicar_plan
+
+    def _pierde_una_fila(con, plan, foto):
+        remapeadas = original(con, plan, foto)
+        from sqlalchemy import text
+        con.execute(text("UPDATE albaran_line_valuations SET matched_contrato_line_id = NULL "
+                         "WHERE id = 4"))
+        return remapeadas
+
+    monkeypatch.setattr(script, "_aplicar_plan", _pierde_una_fila)
+    antes = _estado(caso)
+    codigo, salida = _correr(caso, "--aplicar", "--confirmo", "unificar")
+    assert codigo == 1 and "ABORTADO: (1)" in salida and salida.rstrip().endswith("ROLLBACK")
+    assert _estado(caso) == antes
+
+
+def test_f141_r24_un_plan_inconsistente_aborta_sin_cambios(caso):
+    ejecutar(caso, "UPDATE albaran_contratos_merge SET sigrid_ide = 8441 WHERE id = 5")
+    antes = _estado(caso)
+    codigo, salida = _correr(caso, "--aplicar", "--confirmo", "unificar")
+    assert codigo == 1 and "ABORTADO" in salida and "8441" in salida
+    assert _estado(caso) == antes
+
+
+def test_f141_recuentos_solo_lee(caso):
+    antes = _estado(caso)
+    codigo, salida = _correr(caso, "--recuentos")
+    assert codigo == 0 and "  ctrpro repetidos: 2" in salida
+    assert "ninguna tabla f141_respaldo_*" in salida
+    assert _estado(caso) == antes
+
+
+def test_f141_restaurar_vuelve_a_las_copias(caso):
+    antes = _estado(caso)
+    _correr(caso, "--aplicar", "--confirmo", "unificar")
+    codigo, salida = _correr(caso, "--restaurar", "--confirmo", "unificar")
+    assert codigo == 0 and "COMMIT" in salida
+    assert _estado(caso) == antes
+    _, salida = _correr(caso, "--recuentos")
+    assert "f141_respaldo_cabeceras" in salida
+
+
+def test_f141_borrar_respaldo(caso):
+    _correr(caso, "--aplicar", "--confirmo", "unificar")
+    codigo, _ = _correr(caso, "--borrar-respaldo", "--confirmo", "unificar")
+    assert codigo == 0
+    _, salida = _correr(caso, "--recuentos")
+    assert "ninguna tabla f141_respaldo_*" in salida
+
+
+def test_f141_main_sin_host_coincidente_no_conecta(monkeypatch):
+    from scripts.unificar_contratos_f141 import main
+
+    monkeypatch.setenv("PG_HOST", "servidor-a")
+    monkeypatch.setenv("PG_USER", "u")
+    monkeypatch.setenv("PG_PASSWORD", "x")
+    salida: list[str] = []
+    assert main(["--recuentos", "--host", "servidor-b"], escribir=salida.append) == 2
+    assert "no coincide" in salida[0]
