@@ -50,7 +50,12 @@ from ruesma_comun.linea_valorada import (
     fila_a_guardar,
     sin_conversion,
 )
-from ruesma_comun.contratos import contrato_es_del_albaran
+from ruesma_comun.contratos import (
+    SQL_IDS_CONTRATOS_DEL_DOCUMENTO,
+    contrato_del_documento,
+    contrato_es_del_albaran,
+    ids_contratos_del_documento,
+)
 from ruesma_comun.obras import canonizar_codigo_obra
 from ruesma_comun.valoracion import esta_valorado
 
@@ -134,6 +139,11 @@ from domain.models.alta_sigrid_models import (
     ValoracionDeOtroContratoError,
 )
 from domain.services.confianza import compute_confianza_pct
+from domain.services.lineas_contrato import (
+    LineasContratoNoResueltas,
+    Pedida,
+    lineas_rechazadas,
+)
 from domain.services.fecha_albaran import (
     es_fecha_guardada_valida,
     normalizar_fecha_albaran,
@@ -521,6 +531,23 @@ class AlbaranReviewRepository:
             "ALTER TABLE albaran_documents_merge ADD COLUMN IF NOT EXISTS deleted_at_utc VARCHAR(64)",
             "ALTER TABLE albaran_documents_merge ADD COLUMN IF NOT EXISTS deleted_by VARCHAR(255)",
             "ALTER TABLE albaran_contratos_merge ADD COLUMN IF NOT EXISTS gra_rep_ide INTEGER",
+            # (F-141) El contrato único: el vínculo documento ↔ contrato y la
+            # marca de baja (D9). Las declara sv3 (dueño, SCHEMA_VERSION 3);
+            # aquí, defensivas por si sv4 arranca antes en local.
+            (
+                "CREATE TABLE IF NOT EXISTS albaran_documento_contratos ("
+                "document_id VARCHAR(64) NOT NULL REFERENCES albaran_documents_merge(id) "
+                "ON DELETE CASCADE, "
+                "contrato_id INTEGER NOT NULL REFERENCES albaran_contratos_merge(id) "
+                "ON DELETE CASCADE, "
+                "vinculado_at_utc VARCHAR(64) NOT NULL, "
+                "PRIMARY KEY (document_id, contrato_id))"
+            ),
+            (
+                "CREATE INDEX IF NOT EXISTS ix_albaran_documento_contratos_contrato "
+                "ON albaran_documento_contratos (contrato_id)"
+            ),
+            "ALTER TABLE albaran_contrato_lines_merge ADD COLUMN IF NOT EXISTS baja_en_sigrid_utc VARCHAR(64)",
             # Edición de la línea salmon (jun 2026): campos que viajarán a
             # Sigrid al insertar el albarán pero que no existen allí.
             # descuento_albaran_aplicado la crea sv6 en BBDD nuevas; la
@@ -1081,11 +1108,19 @@ class AlbaranReviewRepository:
                 return None
             _ = merge_doc.lines  # eager-load
 
+            # (F-141 R10, R11) Los contratos DEL DOCUMENTO (vínculos y, hasta
+            # la fase 3, copias con su document_id), en comun. Sustituye a la
+            # lectura por document_id y al «Fix jun 2026» por código, que
+            # mezclaba las copias de otros albaranes y otros proveedores.
+            _ids_doc = ids_contratos_del_documento(session, merge_doc.id)
             contratos_orm = session.scalars(
                 select(AlbaranContratoMergeOrm)
-                .where(AlbaranContratoMergeOrm.document_id == merge_doc.id)
-                .order_by(AlbaranContratoMergeOrm.codigo_contrato.asc())
-            ).all()
+                .where(AlbaranContratoMergeOrm.id.in_(_ids_doc))
+                .order_by(
+                    AlbaranContratoMergeOrm.codigo_contrato.asc(),
+                    AlbaranContratoMergeOrm.id.desc(),
+                )
+            ).all() if _ids_doc else []
 
             selected_contrato_codigo = getattr(
                 merge_doc, "selected_contrato_codigo", None
@@ -1094,42 +1129,15 @@ class AlbaranReviewRepository:
             # (F-115 R12) Solo los contratos del albarán (mismo proveedor y
             # misma obra, R1): las filas del proveedor o la obra anteriores
             # siguen en BBDD (D6) pero ni se listan ni se ofrecen.
-            def _del_albaran(filas_contrato):
-                return [
-                    c for c in filas_contrato
-                    if contrato_es_del_albaran(
-                        contrato_cif=c.cif_proveedor,
-                        contrato_obra=c.codigo_obra,
-                        albaran_cif=merge_doc.proveedor_cif,
-                        albaran_obra=merge_doc.obra_codigo,
-                    )
-                ]
+            def _es_del_albaran(c) -> bool:
+                return contrato_es_del_albaran(
+                    contrato_cif=c.cif_proveedor,
+                    contrato_obra=c.codigo_obra,
+                    albaran_cif=merge_doc.proveedor_cif,
+                    albaran_obra=merge_doc.obra_codigo,
+                )
 
-            contratos_orm = _del_albaran(contratos_orm)
-
-            # Fix (jun 2026): la cabecera de contrato es ÚNICA por
-            # ``sigrid_ide`` en ``albaran_contratos_merge`` y su
-            # ``document_id`` se sobrescribe con el del ÚLTIMO albarán
-            # enriquecido (UPSERT por sigrid_ide en sv3). Cuando varios
-            # albaranes comparten el mismo contrato, el panel de los que
-            # NO son "dueños" de la fila veía 0 cabeceras (su document_id
-            # ya no figura en la fila compartida) y mostraba el falso aviso
-            # "no se encontró contrato" — aunque la valoración SÍ lo usó.
-            #
-            # Recuperamos la cabecera por ``codigo_contrato`` a partir del
-            # contrato seleccionado del documento, que es la fuente de
-            # verdad de "qué contrato usa este albarán". Solo entramos aquí
-            # si no hay ninguna cabecera por document_id (no alteramos el
-            # caso normal ni el de varios contratos).
-            if not contratos_orm and selected_contrato_codigo:
-                contratos_orm = _del_albaran(session.scalars(
-                    select(AlbaranContratoMergeOrm)
-                    .where(
-                        AlbaranContratoMergeOrm.codigo_contrato
-                        == selected_contrato_codigo
-                    )
-                    .order_by(AlbaranContratoMergeOrm.codigo_contrato.asc())
-                ).all())
+            contratos_orm = [c for c in contratos_orm if _es_del_albaran(c)]
 
             # (F-115 R12) Las líneas, solo si la selección no es ajena.
             seleccion_ajena = bool(selected_contrato_codigo) and (
@@ -1142,27 +1150,33 @@ class AlbaranReviewRepository:
                 ) is False
             )
 
-            # Dedup por codigo_contrato (#1): Sigrid puede tener el mismo
-            # contrato con varios ``sigrid_ide`` (se recrea al modificarlo),
-            # lo que deja filas duplicadas en ``albaran_contratos_merge``
-            # para el mismo documento. El panel y el desplegable deben
-            # mostrar UNO por codigo. Conservamos la primera aparicion.
-            _contratos_all = [
-                self._contrato_orm_to_payload(item) for item in contratos_orm
-            ]
-            # Dedup por codigo PREFIRIENDO la fila que tenga el PDF.
-            _by_cod: dict[str, ContratoPayload] = {}
-            for _cp in _contratos_all:
-                _prev = _by_cod.get(_cp.codigo_contrato)
-                if _prev is None:
-                    _by_cod[_cp.codigo_contrato] = _cp
-                elif (not _prev.pdf_sharepoint_web_url) and _cp.pdf_sharepoint_web_url:
-                    _by_cod[_cp.codigo_contrato] = _cp
-            contratos_payload = list(_by_cod.values())
+            # Uno por código: con copias anteriores a la migración, el de
+            # mayor id, el mismo que elige comun (R10). Van ordenados por
+            # código e id descendente: el primero de cada código gana.
+            contratos_payload = []
+            _codigos_vistos: set[str] = set()
+            for _c in contratos_orm:
+                if _c.codigo_contrato in _codigos_vistos:
+                    continue
+                _codigos_vistos.add(_c.codigo_contrato)
+                contratos_payload.append(self._contrato_orm_to_payload(_c))
 
-            # Lineas del contrato seleccionado, para el desplegable de
-            # conciliacion editable del front (elegir otra linea o nueva).
-            _lines_raw = [
+            # (F-141 R12, R13, R16, R17) Las líneas del contrato del documento
+            # con el código seleccionado: todas, una por línea (sin fusionar),
+            # sin las de baja y en el orden de Sigrid. Sin ese contrato, o si
+            # no es del proveedor y la obra del albarán, ninguna.
+            _contrato_sel = (
+                contrato_del_documento(
+                    session, merge_doc.id, selected_contrato_codigo,
+                )
+                if selected_contrato_codigo and not seleccion_ajena
+                else None
+            )
+            if _contrato_sel is not None and not any(
+                c.id == _contrato_sel for c in contratos_orm
+            ):
+                _contrato_sel = None  # (R17) de otro proveedor u obra
+            contrato_lines_payload = [
                 ContratoLinePayload(
                     id=int(r["id"]),
                     codigo_contrato=r.get("codigo_contrato") or "",
@@ -1171,31 +1185,20 @@ class AlbaranReviewRepository:
                     precio_unitario=r.get("precio_unitario"),
                     unidad_medida=r.get("unidad_medida"),
                     codigo_producto=r.get("codigo_producto"),
+                    descripcion_partida=r.get("descripcion_partida"),
+                    uds=r.get("uds"),
+                    pendiente_servir=r.get("pendiente_servir"),
+                    linea=r.get("linea"),
+                    sigrid_ide=r.get("sigrid_ide"),
                 )
                 for r in (
                     []
-                    if seleccion_ajena
-                    else self._fetch_contrato_lines_for_codigo_in_session(
-                        session, selected_contrato_codigo
+                    if _contrato_sel is None
+                    else self._lineas_del_contrato_in_session(
+                        session, _contrato_sel
                     )
                 )
             ]
-            # Dedup de opciones identicas (misma partida+descripcion+precio+
-            # unidad): si habia contratos duplicados con sus lineas repetidas,
-            # el desplegable no debe mostrar la misma opcion dos veces.
-            _seen_ln: set[tuple] = set()
-            contrato_lines_payload = []
-            for _ln in _lines_raw:
-                _key = (
-                    _ln.codigo_partida,
-                    _ln.descripcion,
-                    _ln.precio_unitario,
-                    _ln.unidad_medida,
-                )
-                if _key in _seen_ln:
-                    continue
-                _seen_ln.add(_key)
-                contrato_lines_payload.append(_ln)
 
             provider_docs = session.scalars(
                 select(AlbaranDocumentBaseOrm)
@@ -1712,6 +1715,14 @@ class AlbaranReviewRepository:
                     descripcion=getattr(_vl, "descripcion_linea", None),
                     unitario=precio_final,
                     unitario_contrato=unitario_contrato,
+                    # (F-141 R32) El de entonces y si el de ahora difiere.
+                    precio_contrato_al_valorar=getattr(
+                        _vl, "precio_unitario_contrato_db", None
+                    ),
+                    contrato_cambiado=self._price_agreement(
+                        unitario_contrato,
+                        getattr(_vl, "precio_unitario_contrato_db", None),
+                    ) == "disagree",
                     medicion_total=row.get("uds"),
                     medicion_pendiente=row.get("pendiente_servir"),
                     unidad=getattr(_vl, "unidad_contrato", None),
@@ -1945,29 +1956,77 @@ class AlbaranReviewRepository:
         tol = max(0.01, 0.01 * max(abs(a), abs(b)))
         return "agree" if abs(a - b) <= tol else "disagree"
 
+    #: (F-141 R12, R13 con D3 = a, design §9) Las líneas de un contrato, sin
+    #: las de baja (D9), en el orden de Sigrid (``linea`` = ``ctrpro.pos``),
+    #: con desempate por ``sigrid_ide`` y ``id``, y los nulos al final.
+    _SQL_LINEAS_DEL_CONTRATO = (
+        "SELECT id, codigo_contrato, codigo_partida, descripcion_partida, "
+        "       descripcion_linea, precio_unitario, unidad_medida, codigo_producto, "
+        "       uds, pendiente_servir, linea, sigrid_ide "
+        "FROM albaran_contrato_lines_merge "
+        "WHERE contrato_id = :cid AND baja_en_sigrid_utc IS NULL "
+        "ORDER BY (linea IS NULL), linea, (sigrid_ide IS NULL), sigrid_ide, id"
+    )
+
+    @classmethod
+    def _lineas_del_contrato_in_session(cls, session: Any, contrato_id: int):
+        """(F-141 R12, R13) Las líneas vigentes del contrato ``contrato_id``.
+
+        Sustituye a la lectura por código con la fusión «Dedup de opciones»:
+        dos líneas iguales salvo el ``ctrpro`` son dos opciones."""
+        return session.execute(
+            text(cls._SQL_LINEAS_DEL_CONTRATO), {"cid": contrato_id}
+        ).mappings().all()
+
     @staticmethod
-    def _fetch_contrato_lines_for_codigo_in_session(
-        session: Any, codigo_contrato: str | None
-    ):
-        """Todas las lineas de albaran_contrato_lines_merge de un contrato,
-        para poblar el desplegable de conciliacion editable. Tolerante a
-        que la tabla no exista (BBDD antigua)."""
-        if not codigo_contrato:
-            return []
-        sql = (
-            "SELECT id, codigo_contrato, codigo_partida, descripcion_linea, "
-            "       precio_unitario, unidad_medida, codigo_producto "
-            "FROM albaran_contrato_lines_merge "
-            "WHERE codigo_contrato = :cod "
-            "ORDER BY codigo_partida NULLS LAST, descripcion_linea"
+    def _lineas_del_contrato_del_documento_in_session(
+        session: Any, document_id: str, ids: list[int],
+    ) -> dict[int, Any]:
+        """(F-141 R19, R20) Las líneas pedidas, si TODAS son del contrato del
+        documento con el código seleccionado (``contrato_del_documento`` de
+        comun) y no están de baja; si no, :class:`LineasContratoNoResueltas`
+        con las que no valen, antes de escribir nada (todo o nada).
+
+        Sustituye a «las ajenas se ignoran» de F-065 R23, que con copias por
+        albarán dejaba fuera las de un contrato compartido (caso 12781)."""
+        codigo = session.execute(
+            text("SELECT selected_contrato_codigo FROM albaran_documents_merge "
+                 "WHERE id = :id"),
+            {"id": document_id},
+        ).scalar()
+        contrato_id = (
+            contrato_del_documento(session, document_id, codigo) if codigo else None
         )
-        try:
-            return session.execute(
-                text(sql), {"cod": codigo_contrato}
-            ).mappings().all()
-        except Exception:
-            session.rollback()
-            return []
+        filas = session.execute(
+            text(
+                "SELECT id, contrato_id, baja_en_sigrid_utc, codigo_partida, "
+                "       descripcion_linea, precio_unitario, unidad_medida "
+                "FROM albaran_contrato_lines_merge WHERE id IN :ids"
+            ).bindparams(bindparam("ids", expanding=True)),
+            {"ids": list(ids)},
+        ).mappings().all()
+        por_id = {int(f["id"]): f for f in filas}
+        rechazadas = lineas_rechazadas(
+            {
+                i: (
+                    Pedida(
+                        contrato_id=por_id[i]["contrato_id"],
+                        baja_en_sigrid_utc=por_id[i]["baja_en_sigrid_utc"],
+                    )
+                    if i in por_id else None
+                )
+                for i in ids
+            },
+            contrato_id,
+        )
+        if rechazadas:
+            logger.warning(
+                "[lineas-contrato] documento %s: líneas %s no son del contrato "
+                "%s (id %s); nada cambia",
+                document_id, rechazadas, codigo, contrato_id,
+            )
+            raise LineasContratoNoResueltas(rechazadas)
+        return por_id
 
     def set_line_conciliacion(
         self,
@@ -2051,6 +2110,13 @@ class AlbaranReviewRepository:
 
             if mode == "contract_line":
                 if matched_contrato_line_id is None:
+                    return False
+                # (F-141 R20) Solo una línea del contrato del documento.
+                try:
+                    self._lineas_del_contrato_del_documento_in_session(
+                        session, document_id, [int(matched_contrato_line_id)],
+                    )
+                except LineasContratoNoResueltas:
                     return False
                 cl = session.execute(
                     text(
@@ -3023,6 +3089,14 @@ class AlbaranReviewRepository:
             else:
                 if matched_contrato_line_id is None:
                     return False
+                # (F-141 R20) Solo una línea del contrato del documento; si no,
+                # nada cambia (ni la cabecera de valoración: no hay commit).
+                try:
+                    self._lineas_del_contrato_del_documento_in_session(
+                        session, document_id, [int(matched_contrato_line_id)],
+                    )
+                except LineasContratoNoResueltas:
+                    return False
                 cl = session.execute(
                     text(
                         "SELECT precio_unitario, unidad_medida, codigo_partida, "
@@ -3286,9 +3360,11 @@ class AlbaranReviewRepository:
         para sv9 sin más edición). La cantidad es obligatoria y ≠ 0
         (``ValueError`` sin tocar nada).
 
-        Solo admite líneas de contratos DEL PROPIO documento (las ajenas se
-        ignoran). Crea la cabecera de valoración si no existe y recalcula su
-        total. Devuelve los ids creados (el deshacer los borra).
+        (F-141 R19) Solo líneas del contrato del documento con el código
+        seleccionado: si alguna no lo es, :class:`LineasContratoNoResueltas`
+        y no se crea nada (todo o nada; antes «las ajenas se ignoran»). Crea
+        la cabecera de valoración si no existe y recalcula su total. Devuelve
+        los ids creados (el deshacer los borra).
         """
         import uuid
 
@@ -3311,21 +3387,11 @@ class AlbaranReviewRepository:
             if doc is None:
                 raise KeyError(f"Documento no encontrado: {document_id}")
 
-            # Líneas de contrato válidas: deben colgar de un contrato de
-            # ESTE documento. Se conserva el orden de selección.
-            rows = session.execute(
-                text(
-                    "SELECT l.id, l.codigo_partida, l.descripcion_linea, "
-                    "       l.precio_unitario, l.unidad_medida "
-                    "FROM albaran_contrato_lines_merge l "
-                    "WHERE l.id IN :ids "
-                    "  AND l.contrato_id IN ("
-                    "    SELECT id FROM albaran_contratos_merge "
-                    "    WHERE document_id = :doc)"
-                ).bindparams(bindparam("ids", expanding=True)),
-                {"ids": [cid for cid, _ in pares], "doc": document_id},
-            ).mappings().all()
-            por_id = {int(r["id"]): r for r in rows}
+            # (F-141 R19) Todas del contrato del documento, o ninguna: se
+            # comprueba ANTES de escribir. Se conserva el orden de selección.
+            por_id = self._lineas_del_contrato_del_documento_in_session(
+                session, document_id, [cid for cid, _ in pares],
+            )
 
             now = self._utc_iso()
             hdr = session.execute(
@@ -3350,14 +3416,7 @@ class AlbaranReviewRepository:
 
             creadas: list[int] = []
             for cid, cantidad in pares:
-                cl = por_id.get(cid)
-                if cl is None:
-                    logger.warning(
-                        "[from-contrato] línea de contrato %s no pertenece "
-                        "al documento %s; ignorada",
-                        cid, document_id,
-                    )
-                    continue
+                cl = por_id[cid]
                 nuevo_id = session.execute(
                     text(
                         "INSERT INTO albaran_line_valuations ("
@@ -4334,8 +4393,8 @@ class AlbaranReviewRepository:
         document_id: str,
         contratos: "list",
     ) -> str | None:
-        """Reemplaza los contratos del documento (delete + insert de
-        cabecera y líneas) y devuelve el código auto-seleccionado.
+        """Vincula el documento a sus contratos y devuelve el código
+        auto-seleccionado.
 
         Re-añadido (jun 2026) SOLO para el fallback LOCAL síncrono de
         solo-front (``LocalContratoRefetchClient``): permite asociar
@@ -4348,8 +4407,11 @@ class AlbaranReviewRepository:
           * 0 o varios → conserva la selección previa si sigue presente
             en la nueva lista; si no, ``None``.
 
-        El borrado de cada contrato arrastra sus líneas por el
-        ``ondelete=CASCADE`` de la FK a nivel de BBDD.
+        (F-141, modelo único) Ya no borra ni copia: suelta los contratos que
+        tenía el documento (R8), y por cada contrato de la respuesta vincula
+        el que ya existe con su identidad (``sigrid_ide`` o código, CIF y
+        obra, R1) SIN pisarlo, como el acierto de caché de sv3 (R7: refrescar
+        sus líneas es de sv3), o crea el que falta con sus líneas.
         """
         self.initialize()
         now = self._utc_iso()
@@ -4358,16 +4420,19 @@ class AlbaranReviewRepository:
             if document is None:
                 raise KeyError(f"Documento no encontrado: {document_id}")
 
-            session.execute(
-                delete(AlbaranContratoMergeOrm).where(
-                    AlbaranContratoMergeOrm.document_id == document_id
-                )
-            )
+            self._desvincular_contratos_in_session(session, document_id)
 
             codes: list[str] = []
             for c in contratos:
+                existente = self._contrato_por_identidad_in_session(session, c)
+                if existente is not None:
+                    self._vincular_contrato_in_session(
+                        session, document_id, existente, now,
+                    )
+                    codes.append(c.codigo_contrato)
+                    continue
                 contrato_orm = AlbaranContratoMergeOrm(
-                    document_id=document_id,
+                    document_id=None,
                     codigo_contrato=c.codigo_contrato,
                     nombre_contrato=c.nombre_contrato,
                     fecha_alta_contrato=c.fecha_alta_contrato,
@@ -4386,6 +4451,9 @@ class AlbaranReviewRepository:
                 )
                 session.add(contrato_orm)
                 session.flush()  # necesitamos contrato_orm.id para las líneas
+                self._vincular_contrato_in_session(
+                    session, document_id, contrato_orm.id, now,
+                )
                 codes.append(c.codigo_contrato)
 
                 for ln in (c.lines or []):
@@ -4425,6 +4493,38 @@ class AlbaranReviewRepository:
             document.last_modified_at_utc = now
             session.commit()
             return selected
+
+    @staticmethod
+    def _contrato_por_identidad_in_session(session: Any, c: Any) -> int | None:
+        """(F-141 R1) El contrato que ya existe con la identidad de ``c``:
+        por ``sigrid_ide`` si lo trae; si no, por (código, CIF, obra). Con
+        copias anteriores a la migración, la de mayor ``id``."""
+        sigrid_ide = getattr(c, "sigrid_ide", None)
+        if sigrid_ide is not None:
+            encontrado = session.execute(text(
+                "SELECT MAX(id) FROM albaran_contratos_merge WHERE sigrid_ide = :ide"
+            ), {"ide": sigrid_ide}).scalar()
+            if encontrado is not None:
+                return int(encontrado)
+        encontrado = session.execute(text(
+            "SELECT MAX(id) FROM albaran_contratos_merge "
+            "WHERE codigo_contrato = :codigo "
+            "AND COALESCE(cif_proveedor, '') = COALESCE(:cif, '') "
+            "AND COALESCE(codigo_obra, '') = COALESCE(:obra, '')"
+        ), {"codigo": c.codigo_contrato, "cif": c.cif_proveedor,
+            "obra": c.codigo_obra}).scalar()
+        return None if encontrado is None else int(encontrado)
+
+    @staticmethod
+    def _vincular_contrato_in_session(
+        session: Any, document_id: str, contrato_id: int, now: str,
+    ) -> None:
+        """(F-141 R3) El vínculo documento ↔ contrato (sin duplicarlo)."""
+        session.execute(text(
+            "INSERT INTO albaran_documento_contratos "
+            "(document_id, contrato_id, vinculado_at_utc) "
+            "VALUES (:doc, :cid, :now) ON CONFLICT DO NOTHING"
+        ), {"doc": document_id, "cid": contrato_id, "now": now})
 
     # ---------------------------------------------------------------- #
     # NOTA REFACTOR (mayo 2026): se eliminaron de aquí 2 métodos
@@ -4626,17 +4726,16 @@ class AlbaranReviewRepository:
         obra: str | None,
     ) -> bool | None:
         """(F-115 R1, R9) ¿El contrato ``codigo`` es del albaran con ese CIF
-        y esa obra? Mira las filas del documento; si no hay, las de ese
-        codigo en cualquier documento (contrato compartido, como el detalle).
-        ``None`` si no hay ninguna fila: no se puede saber."""
+        y esa obra? Mira los contratos del documento (F-141 R10: vínculos y
+        copias, en comun); si no hay, las de ese codigo en cualquier
+        documento. ``None`` si no hay ninguna fila: no se puede saber."""
         filas = session.execute(
-            select(
-                AlbaranContratoMergeOrm.cif_proveedor,
-                AlbaranContratoMergeOrm.codigo_obra,
-            ).where(
-                AlbaranContratoMergeOrm.document_id == document_id,
-                AlbaranContratoMergeOrm.codigo_contrato == codigo,
-            )
+            text(
+                "SELECT cif_proveedor, codigo_obra FROM albaran_contratos_merge "
+                "WHERE codigo_contrato = :codigo AND id IN ("
+                + SQL_IDS_CONTRATOS_DEL_DOCUMENTO + ")"
+            ),
+            {"codigo": codigo, "doc": document_id},
         ).all()
         if not filas:
             filas = session.execute(
@@ -5176,6 +5275,34 @@ class AlbaranReviewRepository:
     # los schemas de sv3 (cruda/contratos) y sv6 (valoración); es pragmático
     # porque sv4 ya lee esas tablas y comparten BBDD.
     # ------------------------------------------------------------------ #
+    @staticmethod
+    def _desvincular_contratos_in_session(session: Any, document_id: str) -> None:
+        """(F-141 R8) Quita al documento sus contratos sin borrar los que
+        comparte: borra sus vínculos; de sus copias (fase 1-2), borra con sus
+        líneas las que ningún otro documento tiene vinculadas y deja a NULL el
+        ``document_id`` de las demás. Mismo criterio que sv3."""
+        compartida = (
+            "EXISTS (SELECT 1 FROM albaran_documento_contratos v "
+            "WHERE v.contrato_id = c.id AND v.document_id <> :doc)"
+        )
+        session.execute(text(
+            "DELETE FROM albaran_contrato_lines_merge WHERE contrato_id IN ("
+            "SELECT c.id FROM albaran_contratos_merge c "
+            f"WHERE c.document_id = :doc AND NOT {compartida})"
+        ), {"doc": document_id})
+        session.execute(text(
+            "DELETE FROM albaran_contratos_merge WHERE id IN ("
+            "SELECT c.id FROM albaran_contratos_merge c "
+            f"WHERE c.document_id = :doc AND NOT {compartida})"
+        ), {"doc": document_id})
+        session.execute(text(
+            "UPDATE albaran_contratos_merge SET document_id = NULL "
+            "WHERE document_id = :doc"
+        ), {"doc": document_id})
+        session.execute(text(
+            "DELETE FROM albaran_documento_contratos WHERE document_id = :doc"
+        ), {"doc": document_id})
+
     def hard_delete_document(self, *, document_id: str) -> str | None:
         self.initialize()
         with self._session_factory.create_session() as session:
@@ -5203,15 +5330,6 @@ class AlbaranReviewRepository:
                     "DELETE FROM albaran_valuations WHERE document_id = :id",
                 ),
                 (
-                    "albaran_contrato_lines_merge",
-                    "DELETE FROM albaran_contrato_lines_merge WHERE contrato_id IN "
-                    "(SELECT id FROM albaran_contratos_merge WHERE document_id = :id)",
-                ),
-                (
-                    "albaran_contratos_merge",
-                    "DELETE FROM albaran_contratos_merge WHERE document_id = :id",
-                ),
-                (
                     "albaran_lines_merge",
                     "DELETE FROM albaran_lines_merge WHERE document_id = :id",
                 ),
@@ -5234,10 +5352,13 @@ class AlbaranReviewRepository:
             ]
 
             def _table_exists(table: str) -> bool:
-                return session.scalar(
-                    text("SELECT to_regclass(:qualified)"),
-                    {"qualified": f"public.{table}"},
-                ) is not None
+                # Portable (PostgreSQL y el SQLite de los tests).
+                return inspect(session.connection()).has_table(table)
+
+            # (F-141 R8) Sus vínculos, no los contratos: el contrato único lo
+            # comparten otros albaranes. Hasta la fase 3, sus copias se borran
+            # solo si nadie más las tiene vinculadas.
+            self._desvincular_contratos_in_session(session, document_id)
 
             for table, sql in plan_by_doc:
                 if _table_exists(table):
@@ -5675,10 +5796,13 @@ class AlbaranReviewRepository:
             albaran_url = getattr(merge_doc, "document_url", None)
             selected = getattr(merge_doc, "selected_contrato_codigo", None)
 
+            # (F-141 R10) Los contratos del documento (vínculos y copias).
+            _ids_doc = ids_contratos_del_documento(session, document_id)
             filas = session.scalars(
                 select(AlbaranContratoMergeOrm)
-                .where(AlbaranContratoMergeOrm.document_id == document_id)
-            ).all()
+                .where(AlbaranContratoMergeOrm.id.in_(_ids_doc))
+                .order_by(AlbaranContratoMergeOrm.id.desc())
+            ).all() if _ids_doc else []
             if not filas and selected:
                 filas = session.scalars(
                     select(AlbaranContratoMergeOrm)

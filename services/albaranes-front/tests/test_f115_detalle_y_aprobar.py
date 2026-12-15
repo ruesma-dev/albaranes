@@ -89,9 +89,14 @@ def test_f115_r12_contrato_compartido_de_otro_documento_se_filtra_igual():
 
 
 def test_f115_r12_contrato_compartido_del_mismo_proveedor_se_sigue_viendo():
+    # (F-141 R10, R12) El contrato compartido es del documento por su
+    # VÍNCULO: ya no se busca por código en las copias de otros albaranes
+    # (el «Fix jun 2026»); sin vínculo ni copia propia, R16.
     motor = construir()
     ejecutar(motor, "UPDATE albaran_contratos_merge SET document_id = 'otro', "
              "cif_proveedor = 'b-12345678', codigo_obra = '404' WHERE id = 1")
+    ejecutar(motor, "INSERT INTO albaran_documento_contratos (document_id, contrato_id, "
+             "vinculado_at_utc) VALUES (:d, 1, 't')", d=DOC)
     _seleccionar(motor, CONTRATO)
     detalle = repositorio(motor).get_document_detail(DOC)
     assert [c.codigo_contrato for c in detalle.contratos] == [CONTRATO]

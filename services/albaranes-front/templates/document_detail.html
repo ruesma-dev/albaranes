@@ -840,7 +840,8 @@
                                                 <option value="" disabled selected>— elegir línea de contrato —</option>
                                                 <option value="nueva">➕ Nueva — con los valores actuales de la fila</option>
                                                 {% for cl in document.contrato_lines %}
-                                                <option value="{{ cl.id }}">{{ document.partida_mostrada(cl.codigo_partida) or '—' }} · {{ cl.descripcion or '' }} · {{ '%.2f'|format(cl.precio_unitario) if cl.precio_unitario is not none else '—' }} €</option>
+                                                {# F-141 R14: la misma etiqueta que «Traer líneas contrato». #}
+                                                <option value="{{ cl.id }}">{{ document.etiqueta_linea(cl) }}</option>
                                                 {% endfor %}
                                             </select>
                                         {% else %}
@@ -858,6 +859,8 @@
                                                   data-razones="{{ razones | join(' ') }}">⚑ {{ razones | length }}</span>
                                         {% endif %}
                                         {# F-065 R35: reparto (F7) — la parte y, en la primera, el aviso mientras no sume la blanca. #}
+                                        {# F-141 R32: el precio de la línea de contrato cambió desde la valoración (la fila no cambia, R31). #}
+                                        {% if c.aviso_contrato_cambiado %}<span class="concilia-price-warn aviso-contrato-cambiado" title="Aviso, no cambia la fila: revalora o vuelve a elegir la línea si hace falta"><span class="concilia-icon" aria-hidden="true">⚠</span> {{ c.aviso_contrato_cambiado }}</span>{% endif %}
                                         {% if dline.parte %}<span class="parte-reparto muted small">{{ dline.parte }}</span>{% endif %}
                                         {% if dline.aviso_reparto %}<span class="concilia-price-warn aviso-reparto" title="Aviso, no bloquea: una recepción parcial es legítima"><span class="concilia-icon" aria-hidden="true">⚠</span> {{ dline.aviso_reparto }}</span>{% endif %}
                                     </td>
@@ -1025,7 +1028,7 @@
                     </dialog>
                     {% endif %}
                     {# Líneas de contrato disponibles para el desplegable del «+». #}
-                    <script type="application/json" id="contrato-lines-json">[{% for cl in document.contrato_lines %}{"id": {{ cl.id }}, "label": {{ ((document.partida_mostrada(cl.codigo_partida) or '—') ~ ' · ' ~ (cl.descripcion or '') ~ ' · ' ~ (('%.2f'|format(cl.precio_unitario) ~ ' €') if cl.precio_unitario is not none else '—')) | tojson }}, "desc": {{ (cl.descripcion or '') | tojson }}, "part": {{ (cl.codigo_partida or '') | tojson }}, "partMostrada": {{ (document.partida_mostrada(cl.codigo_partida) or '') | tojson }}, "unidad": {{ (cl.unidad_medida or '') | tojson }}, "precio": {{ cl.precio_unitario if cl.precio_unitario is not none else 'null' }}}{% if not loop.last %},{% endif %}{% endfor %}]</script>
+                    <script type="application/json" id="contrato-lines-json">[{% for cl in document.contrato_lines %}{"id": {{ cl.id }}, "label": {{ document.etiqueta_linea(cl) | tojson }}, "desc": {{ (cl.descripcion or '') | tojson }}, "part": {{ (cl.codigo_partida or '') | tojson }}, "partMostrada": {{ (document.partida_mostrada(cl.codigo_partida) or '') | tojson }}, "nombrePartida": {{ (cl.descripcion_partida or '') | tojson }}, "unidad": {{ (cl.unidad_medida or '') | tojson }}, "precio": {{ cl.precio_unitario if cl.precio_unitario is not none else 'null' }}}{% if not loop.last %},{% endif %}{% endfor %}]</script>
                 </div>
             </form>
         {% else %}

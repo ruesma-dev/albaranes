@@ -326,6 +326,15 @@
             .replace(/[\u0300-\u036f]/g, "");
     }
 
+    // (F-141 R15) Dónde busca el filtro de una línea de contrato: su partida
+    // (cod y código completo), su descripción y el nombre de la partida, sin
+    // acentos ni mayúsculas. El combo de «Origen ✎» busca en la etiqueta, que
+    // ya lleva ese nombre (R14).
+    function textoBusquedaLinea(cl) {
+        return _normLine([cl.part, cl.partMostrada, cl.desc, cl.nombrePartida]
+            .filter(function (x) { return x; }).join(" "));
+    }
+
     function _scrollActive(panel) {
         const el = panel.querySelector(".combo-item.active");
         if (el && el.scrollIntoView) { el.scrollIntoView({ block: "nearest" }); }
@@ -2153,14 +2162,14 @@
         }
 
         function pintarLista() {
-            const filtro = (buscar && buscar.value ? buscar.value : "")
-                .toLowerCase().trim();
+            const filtro = _normLine(buscar && buscar.value ? buscar.value : "").trim();
             lista.innerHTML = "";
             if (!contratoLines.length) {
                 const p = document.createElement("div");
                 p.className = "muted small traer-contrato-vacio";
-                p.textContent = "El contrato seleccionado no tiene líneas " +
-                    "(elige un contrato arriba y guarda la cabecera).";
+                // (F-141 R16) Sin contrato del documento con ese código.
+                p.textContent =
+                    "Este albarán no tiene las líneas de su contrato. Pulsa «Guardar y volver a buscar».";
                 lista.appendChild(p);
                 return;
             }
@@ -2168,8 +2177,8 @@
             contratoLines.forEach(function (cl) {
                 // F-098 (review 1): también por el código completo, como el combo
                 // (R18): «CD.99» encuentra la línea de partida 99.01.64 de CD.
-                const texto = ((cl.part || "") + " " + (cl.partMostrada || "") + " " + (cl.desc || ""))
-                    .toLowerCase();
+                // (F-141 R15) Y por el nombre de la partida.
+                const texto = textoBusquedaLinea(cl);
                 if (filtro && texto.indexOf(filtro) === -1) return;
                 visibles += 1;
                 const fila = document.createElement("label");

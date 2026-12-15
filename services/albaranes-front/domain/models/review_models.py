@@ -59,6 +59,7 @@ from domain.models.alta_sigrid_models import (
     ProductoOpcion,
     etiqueta_estado_alta,
 )
+from domain.services.lineas_contrato import etiqueta_linea_contrato
 
 VIEW_MODE_MERGE = "merge"
 KNOWN_PROVIDER_VIEWS = ("openai", "gemini", "claude")
@@ -483,6 +484,13 @@ class ContratoLinePayload(BaseModel):
     precio_unitario: float | None = None
     unidad_medida: str | None = None
     codigo_producto: str | None = None
+    # (F-141 R14) Para la etiqueta: nombre de la partida, Uds. y Pdte.; y el
+    # orden de Sigrid (``linea`` = ``ctrpro.pos``) con su ``ctrpro``.
+    descripcion_partida: str | None = None
+    uds: float | None = None
+    pendiente_servir: float | None = None
+    linea: int | None = None
+    sigrid_ide: int | None = None
 
 
 # ====================================================================== #
@@ -1738,6 +1746,24 @@ class ConciliacionDisplay(BaseModel):
     # el ``title`` y los avisos ✓/⚠ contra el contrato).
     unitario_contrato: float | None = None
 
+    # (F-141 R32, D10 = a) El precio de la línea de contrato cuando se valoró
+    # la fila (``precio_unitario_contrato_db``) y si el de ahora
+    # (``unitario_contrato``) difiere, con la tolerancia de ``price_agreement``.
+    # La fila no cambia (R31): solo se avisa.
+    precio_contrato_al_valorar: float | None = None
+    contrato_cambiado: bool = False
+
+    @property
+    def aviso_contrato_cambiado(self) -> str | None:
+        """(F-141 R32) El aviso de la fila si el contrato cambió; si no, None."""
+        if not self.contrato_cambiado:
+            return None
+        return (
+            "El contrato ha cambiado desde la valoración: precio de contrato "
+            f"entonces {precio_es(self.precio_contrato_al_valorar)} €, "
+            f"ahora {precio_es(self.unitario_contrato)} €"
+        )
+
     # Avisos por campo de la fila salmon, comparando lo DECLARADO en la
     # linea blanca (lo leido del albaran) contra la referencia de contrato:
     #   True  -> declarado presente y coincide      (✓)
@@ -2095,6 +2121,11 @@ class DocumentDetailPayload(BaseModel):
         """(F-098 R23) Lo que la ficha pinta para el cod ``cod``: su código
         completo si ``partidas_mostradas`` lo trae; si no, el cod tal cual."""
         return self.partidas_mostradas.get((cod or "").strip(), cod)
+
+    def etiqueta_linea(self, cl: ContratoLinePayload) -> str:
+        """(F-141 R14) La opción de una línea de contrato en «Traer líneas
+        contrato», «Origen ✎» y el «+», con la partida como la pinta la ficha."""
+        return etiqueta_linea_contrato(cl, self.partida_mostrada)
 
     @computed_field  # type: ignore[prop-decorator]
     @property

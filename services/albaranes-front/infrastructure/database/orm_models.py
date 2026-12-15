@@ -1,7 +1,7 @@
 # infrastructure/database/orm_models.py
 from __future__ import annotations
 
-from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -105,12 +105,6 @@ class AlbaranDocumentMergeOrm(Base):
         order_by="AlbaranLineMergeOrm.line_index",
     )
 
-    contratos: Mapped[list["AlbaranContratoMergeOrm"]] = relationship(
-        back_populates="document",
-        order_by="AlbaranContratoMergeOrm.codigo_contrato",
-        viewonly=True,
-    )
-
 
 class AlbaranLineMergeOrm(Base):
     __tablename__ = "albaran_lines_merge"
@@ -157,10 +151,13 @@ class AlbaranContratoMergeOrm(Base):
     __tablename__ = "albaran_contratos_merge"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    document_id: Mapped[str] = mapped_column(
+    # (F-141) Obsoleto: el contrato es único y el documento lo tiene por
+    # vínculo (``albaran_documento_contratos``). Solo lo llevan las copias
+    # anteriores a la migración; los nuevos van con NULL.
+    document_id: Mapped[str | None] = mapped_column(
         String(36),
         ForeignKey("albaran_documents_merge.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
     codigo_contrato: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
@@ -178,8 +175,6 @@ class AlbaranContratoMergeOrm(Base):
     pdf_sharepoint_relative_path: Mapped[str | None] = mapped_column(String(1024))
     pdf_sharepoint_web_url: Mapped[str | None] = mapped_column(String(1024))
     fetched_at_utc: Mapped[str] = mapped_column(String(64), nullable=False)
-
-    document: Mapped[AlbaranDocumentMergeOrm] = relationship(back_populates="contratos")
 
 
 class AlbaranContratoLineMergeOrm(Base):
@@ -218,6 +213,33 @@ class AlbaranContratoLineMergeOrm(Base):
     codigo_partida: Mapped[str | None] = mapped_column(String(64), index=True)
     descripcion_partida: Mapped[str | None] = mapped_column(Text)
     fetched_at_utc: Mapped[str] = mapped_column(String(64), nullable=False)
+    # (F-141 R6, D9) La línea ya no viene en la respuesta completa de Sigrid:
+    # no se ofrece ni se acepta (R12, R19). La escribe sv3.
+    baja_en_sigrid_utc: Mapped[str | None] = mapped_column(String(64))
+
+
+class AlbaranDocumentoContratoOrm(Base):
+    """(F-141 R3) Vínculo documento ↔ contrato único. Dueño: sv3 (aquí, para
+    leerlo y para el esquema de los tests; sv4 solo lo borra con el documento,
+    R8)."""
+
+    __tablename__ = "albaran_documento_contratos"
+
+    document_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("albaran_documents_merge.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    contrato_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("albaran_contratos_merge.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    vinculado_at_utc: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    __table_args__ = (
+        Index("ix_albaran_documento_contratos_contrato", "contrato_id"),
+    )
 
 
 class AlbaranDocumentBaseOrm(Base):
