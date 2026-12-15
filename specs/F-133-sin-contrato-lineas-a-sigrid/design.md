@@ -5,106 +5,115 @@ contabiliza»): `services/albaran-valoracion-persist/application/services/valora
 `application/pipelines/run_valuation_pipeline.py` deciden qué filas (cantidad, partida o almacén, importe leído) llegan
 a aprobarse y sv9 da de alta en Sigrid. F-075 se declaró `critico` sobre ese mismo fichero.
 
-**Servicios:** sv3 (disparo), sv6 (valoración directa), sv4 (ficha). Sin DDL, sin mensajes, sin variables nuevas, sin
-versión nueva de comun. Despliegue: **sv6 ⇒ sv3 ⇒ sv4** (§8).
+**Servicios:** sv5 (H1), sv6 (valoración directa y sintéticas), sv3 (disparo), sv4 (ficha). Sin DDL, sin mensajes ni
+variables nuevas, sin versión nueva de comun. Despliegue: **sv5 ⇒ sv6 ⇒ sv3 ⇒ sv4** (§8). **Depende de F-143**
+(aprobar avisa y no bloquea con filas incompletas): F-133 se integra y se despliega después.
 
-**Enmienda 2026-12-15** (humano, tras el bloqueo de T8): R28 lleva el aviso de hoy «No se puede aprobar un albarán sin
-valorar» (opción a, sin código) y la valoración directa emite las sintéticas de la red de código de hormigón a importe
-0 (§2 bis, R32–R34, D9–D12). sv6 toca además `valuation_builder.py`, solo para extraer esa red (§4).
+**Enmiendas 2026-12-15.** (1) Sintéticas de código a 0 (R28 pasó después a F-143: avisar, no bloquear). (2)
+«Crealas todas»: toda sintética de disparo leído, con reglas deterministas (§2 bis, D13–D16), H1 arreglado en sv5
+(R35) y la partida de la obra también en las filas que crea sv4 (caso `41880aae…`, R38, D17).
 
 ## 1. Encaje y límite de servicio
 
-La copia automática nace en **sv6** (D1 = a): es el dueño de `albaran_valuations`, `albaran_line_valuations` y
-`contrato_lines_derived`, y ya tiene la rama que hace justo esto desde F-075 (`ValoracionDirectaBuilder`). Hoy esa rama
-solo se abre si alguna línea trae importe; F-133 la abre a todo sobre `no_contract` con líneas. Ninguna responsabilidad
-nueva: no hay servicio ni proyecto que extraer.
+La copia nace en **sv6** (D1 = a), dueño de las tablas de valoración, que ya tiene la rama desde F-075
+(`ValoracionDirectaBuilder`): F-133 la abre a todo sobre `no_contract` con líneas. Ninguna responsabilidad nueva.
 
 | Paso | Hoy | Con F-133 |
 |---|---|---|
 | sv3, al persistir | Publica `q-valoracion` sin contrato solo si trae importes (o con `force`) | Publica siempre que haya blancas (R1, R2) |
-| sv5 | Sobre `no_contract`, sin IA | Igual, no se toca |
-| sv6, partidas | Normaliza (F-076, F-117) y asigna residuos (F-111) antes de la rama `no_contract` | Igual: ya está antes (R10, R11) |
-| sv6, rama `no_contract` | Con importes, valoración directa; sin ellos, cabecera vacía | Con líneas, valoración directa (R6); cabecera vacía solo sin líneas (R14) |
-| sv6, sintéticas | Ninguna en la directa (F-075 R7) | Las de la red de código de hormigón, a 0 (R32, R33) |
+| sv5 | Sobre `no_contract`, sin IA y sin `contexto_linea` (H1) | Igual, sin IA, con `contexto_linea` (R35) |
+| sv6, partidas | Normaliza (F-076, F-117) y asigna residuos (F-111) antes de la rama `no_contract` | Igual (R10, R11) |
+| sv6, rama `no_contract` | Con importes, valoración directa; sin ellos, cabecera vacía | Con líneas, directa (R6); vacía solo sin líneas (R14) |
+| sv6, sintéticas | Ninguna en la directa (F-075 R7) | Todas las de disparo leído, a 0 (R32, R33; §2 bis) |
 | sv6, persistir | `replace_valuation` reaplica lo editado (F-106) | Igual (R16, R17, R34) |
 | sv4, ficha | Sin valoración no hay botón; «Valorar ahora» exige contrato o importes | Botón siempre (R18); «Valorar ahora» siempre (R22, R24) |
-| sv4, aprobar | Alguna fila sin importe ⇒ «sin valorar» (F-053 R37) | Igual (R28); las sintéticas a 0 no lo impiden (R29) |
-| sv9 | Alta sin vincular de lo aprobado | Igual, no se toca; las filas a 0 no viajan (R29) |
+| sv4, modo `nueva` | Copia la partida leída tal cual | La de la lista de la obra o su equivalente única (R38) |
+| sv4, aprobar | Alguna fila sin importe ⇒ «sin valorar» (F-053 R37) | La regla de F-143: avisa y no bloquea (R28) |
+| sv9 | Alta sin vincular de lo aprobado | Igual; las filas a 0 (R29) y las incompletas (F-143) no viajan |
 
 ## 2. «Lo demás» que no depende del contrato
 
-| Regla | Dónde | ¿Se aplica sin contrato? |
+| Regla | Dónde | ¿Sin contrato? |
 |---|---|---|
 | Proveedor, obra, fecha y pie (F-073, F-070, F-075) | sv3, antes del disparo | Sí, ya hoy |
-| Partida normalizada y equivalente (F-076, F-117; F-137 al implementarse) | sv6 `NormalizadorPartidas`, antes de la rama | Sí (R10) |
+| Partida de la obra y equivalente (F-076, F-117; F-137) | sv6 `NormalizadorPartidas`, antes de la rama: obra del merge y lista de sigrid-api, sin contrato | Sí (R10); en sv4 `nueva`, R38 |
 | Partida de residuos del capítulo de gestión (F-111) | sv6 `AsignadorPartidaResiduos`, antes de la rama | Sí (R11) |
-| Sin partida = almacén (F-051) | `ValoracionDirectaBuilder._linea` | Sí (R10) |
-| Fila con lo que la ficha enseña (F-078) | `completar_registros` | Sí (R12) |
-| Lo editado manda (F-065, F-106) | `replace_valuation` | Sí (R15–R17, R34) |
-| Unidades | Unidad y cantidad del albarán, factor 1 | Sí; no hay unidad de contrato a la que convertir (R8) |
-| IVA por línea (F-128) | Nada en `dev`: F-128 está `blocked` en su rama | No aplica; F-128 las tratará como cualquier fila |
-| Sintéticas de la red de código de hormigón | Disparo leído del albarán | Sí, a importe 0 (R32, R33; §2 bis) |
-| IA3, IA4, M1, `PriceReconciler`, `valorado_distinto_de_albaran` | Necesitan el contrato o su tarifa | No: es el paso que se salta (R13) |
+| Sin partida = almacén (F-051); fila completa (F-078); lo editado manda (F-065, F-106) | `_linea`, `completar_registros`, `replace_valuation` | Sí (R10, R12, R15–R17, R34) |
+| Unidades | Unidad y cantidad del albarán, factor 1 | Sí; no hay unidad de contrato (R8) |
+| IVA por línea (F-128) | Nada en `dev` (`blocked` en su rama) | No aplica; F-128 las tratará como cualquier fila |
+| Sintéticas de disparo leído | §2 bis | Sí, a importe 0 (R32, R33) |
+| IA3, IA4, `PriceReconciler`, `valorado_distinto_de_albaran` | Necesitan el contrato o su tarifa | No: es el paso que se salta (R13) |
 
-## 2 bis. Sintéticas sin contrato (enmienda 2026-12-15)
+**D17 (caso `41880aae…`):** la directa **ya** normaliza: `_normalizar_partidas` corre antes de la rama y solo pide la
+obra del merge y la lista de sigrid-api, nunca el contrato. No normaliza sv4: el modo `nueva` copia `codigo_imputacion`
+tal cual, y R18 multiplica ese camino (hipótesis del caso, P8). Sin lista de la obra, la leída sigue, como hoy.
 
-Dos fuentes: **IA3** (sv5, prompt M1–M9), que sin contrato no se llama, y las **redes deterministas de sv6**
-(`valuation_builder.py`), que hoy solo corren dentro de `build`. Criterio: se genera sin contrato lo que se dispara
-solo con lo leído **y** ya es regla determinista; lo que necesita el contrato para existir o solo lo emite IA3 no se
-inventa.
+## 2 bis. Sintéticas sin contrato (enmiendas 2026-12-15)
 
-| Regla | Dónde vive | Disparo | ¿Sin contrato? |
-|---|---|---|---|
-| M2 consistencia F/L/S, M8 fratasado /F/, M4 fibras /P/, M9 cemento SR | red de código (sv6) e IA3 | designación y cemento leídos de una blanca de hormigón | **Sí** (R32) |
-| M1 incremento por año | red M1 (sv6) e IA3 | año del contrato (`CTSU{AA}`) < año del albarán | **No**: sin contrato no hay año de partida |
-| M3 árido ≤ 12, M4 «sin aditivo» y aditivos de planta, M5 gestión de residuos, M7 carga incompleta | solo IA3 | solo si el contrato lo tarifa | **No**: lo decide el contrato |
-| M4 aditivos especiales y fibras por observaciones, M6 tiempo de descarga | solo IA3 | leído (M6: umbral del contrato, del albarán o 60 min) | **No en F-133**: sería regla nueva (P5) |
-| Incremento por LER (F-036 R16) | red de residuos (sv6) | LER de `contexto_linea` de la base | **No en F-133** (P3, H1) |
-| Contenedores 3/6/9 (F-036, F-111) | `residuos_container_calc` | — | No es sintética: cambia la cantidad de la base; la blanca conserva la leída (R8) |
+Criterio (humano, enmienda 2): se crea **toda** sintética cuyo disparo se lea de la blanca base (rol nulo o `base`) y
+de su familia efectiva (`familia_efectiva`: la de la línea, si no la del documento; con H1 arreglado, también en
+albaranes `mixto`); lo que solo existe porque el contrato lo tarifa no se inventa. Texto leído = `descripcion` +
+`contexto_linea.descripcion_extendida`; horas = `notas_tiempo`. Todas a importe 0 y a revisión (R33). Mecanismo: D13.
 
-**H1 (hallazgo, viene de F-075):** en el sobre `no_contract` sv5 manda `contexto_linea_json` crudo y sv6 lo ignora
-(`extra="ignore"`), así que `contexto_linea` llega nulo. La familia de la blanca sale solo de la clasificación del
-documento (`familia_efectiva`; en un albarán `mixto`, ninguna ⇒ sin sintéticas), la designación se lee solo de
-`descripcion` y el LER no llega. También deja `rol_linea` nulo en toda fila directa. Arreglarlo es sv5 (P4).
+| Id | Regla | Disparo leído | Cantidad · texto · fuente | Mecanismo |
+|---|---|---|---|---|
+| S1 | M1 incremento por año | toda base de hormigón | de la blanca; «INCREMENTO POR AÑO {AAAA} EN HORMIGÓN» con el año de `fecha_albaran` (D14, R37); `year_albaran` | nueva |
+| S2 | M2 consistencia F/L/S | 2ª posición de la designación | de la blanca; `codigo_producto` | red de código |
+| S3 | M3 árido | `arido_mm` leído ≠ 20 (estándar sin contrato, humano); sin árido leído, no | «INCREMENTO POR ÁRIDO {N} EN HORMIGÓN», `incremento_arido`, `codigo_producto` | nueva |
+| S4 | M4 fibras /P/ | extra /P/ de la designación | `codigo_producto` | red de código |
+| S5 | M4 fibras por observaciones | «FIBRA» en el texto (dedupe con S4 por la clave FIBRA) | `observaciones` | nueva |
+| S6 | M4 «sin aditivo» | «SIN ADITIVO» en el texto | «INCREMENTO POR SIN ADITIVO», `observaciones` | nueva |
+| S7 | M4 aditivos especiales | ANTICONGELANTE, ACELERANTE, RETARDANTE, HIDROFUGO (lista cerrada), sin SIN/NO delante en la frase | «INCREMENTO POR {ADITIVO}», `observaciones` | nueva |
+| S8 | M6 tiempo de descarga (se mantiene aunque el proveedor no lo facture: humano) | `exceso_declarado_min`, o inicio y fin de descarga en `notas_tiempo`; no si una blanca `extra_tiempo` apunta a la base | minutos: el declarado o max(0, fin − inicio − 60) (D15); unidad `min`; `tiempo_exceso` | nueva |
+| S9 | M7 carga incompleta (señal A) | `carga_incompleta` o «CARGA INCOMPLETA» en el texto (D16) | m³: max(0, 6 − leída); unidad de la blanca; `carga_incompleta` | nueva |
+| S10 | M8 fratasado /F/ | extra /F/ tras la exposición | `codigo_producto` | red de código |
+| S11 | M9 cemento SR | `cemento_es_sr` | `codigo_producto` | red de código |
+| S12 | Incremento por LER (F-036 R16) | `codigo_ler` en `contexto_linea` (R35), familia residuos | contenedores sin contrato (R36); `gestion_residuos` | `REGLAS_SINTETICAS_RESIDUOS` |
+| S13 | M5 gestión de residuos en hormigón | ninguno: cargo fijo del contrato | — | **no** (P6) |
+| S14 | M4 aditivos de planta (AURAMIX, STRUCT…) | leído, pero es hormigón estándar: solo si el contrato los tarifa | — | **no** (P6) |
+| S15 | M7 por cantidad < umbral (B) o m³ no transportados (C) | umbral y tarifa del contrato | — | **no** (D16, P6) |
 
-**Convivencia y ciclo de vida:**
-- La sintética cuelga de su blanca (`parent_merge_line_id`) y la ficha la pinta con ella, como con contrato. La blanca
-  sin importe sigue a `NULL` (R7) y bloquea aprobar con «sin valorar» (R28). La sintética no bloquea: tiene cantidad
-  (la de la blanca) e importe 0 no nulo, y `esta_valorado` pide ningún importe nulo y alguno ≠ 0 (R29). Si la blanca
-  no tiene cantidad, la sintética tampoco y las dos caen en F-065 R20, como hoy la blanca sola.
-- sv9 no la manda (`es_linea_a_registrar(0)` es falso). Si el revisor le pone precio, F-106 recalcula el importe y
-  entonces sí viaja.
-- Revalorar: sin tocar, se sustituye (R17, R34); con contrato, la red la vuelve a emitir con la tarifa o, sin ella, en
-  Forma C (nula: es F-118, fuera de aquí). Editada, F-106 la reaplica sobre su pareja (misma blanca y
-  `modifier_source`).
+Los contenedores 3/6/9 (F-036, F-111) no son sintética: cambian la cantidad de la base, y la blanca conserva la leída.
+Las reglas nuevas solo corren en la directa: con contrato, M1 y la red de código siguen en `build` y M3–M7 en IA3 (R30).
+
+**H1 (dentro, P4):** sv5 mandaba `contexto_linea_json` crudo y sv6 lo descartaba (`extra="ignore"`): sin rol, familia
+por línea, `descripcion_extendida` ni LER. R35 lo arregla en sv5; las directas con importes ganan rol y familia por
+línea (F-111 puede asignar partida de residuos en un `mixto`, con su IA si hay varias candidatas).
+
+**Ciclo de vida:** cuelga de su blanca (`parent_merge_line_id`); no bloquea aprobar (F-143: tampoco sin cantidad, como
+S12 sin contenedores; solo avisa). sv9 no la manda (`es_linea_a_registrar(0)`, o incompleta por F-143); con precio,
+F-106 recalcula y viaja. Revalorar: R17, R34.
 
 ## 3. Ficheros a crear
 
+- `services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py` (D13 = a; §5).
+- sv6 `tests/`: `test_f133_directa_sin_importes.py` (R6–R15, R30, R31), `test_f133_sinteticas.py` (R32, R33, R36, R9 y
+  R13, R10 con `02.14` ⇒ `02.14n`; constructor y pipeline con repositorio falso), `test_f133_sinteticas_sin_contrato.py`
+  (S1, S3, S5–S9 y R37: dispara y no dispara, regla a regla) y `test_f133_reaplicar.py` (R16, R17, R34; SQLite).
+- `services/albaran-valoracion-api/tests/test_f133_sobre_no_contract.py` (R35).
 - `services/albaranes-persistencia/tests/test_f133_disparo.py` (R1–R5).
-- `services/albaran-valoracion-persist/tests/test_f133_directa_sin_importes.py` (R6–R15, R30, R31).
-- `services/albaran-valoracion-persist/tests/test_f133_sinteticas.py` (R32, R33, R9 y R13 enmendados, R31 con
-  sintéticas; constructor y pipeline con repositorio falso).
-- `services/albaran-valoracion-persist/tests/test_f133_reaplicar.py` (R16, R17, R34: SQLite en memoria).
-- `services/albaranes-front/tests/test_f133_ficha.py` (R18, R19, R21–R23, R26–R29) y `test_f133_js.py` (R20, R24, R25).
+- `services/albaranes-front/tests/test_f133_ficha.py` (R18, R19, R21–R23, R26–R29, R38) y `test_f133_js.py` (R20, R24, R25).
 
 ## 4. Ficheros a modificar
+
+**sv5 · `services/albaran-valoracion-api/application/pipelines/value_albaran_pipeline.py`**
+- `_raw_albaran_line_to_dict` añade `contexto_linea` = `_parse_contexto_linea_json(...)` (de `unit_category_prefilter`,
+  tolera nulo e inválido) con `model_dump(exclude_none=True)` o `None` (R35); sin prefiltro: vale con `prefilter=None`.
 
 **sv3 · `services/albaranes-persistencia/application/pipelines/persist_albaran_pipeline.py`**
 - `_trigger_valuation_safely`: en la rama `not has_lines`, el SKIP pasa a `codigo or not (force or
   self._lineas_leidas_safely(merge_document_id) > 0)`. Con `codigo` no se leen las blancas (R3); con `force`, tampoco.
-- `_trae_importes_safely` ⇒ `_lineas_leidas_safely(merge_document_id) -> int`: número de blancas
-  (`importe_albaran(self._repository.importes_leidos(...)).lineas`); ante excepción, log y `0` (R4).
+- `_trae_importes_safely` ⇒ `_lineas_leidas_safely(merge_document_id) -> int`; ante excepción, log y `0` (R4).
 
 **sv6 · `services/albaran-valoracion-persist/`**
-- `application/services/valoracion_directa.py`: `aplica` = `no_contract` con alguna línea (R6). `construir` añade, al
-  final y como las inyectadas por las redes en `build`, las sintéticas de `sinteticas_de_codigo` (con
-  `contrato_lines=[]`, sin sintéticas previas, la clasificación del sobre y todas las blancas como bases), y las
-  construye con `_sintetica(dto, fila_de_la_blanca)` (R33): del DTO, `line_kind`, `parent_merge_line_id`,
-  `modifier_source`, `modifier_reason`, `rol_linea` y `descripcion_linea`; de la fila de la blanca, cantidad (albarán
-  y convertida), unidades y categoría, partida final, `partida_action` y descuento; precio nulo (`'neither'`),
-  `importe_calculado=0.0` e `importe_source='calculated'` (lo que `_build_synthetic_line` ya pone a una sintética con
-  importe 0), derivada `nueva_no_match` y `sintetica_sin_contrato`. `total_lines` y `lines_unmatched` cuentan todas las filas (R9).
-  Docstring al día («sin sintéticas» deja de ser cierto).
+- `application/services/valoracion_directa.py`: `aplica` = `no_contract` con alguna línea (R6). `construir` añade al
+  final las de `sinteticas_sin_contrato(...)` y las construye con `_sintetica(dto, fila_blanca, ctx)` (R33): del DTO,
+  `line_kind`, `parent_merge_line_id`, `modifier_source`, `modifier_reason`, `rol_linea`, `descripcion_linea` y
+  `cantidad_override` (S8, S9, con unidad `min` y categoría `time` en S8); de la fila de la blanca, cantidad, unidades,
+  partida final, `partida_action` y descuento; en S12, la cantidad de `calcular_contenedores_residuos(contexto_linea=
+  ctx, contrato_lines=[])` o nula con `RAZON_SIN_CANTIDAD` (R36); precio nulo (`'neither'`), `importe_calculado=0.0`,
+  `importe_source='calculated'`, derivada `nueva_no_match` y `sintetica_sin_contrato`. `total_lines` y
+  `lines_unmatched` cuentan todas las filas (R9). Docstring al día.
 - `application/services/valuation_builder.py`: el cuerpo de `_sinteticas_codigo_faltantes` pasa a la función de módulo
   `sinteticas_de_codigo` y el método delega. Sin cambio de comportamiento (R30).
 - `application/pipelines/run_valuation_pipeline.py`: docstring del paso 3 y log de `_persistir_directa` («N líneas, M
@@ -116,34 +125,36 @@ documento (`familia_efectiva`; en un albarán `mixto`, ninguna ⇒ sin sintétic
 - `static/app.js`: fuera `motivoNoValorar` y `puedeValorar`; `avisoSinContrato()` sin parámetro, texto de R25.
 - `interface_adapters/web/app.py`, `valuate_document_api`: fuera el 409 «Elige un contrato antes de valorar» (R22, R23).
 - `domain/models/review_models.py`, `importe_valorado`: `None` si ninguna fila tiene importe distinto de 0 (R27).
-- `infrastructure/database/review_repository.py`: `sql_valorado_documento` exige dentro del `EXISTS` un importe no
-  nulo y distinto de 0 (el épsilon de `esta_valorado`); en el listado, `total_valorado` igual (R27). Una regla en los
-  tres sitios: «sin ninguna fila con importe distinto de 0 no hay valorado».
+- `infrastructure/database/review_repository.py`: `sql_valorado_documento` y el `total_valorado` del listado exigen un
+  importe no nulo y distinto de 0 (el épsilon de `esta_valorado`) (R27); `add_conciliacion_for_merge_line` recibe
+  `partida_de: Callable[[str | None], str | None] | None` y, en modo `nueva`, guarda `partida_de(codigo_imputacion)` (R38).
+- `domain/services/partidas_ficha.py`: `partida_para_nueva(lista, leida)` = `traducir_partida`; si sigue fuera de lista
+  y `equivalentes_partida` da UNA, esa; sin lista, la leída. `review_service.add_conciliacion_for_merge_line` la pasa
+  con la lista de `_lista_del_documento` (R38).
 - `sv4.md` (la frase «Valorar ahora funciona sin contrato si el albarán trae importes»).
 
-**Tests que cambian de regla** (se reescriben citando el requisito nuevo; no se borran sin más):
-`test_f075_disparo.py::test_f075_r4_*` ⇒ R1; `test_f075_valoracion_directa.py` (los dos de R8) ⇒ R6 y R14, y el de
-R7 «sin sintéticas», si usa un hormigón que las dispara ⇒ R32; los `test_f075_r10_*` de `test_f075_ficha.py` ⇒ R22,
-R24 y R25. Desviaciones ya anotadas por el implementer en `progress/impl_F-133.md` §4.
+**Tests que cambian de regla** (se reescriben citando el requisito nuevo): `test_f075_disparo.py::test_f075_r4_*` ⇒
+R1; `test_f075_valoracion_directa.py` (los dos de R8 ⇒ R6 y R14; el de R7 «sin sintéticas», si su fixture las dispara
+⇒ R32); `test_f075_r10_*` de `test_f075_ficha.py` ⇒ R22, R24 y R25. Ya anotados en `progress/impl_F-133.md` §4.
 
-**Docs:** `docs/ARCHITECTURE.md`, regla 25 («Sin contrato ⇒ valoración directa, con o sin importes, con las sintéticas
-de código a 0») y regla 20 («Copiar sin casar → Nueva» siempre en la ficha editable).
+**Docs:** `docs/ARCHITECTURE.md` reglas 25 (directa con o sin importes, sintéticas de disparo leído a 0), 20 (botón
+siempre en la ficha editable) y 11 si P7 = sí; `sv5.md` (el sobre `no_contract` lleva `contexto_linea`).
 
 ## 5. Clases y funciones
 
 | Elemento | Capa | Firma y responsabilidad |
 |---|---|---|
+| `_raw_albaran_line_to_dict` | sv5 application | Misma firma; añade `contexto_linea` deserializado (R35) |
 | `PersistAlbaranPipeline._lineas_leidas_safely` | sv3 application | `(merge_document_id: str) -> int`. Blancas del merge; `0` ante error |
-| `PersistAlbaranPipeline._trigger_valuation_safely` | sv3 application | Misma firma. Sin contrato seleccionado publica si hay blancas o `force` |
 | `ValoracionDirectaBuilder.aplica` | sv6 application | `(envelope) -> bool`. `no_contract` con alguna línea |
-| `sinteticas_de_codigo` | sv6 application (pura) | `(*, bases: list[int], albaran_by_id, clasificacion, contrato_lines, sinteticas) -> list[LineValuationDto]`: la red de código de hoy, sin estado |
-| `ValoracionDirectaBuilder._sintetica` | sv6 application | `(dto, fila_blanca: LineValuationRecord) -> LineValuationRecord` (R33) |
-| `valuate_document_api` | sv4 interface_adapters | Misma ruta y respuesta. Deja de exigir contrato o importes |
-| `DocumentDetailPayload.importe_valorado` | sv4 domain | `None` sin ninguna fila con importe distinto de 0 |
-| `sql_valorado_documento` | sv4 infrastructure | Misma firma; solo valoraciones con alguna fila con importe distinto de 0 |
+| `sinteticas_de_codigo` | sv6 application (pura) | `(*, bases, albaran_by_id, clasificacion, contrato_lines, sinteticas) -> list[LineValuationDto]`: la red de hoy |
+| `sinteticas_sin_contrato` | sv6 application (pura) | `(*, envelope) -> list[LineValuationDto]`: bases (rol nulo o `base`), `sinteticas_de_codigo` con `contrato_lines=[]`, reglas S1, S3, S5–S9 y `REGLAS_SINTETICAS_RESIDUOS`, deduplicadas por base con `_mod_ya_emitido` |
+| `ValoracionDirectaBuilder._sintetica` | sv6 application | `(dto, fila_blanca, ctx) -> LineValuationRecord` (R33, R36) |
+| `partida_para_nueva` | sv4 domain (pura) | `(lista, leida) -> str | None` (R38) |
+| `valuate_document_api`, `importe_valorado`, `sql_valorado_documento` | sv4 | Sin 409 sin contrato; «sin ninguna fila con importe ≠ 0 no hay valorado» |
 
-Sin puertos ni adaptadores nuevos. La composición no cambia. `valoracion_directa` importa de `valuation_builder` (que
-no la importa: sin ciclo).
+Sin puertos ni adaptadores nuevos. `sinteticas_sin_contrato` importa de `valuation_builder` (`sinteticas_de_codigo`,
+`_mod_ya_emitido`, `_familia_de`), `designacion_hormigon` y `residuos_incrementos`; ninguno la importa: sin ciclo.
 
 ## 6. SQL
 
@@ -151,93 +162,89 @@ Ninguno: ni tablas ni columnas. Solo cambia una expresión de lectura de sv4 (`s
 
 ## 7. Ficheros que NO se tocan
 
-- `services/albaranes-comun/**`: `importe_albaran`, `esta_valorado`, `es_linea_a_registrar` y `es_fila_manual` ya dan
-  lo que hace falta. Sin versión nueva.
-- `services/albaranes-alta-sigrid/**` (sv9) y `services/albaran-valoracion-api/**` (sv5, también con H1 abierto: P4).
+- `services/albaranes-comun/**` (sin versión nueva) y `services/albaranes-alta-sigrid/**` (sv9).
+- sv5: el resto (prompts de IA3, prefiltro, sobre con contrato).
 - sv6: `ValuationBuilder.build` y el resto de `valuation_builder.py` (solo la extracción de §4), `residuos_incrementos.py`,
-  `residuos_container_calc.py`, `normalizador_partidas.py`, `partida_residuos.py`, `fila_completa.py` y
-  `sqlalchemy_valuation_repository.py` (`_reaplicar` se prueba, no se cambia).
-- sv4: `add_conciliacion_for_merge_line`, el PATCH de F-106 y la validación de aprobar (R28 y R29 se fijan con tests).
-- sv3: `sqlalchemy_albaran_repository.py` y el enriquecimiento de contratos.
+  `residuos_container_calc.py`, `designacion_hormigon.py`, `normalizador_partidas.py`, `partida_residuos.py`,
+  `fila_completa.py` y `sqlalchemy_valuation_repository.py` (`_reaplicar` se prueba, no se cambia).
+- sv4: el PATCH de F-106, `traducir_partida` en la edición (F-098) y aprobar (de F-143; R28, R29: tests). sv3: su repositorio.
 
 ## 8. Despliegue y verificación (humano)
 
-1. **Local primero** (Azurite, `infra/docs/levantar-pipeline-local.md`): un albarán sin contrato y sin importes ⇒ una
-   fila por blanca, sin importe, y el botón; precio en todas ⇒ se aprueba; elegir contrato ⇒ las no tocadas se
-   sustituyen. Un hormigón `HA-25/F/20/XC2/F/P` sin contrato ⇒ sintéticas de consistencia, fratasado y fibras a 0 y a
-   revisión; con importe en las blancas se aprueba y sv9 no manda las sintéticas.
-2. `.\infra\deploy.ps1 -Only sv6`, `.\check_deploy.ps1`; después `-Only sv3`; después `-Only sv4`.
+1. **Local primero** (Azurite, `infra/docs/levantar-pipeline-local.md`): sin contrato y sin importes ⇒ una fila por
+   blanca, sin importe, y el botón; aprobar avisa y no bloquea (F-143); elegir contrato ⇒ no tocadas sustituidas.
+   `HA-25/F/12/XC2/F/P` con horas de descarga y fecha ⇒ S1, S2, S3, S4, S8 y S10 a 0 y a revisión; residuos con LER y
+   6 m³ ⇒ S12 con 1 contenedor; partida leída `02.14` en una obra con `02.14n` ⇒ la fila (directa y botón) con `02.14n`.
+2. `.\infra\deploy.ps1 -Only sv5`, `.\check_deploy.ps1`; después `sv6`, `sv3` y `sv4`, uno a uno.
 3. En producción, sobre `25113baf-…` y `70fe966a-…`: «Valorar ahora» sin contrato ⇒ filas (uso normal de la app).
 
-**Por qué sv6 primero:** si sv3 publicara antes, el sv6 viejo dejaría cabeceras `no_contract` vacías y, como sin
-`force` no se re-ejecuta (R15), esos albaranes se quedarían sin filas hasta un «Valorar ahora».
+**Orden:** sv5 primero da `contexto_linea` a la primera directa (con el sv6 viejo solo cambia rol y familia de las
+directas con importes). sv6 antes que sv3: con sv3 antes, el sv6 viejo dejaría cabeceras vacías que sin `force` no se
+rehacen (R15).
 
 ## 9. T0 · diagnóstico en producción
 
-Hecho el 2026-12-14 (solo lectura, lanzado por el humano). Consultas y resultado en `progress/spec_F-133.md` (§T0):
-ninguno de los dos casos tenía contrato elegido (P1 cerrada; no es M1) y el caso 2 no tenía valoración (lo arregla
-R1). D7: 23 albaranes afectados.
+Hecho el 2026-12-14: sin contrato elegido (P1 cerrada), caso 2 sin valoración (R1), 23 afectados (D7). `progress/spec_F-133.md` §T0.
 
 ## 10. Riesgos y alternativas descartadas
 
-- **D1 (b), sv3 escribe las filas:** escribiría en tablas de sv6 y duplicaría el constructor; dos servicios decidiendo
-  la partida final va contra la regla 23. **D1 (c), sv4 al abrir la ficha:** una lectura que escribe; sus derivadas
-  `manual_override` cuentan como puestas a mano (revalorar con contrato no las sustituiría, contra D5) y no pasa por
-  las normalizaciones de partida.
-- **D2 (b), importe 0 en la blanca sin importe:** es material real leído; a 0, en un albarán mixto se aprobaría y sv9
-  **omitiría sin avisar** esas líneas (`es_linea_a_registrar`). Con nulo, el revisor lo ve y decide. Las sintéticas sí
-  van a 0 (D11): las pone la app y no son material leído.
-- **El botón crea filas manuales:** «Copiar sin casar → Nueva» crea derivadas `manual_override` con `cantidad ×
-  precio` y sin normalizar la partida; revalorar las conserva. Su uso natural queda en los albaranes viejos.
-- **Más mensajes en `q-valoracion`:** uno por albarán sin contrato; sv5 responde sin IA y sv6 no llama a IA4.
-- **Sin contrato seleccionado pero con candidatos (D6):** filas automáticas mientras el revisor no elige; al elegir
-  (`force`) se sustituyen (R17). Ya ocurre desde F-075.
-- **Fila borrada que reaparece** al revalorar (como con contrato); evitarlo exige recordar los borrados (D4 b).
-- **R27 cambia una cifra visible:** una valoración, con o sin contrato, sin ninguna fila con importe distinto de 0 pasa
-  de «0,00 €» a «—» (P2 aceptada para el caso nulo; el 0 de las sintéticas lo extiende).
-- **Sintética duplicada con una línea leída** que ya cobra el incremento (p. ej. «SUPLEMENTO FIBRAS» impresa): la red
-  solo deduplica contra otras sintéticas, también con contrato (D12). A 0 no mueve dinero; si el revisor le pone
-  precio, se cobraría dos veces.
-- **Pareja ambigua al revalorar:** las cuatro sintéticas de código comparten `modifier_source='codigo_producto'`; con
-  dos o más en la misma blanca, F-106 no encuentra pareja única y la edición se pierde con su aviso, como hoy con
-  contrato.
+- **D1 (b) y (c), D2 (b):** descartadas el 2026-12-14; motivos en `progress/spec_F-133.md` §2. Las sintéticas sí van a
+  0 (D11): las pone la app y no son material leído.
+- **D13 (b), IA3 sin contrato:** una llamada de IA por albarán sin contrato (también los que no son hormigón), un modo
+  nuevo del prompt de IA3 (pensado para casar con el PDF del contrato), resultado no determinista que la mutación de
+  T11 no cubre, y es la IA que dejaba escapar la M1 (por eso existen las redes). La memoria «la clasificación la decide
+  la IA» es solo de la clasificación; IA4 no interviene (no pone precios ni aquí hay precio).
+- **Falsos positivos de las reglas de texto** (S5–S7, S9) y del parser de horas (S8): a 0 no mueven dinero; el
+  revisor borra lo que sobre (es el principio del humano). Un `notas_tiempo` sin horas reconocibles no da S8.
+- **Sintética duplicada con una línea leída** (p. ej. «SUPLEMENTO FIBRAS» impresa): solo se deduplica contra otras
+  sintéticas, también con contrato (D12). A 0 no mueve dinero; si el revisor le pone precio, se cobraría dos veces.
+- **Pareja ambigua al revalorar:** S2–S4, S10 y S11 comparten `codigo_producto` (y S5–S7, `observaciones`); con dos o más
+  en la misma blanca, F-106 no encuentra pareja única y la edición se pierde con su aviso, como hoy con contrato.
+- **ARCHITECTURE regla 11** («aditivos de hormigón: jamás») choca con S6 y S7 (y ya con M4 de IA3): P7.
 - **Extracción en `valuation_builder.py`** (fichero crítico): se mueve código, no se cambia; la suite de sv6 entera,
   verde antes y después (T17), y la mutación de T11 lo cubren.
-- **`app.js` en caché:** con el viejo, «Valorar ahora» queda desactivado sin contrato hasta refrescar. Sin riesgo de datos.
-- **Mensaje no forzado tardío:** si el revisor crea filas con el botón antes del primer mensaje de sv6, R15 las
-  protege; las demás blancas se quedan sin fila hasta «Valorar ahora» o el botón.
+- **Un mensaje más por albarán sin contrato** (sin IA), R27 («—» en vez de «0,00 €», P2), filas antes de elegir
+  contrato (D6), borrada que reaparece (D4 b), `app.js` en caché, mensaje no forzado tardío: como antes (R15).
 
 ## 11. Frontera
 
 **¿Cruza la frontera del proyecto? Sí, solo en lo documentado.** No cambian endpoints, tablas, columnas, variables ni
-contratos de mensajes, y sv9 llama a sigrid-api con los mismos campos. Pero `azure-apps/albaranes.md` §12 describe
-cuándo publica sv3 `q-valoracion` sin contrato («si alguna línea trae `precio_neto`») y qué es una valoración
-`no_contract` (ahora, también con las sintéticas de código a 0). Se actualiza **ese documento y solo ese**, en commit
-aparte en `azure-apps` tras `git pull --rebase` (T12); el push es del humano.
+contratos de mensajes entre proyectos (el sobre sv5 ⇒ sv6 es interno del monorepo), y sv9 llama a sigrid-api con los
+mismos campos. `azure-apps/albaranes.md` §12 describe cuándo publica sv3 `q-valoracion` sin contrato y qué es una
+valoración `no_contract`: se actualiza **ese documento y solo ese** (con las sintéticas a 0), en commit aparte en
+`azure-apps` tras `git pull --rebase` (T12); el push es del humano.
 
 ## 12. Decisiones
 
 | Decisión | Opciones | Recomendado | Decidido |
 |---|---|---|---|
-| D1 Dónde nace la copia automática | (a) sv6, abriendo la valoración directa de F-075, con sv3 publicando siempre que no haya contrato seleccionado; (b) sv3 al persistir; (c) sv4 al abrir la ficha | (a) | (a), humano 2026-12-14 |
-| D2 Precio e importe de una línea sin importe leído | (a) importe nulo, precio el unitario leído si lo hay, a revisión con `sin_importe_en_albaran`; (b) importe 0, por analogía con F-118 | (a): es material real; a 0 sv9 lo omitiría sin avisar (§10) | (a), humano 2026-12-14 |
-| D3 Aprobar y alta de esas filas | (a) sin cambio: no se aprueba hasta que cada fila tenga importe; sv9 intacto; (b) aprobar y que sv9 las omita; (c) alta a precio 0 | (a) | (a), humano 2026-12-14; R28 con el aviso «sin valorar», humano 2026-12-15 |
-| D4 Lo que el revisor ya tocó a mano | (a) lo de hoy (sin `force` no se re-ejecuta; con `force`, F-106); (b) además recordar las filas borradas | (a) | (a), humano 2026-12-14 |
-| D5 Revalorar después con un contrato | (a) las automáticas se sustituyen y las editadas se conservan; (b) conservarlas todas | (a) | (a), humano 2026-12-14 |
-| D6 Qué es «sin contrato» | (a) sin contrato seleccionado, haya o no candidatos; (b) solo si Sigrid no devuelve ninguno | (a) | (a), humano 2026-12-14 |
-| D7 Albaranes ya en la bandeja sin filas | (a) sin proceso masivo: «Valorar ahora» o el botón; (b) además un script que republica | (a), con el recuento de T0 | (a), humano 2026-12-14 |
-| D8 Nivel de rigor | (a) `critico`, disparador 1; (b) `estandar` | (a) | (a), humano 2026-12-14 |
-| D9 Qué sintéticas sin contrato (§2 bis) | (a) solo las cuatro de la red de código de hormigón; (b) además el incremento por LER (exige sv5, H1, y contar contenedores en la directa); (c) además reglas nuevas para M6 y aditivos leídos | (a): disparo solo leído y regla que ya existe; (b) y (c) son trabajo propio (P3–P5) | |
-| D10 En qué valoraciones directas | (a) en todas, traiga o no importes el albarán (con contrato también salen con importes, F-075 v2-P3); (b) solo si la blanca padre no trae importe | (a): una sola regla; a 0 no cambian el total. Sustituye a F-075 R7 en lo de las sintéticas | |
-| D11 Importe y precio de la sintética | (a) importe 0, precio nulo, a revisión con `sintetica_sin_contrato`; (b) importe 0 y precio 0; (c) nulos | (a): no se inventa tarifa y, al poner precio, F-106 recalcula | importe 0: humano 2026-12-15 («igual que F-118»); precio y motivo, pendientes |
-| D12 Sintética que ya cobra una línea leída | (a) como con contrato: solo se deduplica contra otras sintéticas; (b) además no emitirla si otra blanca nombra su clave (CONSISTENCIA, FRATASAD, FIBRA, SULFORRES) | (a): una sola regla y a 0 no viaja; (b) es lógica nueva solo para la directa | |
+| D1 Dónde nace la copia | (a) sv6; (b) sv3; (c) sv4 | (a) | (a), humano 2026-12-14 |
+| D2 Línea sin importe leído | (a) importe nulo, a revisión; (b) importe 0 | (a) | (a), humano 2026-12-14 |
+| D3 Aprobar y alta | (a) sin cambio; (b) aprobar y que sv9 omita; (c) alta a 0 | (a) | (a) el 12-14; (b) el 12-15 («simplemente debe avisar»), en F-143 |
+| D4 Lo tocado a mano | (a) lo de hoy; (b) recordar borradas | (a) | (a), humano 2026-12-14 |
+| D5 Revalorar con contrato | (a) automáticas sustituidas, editadas conservadas; (b) conservar todas | (a) | (a), humano 2026-12-14 |
+| D6 Qué es «sin contrato» | (a) sin seleccionado; (b) sin candidatos | (a) | (a), humano 2026-12-14 |
+| D7 Albaranes ya en la bandeja | (a) sin proceso masivo; (b) script | (a) | (a), humano 2026-12-14 |
+| D8 Rigor | (a) `critico`; (b) `estandar` | (a) | (a), humano 2026-12-14 |
+| D9 Qué sintéticas sin contrato | (a) solo la red de código; (b) todas las de disparo leído (§2 bis), con H1 y LER | (b) | (b), humano 2026-12-15 («crealas todas») |
+| D10 En qué directas | (a) todas, traiga o no importes; (b) solo si la blanca no trae importe | (a): una regla; a 0 no cambian el total | |
+| D11 Importe y precio de la sintética | (a) importe 0, precio nulo, `sintetica_sin_contrato`; (b) precio 0; (c) nulos | (a) | importe 0, humano 2026-12-15; precio y motivo pendientes |
+| D12 Sintética que ya cobra una línea leída | (a) solo dedupe entre sintéticas; (b) además contra blancas que nombran la clave | (a): a 0 no viaja | |
+| D13 Mecanismo de las reglas que hoy solo tiene IA3 | (a) reglas deterministas nuevas en sv6 (`sinteticas_sin_contrato.py`); (b) IA3 (o un modo) sin contrato | (a): sin coste de IA, determinista y con mutación (§10) | |
+| D14 Texto de S1 sin año de contrato | (a) año de `fecha_albaran`, y sin fecha texto genérico; (b) siempre genérico | (a): el revisor ve el año que se cobraría | |
+| D15 Minutos de S8 | (a) declarado; si no, fin − inicio − 60 (franquicia estándar de M6.1); sin horas, no se emite; (b) además con horas ilegibles, cantidad nula | (a): sin minutos la fila no dice nada | |
+| D16 Disparo de S9 | (a) solo la señal explícita, cantidad con 6 m³ estándar; (b) además leída < 6 m³ sin señal; (c) ninguna | (a): (b) dispara en cada cuba pequeña | |
+| D17 Partida de la obra sin contrato | (a) la directa ya normaliza (R10, test del caso) y sv4 `nueva` traduce y usa la equivalente única (R38); (b) solo la directa; (c) además el PATCH de edición | (a): R18 multiplica el camino de sv4 | |
 
 **Preguntas:**
-- **P1** (cerrada por T0, 2026-12-14) y **P2** (aceptada, 2026-12-14): ver `progress/spec_F-133.md`.
-- **P3.** Incremento por LER sin contrato: F-036 R17 lo emite aunque el contrato no lo tarife, pero el recargo lo fija
-  el contrato del gestor. ¿Existe sin contrato? Si sí, exige H1 (sv5) y contar contenedores en la directa: feature aparte.
-- **P4.** H1 (`contexto_linea` perdido en el sobre `no_contract`): ¿feature aparte de sv5 (recomendado) o dentro de F-133?
-- **P5.** M6 (tiempo de descarga con horas leídas) y aditivos especiales o fibras por observaciones solo los emite IA3.
-  ¿Se quieren sin contrato? Sería una regla determinista nueva o IA3 sin contrato: fuera de F-133 (recomendado).
-- **F-118** sigue `pending`, sin spec ni código: «igual que F-118» se toma de su decisión (importe 0, no bloquea, no
-  viaja). Si F-118 decide otra cosa para el precio o el motivo, D11 se alinea con ella.
+- **P1** (cerrada, T0) y **P2** (aceptada): ver `progress/spec_F-133.md`. **P3, P4 y P5**: decididas por el humano el
+  2026-12-15 dentro de F-133 (LER sí, H1 dentro, M6 y aditivos sí): D9 = b, R35, S5–S8 y S12.
+- **P6.** S13–S15 no tienen disparo legible fuera del contrato (M5, aditivos de planta, M7 por umbral o m³ no
+  transportados). Recomendado: no crearlas. ¿Alguna se quiere igual (p. ej. M5 en todo hormigón)?
+- **P7.** `docs/ARCHITECTURE.md` regla 11 dice «aditivos de hormigón: jamás (ninguna sintética de aditivo)», pero el
+  humano pide hoy S6 y S7, y IA3 ya emite M4. ¿Se enmienda en T10 a «aditivos de planta, nunca; "sin aditivo" y
+  aditivos especiales, sintética a revisar»? Recomendado: sí. Si no, S6 y S7 salen de la tabla.
+- **P8.** Confirmar el principio de D17 (partida de la obra en toda fila sin contrato) y la hipótesis del caso
+  `41880aae…` con una lectura: `prompt_key` y `review_reasons_json` de su valoración.
+- **F-118** sigue `pending`: «igual que F-118» se toma de su decisión (importe 0, no bloquea, no viaja). Si F-118
+  decide otra cosa para el precio o el motivo, D11 se alinea con ella.

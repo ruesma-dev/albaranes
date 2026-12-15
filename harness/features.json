@@ -1699,6 +1699,7 @@
       "servicios": [
         "sv3-persistencia",
         "sv4-front",
+        "sv5-valoracion-api",
         "sv6-valoracion-persist"
       ],
       "branch": "feature/F-133-sin-contrato-lineas-a-sigrid",

@@ -199,3 +199,115 @@ la reaplica sobre su pareja (misma blanca y `modifier_source`).
   (deuda previa), infra sin tests, marcas [ADAPTAR] de F-034/F-035.
 - Mientras corría init.sh entró en la rama el commit `7e428f52` (informe del implementer, ajeno a esta enmienda);
   la enmienda va encima en `8905265a`, sin conflicto.
+
+## Enmienda 2 (2026-12-15) (spec-author, a petición del humano y del líder)
+
+Origen: el humano, tras revisar la enmienda 1: «pon el incremento por año. arido sino hay contrato, el estandar ees
+20, sino linea. tiempo de descarga aditivos especiales o sin aditivos igual. incremento por leer igual. crealas todas,
+y luego ya se borraran». Después, el añadido del líder con el caso `41880aae…` (alta `no_admitido`, partida leída
+`02.14`, en la obra `02.14n`) y la confirmación del humano de que la sintética de tiempo de descarga se mantiene.
+Sin código ni tests tocados; `features.json` solo gana `sv5-valoracion-api` en `servicios` (F-133 sigue `blocked`).
+
+### Qué cambia
+
+1. **Principio** (D9 = b, decidido por el humano): sin contrato se crea toda sintética cuyo disparo se lea de la
+   blanca base y de su familia efectiva, a importe 0 y a revisión; el revisor borra lo que sobre. P3, P4 y P5 quedan
+   **decididas dentro de F-133** (LER sí, H1 dentro, M6 y aditivos sí).
+2. **Mecanismo (D13, recomendado a):** reglas deterministas nuevas en sv6 (`sinteticas_sin_contrato.py`), que componen
+   la red de código extraída, las reglas nuevas y `REGLAS_SINTETICAS_RESIDUOS` con `contrato_lines=[]`. Solo corren en
+   la directa: con contrato nada cambia (R30). (b) IA3 sin contrato se descarta: coste de IA por albarán, prompt
+   pensado para casar con el PDF, no determinista (la mutación de T11 no lo cubre) y es la IA que dejaba escapar la M1.
+   La memoria «la clasificación la decide la IA» solo rige la clasificación; IA4 no interviene (aquí no hay precios).
+3. **H1 se arregla en sv5 (R35):** `_raw_albaran_line_to_dict` añade `contexto_linea` con `_parse_contexto_linea_json`,
+   sin prefiltro (los tests de F-075 y F-043 con `prefilter=None` siguen valiendo). Da rol, familia por línea
+   (también en `mixto`), `descripcion_extendida` y LER. Despliegue **sv5 ⇒ sv6 ⇒ sv3 ⇒ sv4**.
+4. **Incremento por LER (S12, R36):** cantidad = contenedores de `calcular_contenedores_residuos` sin contrato
+   (explícitos, 3/6/9 m³ por volumen o resta; F-036 R22, F-111); sin calcularse, cantidad nula y
+   `residuos_sintetica_sin_cantidad` (F-036 R19); con F-143 no bloquea aprobar: avisa y no viaja (punto 8).
+5. **Partida de la obra (D17, R10 y R38).** Comprobado en el código: la directa **ya** normaliza
+   (`run_valuation_pipeline._normalizar_partidas` antes de la rama `no_contract`; `NormalizadorPartidas` solo usa la obra
+   del merge y la lista de sigrid-api, con la equivalente única de F-117; nada del contrato). R10 lo fija ahora con el
+   caso `02.14` ⇒ `02.14n`. El hueco está en **sv4**: `add_conciliacion_for_merge_line` en modo `nueva`
+   (`review_repository.py`, `partida = ml["codigo_imputacion"]`) copia la leída tal cual, y `traducir_partida` (F-098)
+   solo se aplica al editar y no busca equivalentes. R38: al crear en `nueva`, la partida se traduce a la lista de la
+   obra o, fuera de lista con UNA equivalente, esa. **Hipótesis del caso** (no la pude leer en producción): sin contrato
+   ni importes no había valoración (sv3 no publicaba), así que las filas salieron del botón o de «Nueva línea» de sv4.
+   Lectura que lo confirma (P8), solo códigos y motivos:
+   `SELECT v.status, v.prompt_key, v.review_reasons_json FROM albaran_valuations v WHERE v.document_id::text LIKE '41880aae%';`
+   (status `manual` ⇒ sv4; `valoracion_directa_albaran` ⇒ la directa, y entonces habría que ver
+   por qué no normalizó: lista de la obra no disponible o `PARTIDAS_OBRA_NORMALIZAR_ENABLED`).
+6. **Requisitos:** cambian R10, R13, R32, R33; nuevos R35 (H1), R36 (LER), R37 (texto de S1), R38 (sv4 `nueva`).
+   Para caber en 150 se compactaron cabecera, origen, diagnóstico y los textos de R4, R5, R13, R14 y R28 sin perder
+   nada normativo (cinco pierden la marca `(capa: unit)`, que es el valor por defecto según `specs/SPECS.md`).
+   **Design:** §1, §2 (D17), §2 bis (tabla S1–S15), §3–§5, §7, §8, §10–§12 (D13–D17, P6–P8); D1–D8 resumidas en la
+   tabla y sus descartes enlazados a este informe (§2). **Tareas:** nuevas T20 (sv4 R38), T21 (sv5 R35) y T22 (reglas);
+   T18, T10, T12, T13 y T14 cambian de texto; T0–T7 intactas. Orden: T8, T9, T20, T17, T21, T22, T18, T19, T10…
+7. **Verificado contra F-036, F-075 y F-111:** F-036 R16/R17 (LER aunque no esté tarifado) y R19 (contenedores, sin
+   heredar m³) se respetan; F-111 da el tamaño 3/6/9 sin contrato y la partida de residuos ya corre antes de la rama;
+   F-075 R7 («sin sintéticas») queda sustituido por R32, como en la enmienda 1.
+
+8. **Aprobar con filas incompletas pasa a F-143** (decisión del humano del 2026-12-15, tras intentar aprobar con una
+   sintética sin importe: «eso no puede ser un error. simplemente debe avisar, y registrar sin llevar la linea a
+   sigrid»). Una fila sin cantidad o sin importe no bloquea aprobar ni registrar: se avisa y sv9 no la envía. Lo
+   implementa **F-143** (rama `feature/F-143-lineas-incompletas-no-bloquean`), que sale antes. En F-133: R28 reescrito
+   («aprobar sigue la regla de F-143»), R29 (sv9 omite las sintéticas a 0 y las filas de R28), D3 (ahora la (b), en
+   F-143), design §1, §2 bis (ciclo de vida), §7, §8 y D15, T8 (requiere F-143 en `dev`; caracterización sin código de
+   aprobar: si falla, es de F-143 y se para) y T13. **Dependencia declarada** en los tres ficheros: F-133 se integra y
+   se despliega después de F-143. No se duplica nada de su implementación. `features.json` no tiene aún F-143 y no
+   tiene campo de dependencias: el líder decide si lo anota allí.
+
+### Tabla de reglas (detalle en design §2 bis)
+
+| Id | Regla | Disparo leído | ¿Se crea? | Mecanismo |
+|---|---|---|---|---|
+| S1 | M1 incremento por año | toda base de hormigón; texto con el año de `fecha_albaran` (D14) | Sí | regla nueva (sin contrato no hay año de partida) |
+| S2 | M2 consistencia F/L/S | 2ª posición de la designación | Sí | red de código (ya en la enmienda 1) |
+| S3 | M3 árido | `arido_mm` ≠ 20 (estándar sin contrato); sin árido leído, no | Sí | regla nueva |
+| S4 | M4 fibras /P/ | extra /P/ | Sí | red de código |
+| S5 | M4 fibras por observaciones | «FIBRA» en descripción o `descripcion_extendida` | Sí | regla nueva (dedupe con S4) |
+| S6 | M4 «sin aditivo» | «SIN ADITIVO» en el texto | Sí (P7) | regla nueva |
+| S7 | M4 aditivos especiales | lista cerrada: anticongelante, acelerante, retardante, hidrófugo; sin negación | Sí (P7) | regla nueva |
+| S8 | M6 tiempo de descarga | `exceso_declarado_min` o inicio y fin en `notas_tiempo` (D15); se mantiene aunque el proveedor no lo facture | Sí | regla nueva |
+| S9 | M7 carga incompleta (señal A) | `carga_incompleta` o «CARGA INCOMPLETA» (D16) | Sí | regla nueva, 6 m³ estándar |
+| S10 | M8 fratasado /F/ | extra /F/ tras la exposición | Sí | red de código |
+| S11 | M9 cemento SR | `cemento_es_sr` | Sí | red de código |
+| S12 | Incremento por LER (F-036 R16) | `codigo_ler` (con H1 arreglado) | Sí | `REGLAS_SINTETICAS_RESIDUOS` + contenedores (R36) |
+| S13 | M5 gestión de residuos en hormigón | ninguno: cargo fijo del contrato | No (P6) | — |
+| S14 | M4 aditivos de planta | leído, pero es hormigón estándar salvo tarifa del contrato | No (P6) | — |
+| S15 | M7 por cantidad < umbral o m³ no transportados | umbral y tarifa del contrato | No (D16, P6) | — |
+| — | Contenedores 3/6/9 | — | No es sintética | cambia la cantidad de la base; la blanca conserva la leída |
+
+### Decisiones nuevas (design §12)
+
+| | Opciones | Recomendado |
+|---|---|---|
+| D9 | (a) solo red de código; (b) todas las de disparo leído | **(b), decidido por el humano** |
+| D13 mecanismo | (a) reglas deterministas en sv6; (b) IA3 sin contrato | (a) |
+| D14 texto de S1 | (a) año de `fecha_albaran`, sin fecha genérico; (b) siempre genérico | (a) |
+| D15 minutos de S8 | (a) declarado o fin − inicio − 60; sin horas, no se emite; (b) además con horas ilegibles, cantidad nula | (a): sin minutos la fila no dice nada |
+| D16 disparo de S9 | (a) solo señal explícita, 6 m³ estándar; (b) además leída < 6 m³; (c) ninguna | (a) |
+| D17 partida de la obra | (a) directa ya normaliza (test del caso) + sv4 `nueva` traduce y usa la equivalente única; (b) solo la directa; (c) además el PATCH de edición | (a) |
+
+Siguen abiertas D10, D11 (precio y motivo) y D12, con las recomendaciones de la enmienda 1.
+
+### Preguntas que quedan
+
+- **P6.** S13–S15 no tienen disparo legible fuera del contrato. Recomendado: no crearlas. ¿Alguna se quiere igual?
+- **P7.** `docs/ARCHITECTURE.md` regla 11: «Aditivos de hormigón: jamás (Ruesma no los usa; ninguna sintética de
+  aditivo)» (2026-08-12, del documento de dominio v2) choca con S6 y S7 y ya con M4 de IA3. ¿Se enmienda en T10 a
+  «aditivos de planta, nunca; "sin aditivo" y aditivos especiales, sintética a revisar»? Recomendado: sí; si no, S6 y
+  S7 salen de la tabla.
+- **P8.** Confirmar el principio de D17 (partida de la obra en toda fila sin contrato, también las de sv4) y la
+  hipótesis del caso `41880aae…` con la lectura del punto 5.
+- **F-118** sigue sin spec: D11 se alinea con lo que decida.
+
+### Verificación (enmienda 2)
+
+- `python -m harness.tamano --feature F-133`: «PUERTA TAMAÑO: F-133 dentro de los topes (requirements 150/150, design
+  250/250, impl 203/220)», medido después del cambio de F-143.
+- `PYTHONPATH=<worktree>/services/albaranes-comun bash harness/init.sh`, salida real (exit 0): «3751 passed, 46 skipped
+  in 2413.42s (0:40:13)», `[OK] pytest en verde (con medición de cobertura)`, los ocho servicios en verde, «PUERTA
+  COBERTURA: 100.0% de 7 líneas cambiadas cubiertas», «PUERTA TAMAÑO: … requirements 150/150, design 250/250», «ENTORNO
+  LISTO. Puedes trabajar.». Avisos previos: features `blocked`, ruff (deuda previa), infra sin tests, marcas [ADAPTAR]
+  de F-034/F-035. init.sh arrancó antes de la reescritura de R28 (F-143); solo tocó Markdown de la spec y el tamaño se
+  midió al final de la ejecución, ya con ella.
