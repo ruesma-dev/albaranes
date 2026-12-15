@@ -596,12 +596,12 @@
                                     id="valuate-btn"
                                     data-current-val-id="{{ valuation.valuation_id if valuation else '' }}"
                                     data-current-val-ts="{{ valuation.created_at_utc if valuation else '' }}"
-                                    data-trae-importes="{{ '1' if document.importe_leido.trae_importes else '0' }}"
                                     title="Guarda el contrato seleccionado y lanza la valoración (líneas sintéticas, conciliación…)">
                                 Valorar ahora
                             </button>
                             <span class="valuate-hint muted small">
-                                Genera la valoración contra el contrato seleccionado arriba{% if document.importe_leido.trae_importes %}; sin contrato, con los importes del albarán{% endif %}.
+                                {# F-133 R26: texto fijo, con o sin importes. #}
+                                Genera la valoración contra el contrato seleccionado arriba; sin contrato, pasa las líneas del albarán a «Líneas a Sigrid» sin valorarlas.
                             </span>
                             <span id="valuate-status" class="valuate-status" hidden></span>
                         </div>
@@ -618,11 +618,14 @@
                     <button type="button" class="btn secondary small" id="undo-btn" title="Deshacer los cambios no guardados" hidden>Deshacer</button>
                     <button type="button" class="btn ghost small" id="reset-cols-btn" title="Restablecer el orden y el ancho de las columnas a los valores por defecto">↺ Columnas</button>
                     {% if editable %}
+                    {# F-133 R18: siempre en la ficha editable, haya o no
+                       valoración y haya o no filas. #}
+                    <button type="button" class="btn secondary small" id="bulk-copy-btn"
+                            title="Para cada línea del albarán SIN casar, crea su salmón «Nueva» copiando la línea blanca leída por la IA">
+                        Copiar sin casar → Nueva
+                    </button>
+                    {# F-133 R19: «Borrar todas» y «Almacén a todas» solo con valoración. #}
                     {% if valuation %}
-                        <button type="button" class="btn secondary small" id="bulk-copy-btn"
-                                title="Para cada línea del albarán SIN casar, crea su salmón «Nueva» copiando la línea blanca leída por la IA">
-                            Copiar sin casar → Nueva
-                        </button>
                         <button type="button" class="btn danger small" id="bulk-delete-btn"
                                 title="Borra TODAS las líneas salmón (Sigrid y Nueva). Dejarán de contar en el total">
                             Borrar todas

@@ -295,10 +295,11 @@ def test_f075_r10_con_contrato_como_hoy(monkeypatch):
 
 
 def test_f075_r10_boton_dice_si_trae_importes(render_detalle):
-    boton = re.search(r'<button[^>]*id="valuate-btn"[^>]*>', render_detalle(_doc([10.0]))).group(0)
-    assert 'data-trae-importes="1"' in boton
-    boton = re.search(r'<button[^>]*id="valuate-btn"[^>]*>', render_detalle(_doc([None]))).group(0)
-    assert 'data-trae-importes="0"' in boton
+    """F-133 R24 sustituye a F-075 R10: el botón ya no lleva
+    ``data-trae-importes``; «Valorar ahora» no depende de los importes."""
+    for netos in ([10.0], [None]):
+        boton = re.search(r'<button[^>]*id="valuate-btn"[^>]*>', render_detalle(_doc(netos))).group(0)
+        assert "data-trae-importes" not in boton
 
 
 def _js(tmp_path, programa):
