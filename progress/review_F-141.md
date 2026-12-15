@@ -30,15 +30,11 @@ tomo del informe del implementer, sin verla yo. **Para aprobar, la próxima pasa
 `albaran_documento_contratos.contrato_id` se lleva con ellas los vínculos que la fase 1 ya había creado hacia
 esas copias. El control (3) (`:278`) solo revisa los documentos que tienen copias. El respaldo
 (`RESPALDO_VINCULOS`, `:223`) solo guarda los vínculos nuevos, así que `--restaurar` tampoco los repone.
-Lo he reproducido sobre SQLite con `PRAGMA foreign_keys=ON`, con una copia 1 de `dA`, una copia 2 de `dB` (la
-canónica) y un vínculo `dX → 1` creado en la fase 1. Resultado: «Controles de R29: OK», `COMMIT`, y los vínculos
-quedan en `dA → 2` y `dB → 2`, **sin `dX`**.
-En producción habrá vínculos de la fase 1, porque la migración se lanza como pronto un día después de T18. Hay
-tres vías para que uno de ellos apunte a una copia que no es la canónica:
-- el resolvedor de sv3 compara la identidad literal y el plan la normaliza (CIF en mayúsculas, sin espacios);
-- réplicas viejas de sv3 o de sv4 durante el despliegue escalonado;
-- el fallback local de sv4, que elige con `MAX(id)` (H8).
-El documento afectado se queda sin contrato: la ficha muestra R16 y sv5 cae al override.
+Reproducido en SQLite con `PRAGMA foreign_keys=ON` (copia 1 de `dA`, copia 2 de `dB` canónica, vínculo de la fase 1
+`dX → 1`): «Controles de R29: OK», `COMMIT`, y quedan `dA → 2` y `dB → 2`, **sin `dX`**. En producción habrá
+vínculos de la fase 1 (la migración va al menos un día después de T18) y pueden apuntar a una copia no canónica
+por tres vías: el resolvedor compara la identidad literal y el plan la normaliza; réplicas viejas durante el
+despliegue escalonado; el fallback local de sv4 (H8). El documento se queda sin contrato (R16; sv5 cae al override).
 
 **H2 · MEDIA · El script bloquea la tabla de vínculos antes de crearla.** `unificar()` llama a `_bloquear` (`:303`)
 antes que a `_ddl` (`:304`), y el `LOCK TABLE` (`:177-180`) incluye `albaran_documento_contratos`. En una BBDD que
@@ -57,10 +53,8 @@ deja de ver su contrato: tiene `selected_contrato_codigo`, pero su `document_id`
 `test_f115_r12_contrato_compartido_del_mismo_proveedor_se_sigue_viendo` (desviación 4) inserta un vínculo y
 deja sin cubrir justo este caso. Nadie ha medido cuántos documentos hay así (`design.md` §1 no lo cuenta).
 
-**H5 · BAJA · Solo un control de R29 tiene un test que lo haga fallar.** Solo el (1) tiene uno
-(`test_f141_r24_r29_un_control_que_falla_aborta_sin_cambios`). El (2) (otro `ctrpro`), el (3) (falta un
-vínculo) y el (4) (`sigrid_ide` repetido) no tienen ninguno, y la campaña de `critico` los dejaría como
-supervivientes.
+**H5 · BAJA · Solo el control (1) de R29 tiene un test que lo haga fallar.** El (2), el (3) y el (4) no, y la
+campaña de `critico` los dejaría como supervivientes.
 
 **H6 · BAJA · El papeleo no cuadra con el estado de la feature.**
 - `progress/current.md` conserva el párrafo «F-141 · `spec_ready`, spec REHECHA… Pendiente de que decida D3–D5…»,
@@ -68,48 +62,32 @@ supervivientes.
 - Las verificaciones MANUAL no están en `current.md` con su comando exacto (C4); solo constan en `impl_F-141.md`.
 - La orden de T20 en `tasks.md` no lleva `--host`, y el script la rechaza con el código 2.
 
-**H7 · BAJA (observación) · Matiz 11: lo he confirmado, y es transitorio y coherente.** Pasa antes de migrar, cuando un
-documento D tiene una copia propia con un `id` mayor que la copia que elige el resolvedor de sv3. En ese caso,
-«Guardar y volver a buscar» actualiza la otra copia y vincula D a ella, pero comun (`MAX(id)`) sigue leyendo la
-copia propia de D. D no ve las líneas nuevas ni las bajas de Sigrid hasta que se migre. sv4 (lo que ofrece y lo
-que valida) y sv5 leen con la misma función, así que no hay incoherencia entre ellos, y las copias no difieren en
-precio (`design.md` §1). Se cierra con la migración; conviene que pase poco tiempo entre T18 y T20.
-
-**H8 · BAJA (observación) · El fallback local de sv4 no elige el contrato como sv3.**
-`replace_contratos_and_select` (desviación 7) usa `_contrato_por_identidad_in_session` con `MAX(id)`, y sv3 ordena
-por `(sigrid_ide IS NULL), fetched_at_utc DESC, id DESC`. Con copias, el fallback puede vincular a una que no es la
-canónica, que es una de las vías de H1. Solo afecta a local, sin colas. Que «solo vincule» es correcto y no
-esconde ninguna regresión en producción.
-
-**H9 · BAJA (observación) · `contrato_del_documento` no filtra por CIF ni obra.** Si un documento tiene dos
-contratos con el mismo código, de proveedor u obra distintos (cambió el CIF y se volvió a buscar), y el ajeno
-tiene el `id` mayor, la ficha no ofrece las líneas válidas (R17) y las escrituras las rechazan (R19). Es raro: los
-435 códigos repetidos de Sigrid son anteriores a 2025. Cumple R10 tal como está escrito.
-
-**H10 · BAJA (observación, preexistente) · Hasta la fase 3 se pueden perder líneas casadas al borrar o reingresar.**
-Al borrar o reingresar un documento, `_desvincular_contratos` (sv3) y `_desvincular_contratos_in_session` (sv4)
-borran sus copias aunque haya filas de otros documentos que apunten a sus líneas: sv5, antes de F-141, valoraba
-con la copia más reciente de cualquier documento. Esas filas pierden la línea (`SET NULL`). `dev` hace lo mismo y
-peor (borra siempre), así que no es una regresión, pero el riesgo sigue hasta la migración.
+Observaciones (BAJA, no bloquean):
+- **H7 · matiz 11, confirmado: transitorio y coherente.** Antes de migrar, si la copia propia de D tiene un `id`
+  mayor que la que elige el resolvedor, «Guardar y volver a buscar» actualiza la otra copia y comun (`MAX(id)`)
+  sigue leyendo la de D: D no ve líneas nuevas ni bajas hasta la migración. sv4 y sv5 leen con la misma función
+  y las copias no difieren en precio. Conviene poco tiempo entre T18 y T20.
+- **H8 · desviación 7:** el fallback local elige con `MAX(id)`, no con el orden de sv3, y puede vincular a una copia
+  no canónica (una vía de H1). Solo afecta a local; «solo vincular» es correcto.
+- **H9 ·** `contrato_del_documento` no filtra por CIF ni obra: con dos contratos del mismo código y el ajeno con
+  mayor `id`, R17/R19 ocultan o rechazan las líneas válidas. Es raro (códigos repetidos anteriores a 2025) y
+  cumple R10.
+- **H10 · preexistente:** al borrar o reingresar, las copias se borran aunque filas de OTROS documentos apunten a
+  sus líneas (sv5 viejo valoraba con la copia de cualquiera), y esas filas quedan en `SET NULL`. `dev` es peor;
+  el riesgo dura hasta la migración.
 
 ## Respuestas a lo que pidió el líder
 
-1. **Script**: transacción única [x]; controles de R29 con ROLLBACK [x], pero incompletos (H1, H5); respaldo [x],
-   salvo los vínculos previos (H1); `--dry-run` sin escrituras [x] (DDL y respaldo dentro de la transacción y
-   ROLLBACK; en PostgreSQL el DDL es transaccional); `--restaurar` [x], con el hueco de H1; idempotencia [x];
-   las filas casadas solo se reapuntan [x] (solo `matched_contrato_line_id`; precio e importe intactos, con test);
-   sin servidor ni secretos [x] (`--host` debe repetir el `PG_HOST` de la consola; el barrido del diff no
-   encuentra IPs, cadenas de conexión ni claves); la escritura en las valoraciones de sv6 consta como excepción
-   en `sv6.md` [x].
-2. **Compatibilidad**: comun lee vínculos ∪ copias, y vale antes y después de migrar [x]. sv5 y sv4 viejos con sv3
-   nuevo buscan por código, como dice `design.md` §7. Volver a una imagen anterior tras migrar exige `--restaurar`
-   (está documentado). Matiz 11: H7.
-3. **Desviaciones**: la 4 es correcta salvo f115 r12, que esconde H4. La 6 es un desvío de proceso justificado
-   (un commit para T9–T12) y no tiene regresión. La 7 es correcta en producción (solo local) y tiene la nota H8.
-4. **sv5**: R21 [x] (contrato del documento, con el respaldo de `contrato_es_del_albaran` por código, CIF y
-   obra); R22 [x] (`baja_en_sigrid_utc IS NULL` en `_SQL_CONTRATO_LINES`). Con trazas RED.
-5. **F-136 → `blocked`**: solo en esta rama [x] (en `dev` sigue en `human_review`). **El líder debe devolverla a
-   `human_review` al integrar.**
+1. **Script**: transacción única [x]; controles de R29 con ROLLBACK [x], incompletos (H1, H5); respaldo y
+   `--restaurar` [x], salvo los vínculos previos (H1); `--dry-run` sin escrituras [x] (DDL transaccional en PG);
+   idempotencia [x]; filas casadas solo reapuntadas, precio e importe intactos [x]; sin servidor ni secretos [x]
+   (barrido del diff: ni IPs, ni cadenas de conexión, ni claves); excepción de sv6 en `sv6.md` [x].
+2. **Compatibilidad**: comun lee vínculos ∪ copias, antes y después [x]; sv5 y sv4 viejos buscan por código
+   (`design.md` §7); volver atrás tras migrar exige `--restaurar` (documentado). Matiz 11: H7.
+3. **Desviaciones**: la 4, correcta salvo f115 r12, que esconde H4; la 6, desvío de proceso sin regresión; la 7,
+   correcta en producción (solo local), con H8.
+4. **sv5**: R21 [x] (respaldo con `contrato_es_del_albaran`) y R22 [x] (`baja_en_sigrid_utc IS NULL`), con RED.
+5. **F-136 → `blocked`**: solo en esta rama [x] (en `dev`, `human_review`). **El líder la devuelve al integrar.**
 
 ## Checkpoints
 
@@ -155,10 +133,8 @@ peor (borra siempre), así que no es una regresión, pero el riesgo sigue hasta 
 6. **(H6)** Borrar el párrafo obsoleto de F-141 en `progress/current.md` y listar allí las verificaciones MANUAL
    (T17–T21, T24) con su orden exacta, `--host` incluido. Alinear la T20 de `tasks.md` con el `--host`.
 
-H7–H10 no bloquean: constan para el humano.
 
 ## Propuesta de automejora (no aplicada)
 
-Añadir a `CHECKPOINTS.md` C4, en el monorepo, este punto: «un test sobre SQLite que dependa de `ON DELETE
-CASCADE`/`SET NULL` activa `PRAGMA foreign_keys=ON`». Sin él, cualquier migración probada en SQLite pasa en verde
-lo que PostgreSQL rompe en producción (es H1).
+`CHECKPOINTS.md` C4 (monorepo): «un test sobre SQLite que dependa de CASCADE/`SET NULL` activa
+`PRAGMA foreign_keys=ON`»; sin él, SQLite da en verde lo que PostgreSQL rompe (H1).
