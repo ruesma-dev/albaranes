@@ -26,8 +26,10 @@ from ruesma_comun.valoracion import esta_valorado
 # ------------------------------------------------------------------ #
 # T1 · caracterización (lo de hoy, antes de F-143)
 # ------------------------------------------------------------------ #
-def test_f143_caracterizacion_manual_con_un_nulo_hoy_no_esta_valorado():
-    assert esta_valorado("manual", [10.0, None]) is False
+def test_f143_caracterizacion_manual_con_un_nulo_esta_valorado():
+    """Antes de F-143 (T1) era ``False``; desde R3, ``True`` (traza RED en el
+    informe)."""
+    assert esta_valorado("manual", [10.0, None]) is True
 
 
 # ------------------------------------------------------------------ #
@@ -89,3 +91,23 @@ def test_f143_r2_es_linea_a_registrar_no_cambia():
     assert es_linea_a_registrar(0.0) is False
     assert es_linea_a_registrar(1e-12) is False
     assert es_linea_a_registrar(-3.0) is True
+
+
+# ------------------------------------------------------------------ #
+# R3 · esta_valorado ignora los nulos en manual / no_contract
+# ------------------------------------------------------------------ #
+@pytest.mark.parametrize(
+    ("status", "importes", "esperado"),
+    [
+        ("manual", [10.0, None], True),
+        ("no_contract", [None, -3.5, None], True),
+        ("manual", [None, 0.0], False),          # ninguna con importe ≠ 0
+        ("no_contract", [None], False),
+        ("manual", [None, None], False),
+        ("manual", [1e-12, None], False),        # por debajo del épsilon
+        ("ok", [None, None], True),              # ok, como hoy
+        ("partial", [10.0, None], False),        # los demás, como hoy
+    ],
+)
+def test_f143_r3_esta_valorado_ignora_los_nulos(status, importes, esperado):
+    assert esta_valorado(status, importes) is esperado

@@ -67,7 +67,8 @@ def test_f053_r32_docstring_nombra_a_sv9_como_consumidor():
         ("ok", [], True),
         ("manual", [10.0, 0.0], True),
         ("no_contract", [-3.5], True),
-        ("manual", [10.0, None], False),
+        # (F-143 R3) Un nulo ya no la deja sin valorar si otra tiene importe.
+        ("manual", [10.0, None], True),
         ("no_contract", [0.0, 0.0], False),
         ("manual", [], False),
         ("no_contract", [None], False),
