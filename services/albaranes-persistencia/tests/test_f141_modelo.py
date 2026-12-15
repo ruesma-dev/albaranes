@@ -431,3 +431,56 @@ def test_f141_r9_el_puerto_declara_desde_cache():
     firma = inspect.signature(ContratoMergeRepository.upsert_contratos)
     assert list(firma.parameters)[1:] == ["document_id", "contratos", "desde_cache"]
     assert firma.parameters["desde_cache"].default is False
+
+
+# ------------------------------------------------------------------ #
+# R10 · sv3 lee «los contratos del documento» con comun
+# ------------------------------------------------------------------ #
+def test_f141_r10_las_lecturas_de_sv3_ven_el_contrato_vinculado(bbdd):
+    engine, repo = bbdd
+    repo.upsert_contratos(document_id=DOC_A, contratos=[contrato(_dos_lineas(), gra=77)])
+    repo.upsert_contratos(document_id=DOC_B, contratos=[contrato(_dos_lineas(), gra=77)])
+    repo.update_contrato_pdf_paths(document_id=DOC_B, codigo_contrato=CODIGO,
+                                   relative_path="c.pdf", web_url="https://x.invalid/c")
+    repo.update_contrato_md_paths(document_id=DOC_B, codigo_contrato=CODIGO,
+                                  relative_path="c.md", web_url="https://x.invalid/m")
+    (fila,) = contratos(engine)
+    assert (fila["pdf_sharepoint_relative_path"], fila["md_sharepoint_relative_path"]) == (
+        "c.pdf", "c.md")
+    assert repo.get_existing_pdf_paths(document_id=DOC_A) == {
+        CODIGO: (77, "c.pdf", "https://x.invalid/c")}
+    assert repo.contrato_exists_for_document(document_id=DOC_A, codigo_contrato=CODIGO)
+    assert not repo.contrato_exists_for_document(document_id=DOC_C, codigo_contrato=CODIGO)
+    assert repo.has_selected_contrato_with_lines(document_id=DOC_A) == (True, CODIGO)
+    assert repo.has_selected_contrato_with_lines(document_id=DOC_C) == (False, CODIGO)
+    assert repo.get_pertenencia_seleccion(document_id=DOC_A) == (CODIGO, [(CIF, OBRA)])
+
+
+def test_f141_r10_sin_lineas_vigentes_no_esta_listo_para_valorar(bbdd):
+    engine, repo = bbdd
+    repo.upsert_contratos(document_id=DOC_A, contratos=[contrato(_dos_lineas())])
+    repo.upsert_contratos(document_id=DOC_A, contratos=[contrato([])])  # todas de baja
+    assert repo.has_selected_contrato_with_lines(document_id=DOC_A) == (False, CODIGO)
+
+
+def test_f141_r10_rutas_de_un_contrato_que_el_documento_no_tiene_no_tocan_nada(bbdd, caplog):
+    engine, repo = bbdd
+    repo.upsert_contratos(document_id=DOC_A, contratos=[contrato()])
+    with caplog.at_level(logging.WARNING):
+        repo.update_contrato_pdf_paths(document_id=DOC_C, codigo_contrato=CODIGO,
+                                       relative_path="otro.pdf", web_url="u")
+    assert contratos(engine)[0]["pdf_sharepoint_relative_path"] is None
+    assert any("no tiene contrato" in r.getMessage() for r in caplog.records)
+
+
+def test_f141_r10_con_copias_gana_la_de_mayor_id(bbdd):
+    engine, repo = bbdd
+    for cid, rel in ((5, "viejo.pdf"), (9, "nuevo.pdf")):
+        ejecutar(engine, "INSERT INTO albaran_contratos_merge (id, document_id, codigo_contrato, "
+                 "gra_rep_ide, pdf_sharepoint_relative_path, fetched_at_utc) "
+                 "VALUES (:i, :d, :c, 1, :r, 't')", i=cid, d=DOC_A, c=CODIGO, r=rel)
+    assert repo.get_existing_pdf_paths(document_id=DOC_A) == {CODIGO: (1, "nuevo.pdf", None)}
+    repo.update_contrato_pdf_paths(document_id=DOC_A, codigo_contrato=CODIGO,
+                                   relative_path="x.pdf", web_url=None)
+    assert [f["pdf_sharepoint_relative_path"] for f in contratos(engine)] == [
+        "viejo.pdf", "x.pdf"]

@@ -48,7 +48,11 @@ from infrastructure.database.orm_models import (
 )
 from infrastructure.database.session_factory import SessionFactory
 from ruesma_comun.alta_sigrid import ESTADOS_ALTA_BLOQUEANTES
-from ruesma_comun.contratos import ClasificacionAlbaran
+from ruesma_comun.contratos import (
+    SQL_IDS_CONTRATOS_DEL_DOCUMENTO,
+    ClasificacionAlbaran,
+    contrato_del_documento,
+)
 from ruesma_comun.proveedores import normalizar_cif
 
 logger = logging.getLogger(__name__)
@@ -1205,17 +1209,21 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
         *,
         document_id: str,
     ) -> dict[str, tuple[int | None, str | None, str | None]]:
-        """Mapa de PDFs ya subidos para los contratos de un documento."""
+        """Mapa de PDFs ya subidos para los contratos de un documento.
+
+        (F-141 R10) «Los contratos del documento» de comun (vínculos y, hasta
+        la fase 3, copias). Con varios del mismo código, el de mayor ``id``.
+        """
         self.initialize()
         result: dict[str, tuple[int | None, str | None, str | None]] = {}
         with self._session_factory.create_session() as session:
             rows = session.execute(
-                select(
-                    AlbaranContratoMergeOrm.codigo_contrato,
-                    AlbaranContratoMergeOrm.gra_rep_ide,
-                    AlbaranContratoMergeOrm.pdf_sharepoint_relative_path,
-                    AlbaranContratoMergeOrm.pdf_sharepoint_web_url,
-                ).where(AlbaranContratoMergeOrm.document_id == document_id)
+                text(
+                    "SELECT codigo_contrato, gra_rep_ide, pdf_sharepoint_relative_path, "
+                    "pdf_sharepoint_web_url FROM albaran_contratos_merge "
+                    f"WHERE id IN ({SQL_IDS_CONTRATOS_DEL_DOCUMENTO}) ORDER BY id"
+                ),
+                {"doc": document_id},
             ).all()
             for codigo, ide, rel_path, web_url in rows:
                 result[codigo] = (ide, rel_path, web_url)
@@ -1271,17 +1279,18 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
             if not codigo:
                 return False, None
 
+            # (F-141 R10) El contrato del documento con ese código (comun) y
+            # alguna línea que no esté de baja (D9: la IA no la vería).
+            contrato_id = contrato_del_documento(session, document_id, str(codigo))
+            if contrato_id is None:
+                return False, str(codigo)
             has_lines = session.execute(
                 text(
-                    "SELECT 1 "
-                    "FROM albaran_contratos_merge ch "
-                    "JOIN albaran_contrato_lines_merge cl "
-                    "  ON cl.contrato_id = ch.id "
-                    "WHERE ch.document_id = :document_id "
-                    "  AND ch.codigo_contrato = :codigo "
+                    "SELECT 1 FROM albaran_contrato_lines_merge "
+                    "WHERE contrato_id = :cid AND baja_en_sigrid_utc IS NULL "
                     "LIMIT 1"
                 ),
-                {"document_id": document_id, "codigo": codigo},
+                {"cid": contrato_id},
             ).first()
 
             return (has_lines is not None, str(codigo))
@@ -1317,26 +1326,13 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
         document_id: str,
         codigo_contrato: str,
     ) -> bool:
-        """True si existe ``albaran_contratos_merge`` con ese par
-        (document_id, codigo_contrato). Usado por el endpoint PATCH para
-        evitar meter en BBDD un ``selected_contrato_codigo`` que apunte
+        """True si el documento tiene un contrato con ese código (F-141 R10:
+        vínculos y, hasta la fase 3, copias). Usado por el endpoint PATCH
+        para evitar meter en BBDD un ``selected_contrato_codigo`` que apunte
         a un contrato que el enrichment no encontró."""
         self.initialize()
         with self._session_factory.create_session() as session:
-            row = session.execute(
-                text(
-                    "SELECT 1 "
-                    "FROM albaran_contratos_merge "
-                    "WHERE document_id = :document_id "
-                    "  AND codigo_contrato = :codigo "
-                    "LIMIT 1"
-                ),
-                {
-                    "document_id": document_id,
-                    "codigo": codigo_contrato,
-                },
-            ).first()
-            return row is not None
+            return contrato_del_documento(session, document_id, codigo_contrato) is not None
 
     def upsert_contratos(
         self,
@@ -1625,33 +1621,13 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
         relative_path: str | None,
         web_url: str | None,
     ) -> None:
-        """Actualiza los paths del PDF para un contrato concreto."""
-        self.initialize()
-        with self._session_factory.create_session() as session:
-            session.execute(
-                text(
-                    "UPDATE albaran_contratos_merge "
-                    "SET pdf_sharepoint_relative_path = :rel, "
-                    "    pdf_sharepoint_web_url = :url "
-                    "WHERE document_id = :doc_id "
-                    "  AND codigo_contrato = :codigo"
-                ),
-                {
-                    "rel": relative_path,
-                    "url": web_url,
-                    "doc_id": document_id,
-                    "codigo": codigo_contrato,
-                },
-            )
-            session.commit()
-            logger.info(
-                "[contrato-enrichment][repo] update_contrato_pdf_paths "
-                "doc=%s codigo=%s rel=%s url=%s",
-                document_id,
-                codigo_contrato,
-                relative_path,
-                web_url,
-            )
+        """Actualiza los paths del PDF del contrato del documento con ese
+        código (F-141: el contrato es único y se actualiza por su ``id``)."""
+        self._actualizar_rutas_contrato(
+            columnas=("pdf_sharepoint_relative_path", "pdf_sharepoint_web_url"),
+            document_id=document_id, codigo_contrato=codigo_contrato,
+            relative_path=relative_path, web_url=web_url,
+        )
 
     def get_merge_lines_for_scoring(
         self, *, document_id: str
@@ -1693,32 +1669,47 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
         adjunta el PDF); para que lo encuentre, el enrichment persiste
         aquí el ``md_sharepoint_relative_path`` tras subirlo a SharePoint.
         """
+        self._actualizar_rutas_contrato(
+            columnas=("md_sharepoint_relative_path", "md_sharepoint_web_url"),
+            document_id=document_id, codigo_contrato=codigo_contrato,
+            relative_path=relative_path, web_url=web_url,
+        )
+
+    def _actualizar_rutas_contrato(
+        self,
+        *,
+        columnas: tuple[str, str],
+        document_id: str,
+        codigo_contrato: str,
+        relative_path: str | None,
+        web_url: str | None,
+    ) -> None:
+        """(F-141) ``UPDATE … WHERE id = :cid`` del contrato del documento con
+        ese código (comun). Si el documento no lo tiene, no toca nada."""
         self.initialize()
         with self._session_factory.create_session() as session:
+            contrato_id = contrato_del_documento(session, document_id, codigo_contrato)
+            if contrato_id is None:
+                logger.warning(
+                    "[contrato-enrichment][repo] el documento %s no tiene contrato "
+                    "%s: no se guardan las rutas (%s).",
+                    document_id, codigo_contrato, columnas[0],
+                )
+                return
+            rel, url = columnas
             session.execute(
                 text(
-                    "UPDATE albaran_contratos_merge "
-                    "SET md_sharepoint_relative_path = :rel, "
-                    "    md_sharepoint_web_url = :url "
-                    "WHERE document_id = :doc_id "
-                    "  AND codigo_contrato = :codigo"
+                    f"UPDATE albaran_contratos_merge SET {rel} = :rel, {url} = :url "  # noqa: S608
+                    "WHERE id = :cid"
                 ),
-                {
-                    "rel": relative_path,
-                    "url": web_url,
-                    "doc_id": document_id,
-                    "codigo": codigo_contrato,
-                },
+                {"rel": relative_path, "url": web_url, "cid": contrato_id},
             )
             session.commit()
-            logger.info(
-                "[contrato-enrichment][repo] update_contrato_md_paths "
-                "doc=%s codigo=%s rel=%s url=%s",
-                document_id,
-                codigo_contrato,
-                relative_path,
-                web_url,
-            )
+        logger.info(
+            "[contrato-enrichment][repo] rutas del contrato %s (id=%s) del documento "
+            "%s: %s=%s url=%s",
+            codigo_contrato, contrato_id, document_id, rel, relative_path, web_url,
+        )
 
     def set_selected_contrato(
         self,
@@ -1763,8 +1754,9 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
         document_id: str,
     ) -> tuple[str | None, list[tuple[str | None, str | None]]]:
         """(F-115 R2) Código seleccionado y ``(cif_proveedor, codigo_obra)``
-        de sus filas: las del documento; si no hay, las de ese código en
-        cualquier documento (``LIMIT 20``), igual que el detalle de sv4."""
+        de sus filas: las de los contratos del documento (F-141 R10, comun);
+        si no hay, las de ese código en cualquier documento (``LIMIT 20``),
+        igual que el detalle de sv4."""
         self.initialize()
         with self._session_factory.create_session() as session:
             fila = session.execute(
@@ -1780,9 +1772,10 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
             propias = session.execute(
                 text(
                     "SELECT cif_proveedor, codigo_obra FROM albaran_contratos_merge "
-                    "WHERE document_id = :doc_id AND codigo_contrato = :codigo"
+                    "WHERE codigo_contrato = :codigo "
+                    f"AND id IN ({SQL_IDS_CONTRATOS_DEL_DOCUMENTO})"
                 ),
-                {"doc_id": document_id, "codigo": codigo},
+                {"doc": document_id, "codigo": codigo},
             ).all()
             if propias:
                 return codigo, [(c, o) for c, o in propias]
@@ -2388,11 +2381,7 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
             )
         ).all()
         for document in merge_docs:
-            session.execute(
-                delete(AlbaranContratoMergeOrm).where(
-                    AlbaranContratoMergeOrm.document_id == document.id
-                )
-            )
+            self._desvincular_contratos(session=session, document_id=document.id)
             session.delete(document)
 
         raw_docs = session.scalars(
@@ -2404,6 +2393,41 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
             session.delete(document)
 
         session.flush()
+
+    @staticmethod
+    def _desvincular_contratos(*, session: Any, document_id: str) -> None:
+        """(F-141 R8) Al borrar o reingresar un documento: fuera sus vínculos,
+        nunca los contratos ni sus líneas. Hasta la fase 3, sus COPIAS (con
+        su ``document_id``) se borran solo si ningún otro documento está
+        vinculado a ellas; las que sí, se quedan con ``document_id`` NULL."""
+        copias_sin_otros = (
+            "SELECT id FROM albaran_contratos_merge WHERE document_id = :doc "
+            "AND id NOT IN (SELECT contrato_id FROM albaran_documento_contratos "
+            "WHERE document_id <> :doc)"
+        )
+        # Las líneas, explícitas: en PostgreSQL ya caerían por el CASCADE.
+        session.execute(
+            text(
+                "DELETE FROM albaran_contrato_lines_merge "
+                f"WHERE contrato_id IN ({copias_sin_otros})"
+            ),
+            {"doc": document_id},
+        )
+        session.execute(
+            text(f"DELETE FROM albaran_contratos_merge WHERE id IN ({copias_sin_otros})"),
+            {"doc": document_id},
+        )
+        session.execute(
+            text(
+                "UPDATE albaran_contratos_merge SET document_id = NULL "
+                "WHERE document_id = :doc"
+            ),
+            {"doc": document_id},
+        )
+        session.execute(
+            text("DELETE FROM albaran_documento_contratos WHERE document_id = :doc"),
+            {"doc": document_id},
+        )
 
     @staticmethod
     def _coerce_dict(value: Any) -> Dict[str, Any]:

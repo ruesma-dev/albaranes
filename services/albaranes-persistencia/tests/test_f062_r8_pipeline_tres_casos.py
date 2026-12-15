@@ -150,7 +150,9 @@ class MergeEnMemoria(RepoRed):
     def get_selected_contrato_codigo(self, *, document_id: str):
         return self.seleccionado
 
-    def replace_contratos(self, *, document_id: str, contratos) -> None:
+    # (F-141 R3) El servicio guarda con ``upsert_contratos`` (contrato único y
+    # vínculo), ya no con el alias ``replace_contratos``.
+    def upsert_contratos(self, *, document_id: str, contratos, desde_cache: bool = False) -> None:
         self.contratos = list(contratos)
 
     def set_selected_contrato(self, *, document_id: str, codigo_contrato: str, origen=None) -> None:

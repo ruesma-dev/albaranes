@@ -223,7 +223,9 @@ class _RepoEnrich:
     def remove_review_note_prefix(self, *, document_id, prefijo):
         pass
 
-    def replace_contratos(self, *, document_id, contratos):
+    # (F-141 R3) El servicio guarda con ``upsert_contratos`` (contrato único y
+    # vínculo), ya no con el alias ``replace_contratos``.
+    def upsert_contratos(self, *, document_id, contratos, desde_cache=False):
         if self._falla_replace:
             raise RuntimeError("BBDD caída guardando contratos")
         self.guardados.append(list(contratos))
