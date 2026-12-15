@@ -1787,6 +1787,21 @@
       ],
       "branch": "feature/F-140-precio-manuscrito",
       "description": "PETICIÓN DEL HUMANO (2026-12-15): «ahora mismo no, pero ponlo como feature, explicando este caso para valorarlo más adelante». DE DÓNDE SALE: T11 de F-137 (progress/manual_F-137.md de su rama). El albarán GEN-003 del banco (Pavimarsa, azulejos) llega sin precios impresos; alguien de obra ha escrito a mano, en cada línea, la partida en la columna PRECIO y un precio en la columna NETO. La plantilla del banco (evals/ground_truth/IA1_extraccion.xlsx) espera precio e importe nulos y el prompt de dev no los lee; el prompt de la rama de F-137, que menciona el «código manuscrito propio» de las líneas, los leía como precio y calculaba el importe en las 3 repeticiones (5 críticos frente a 1). DECISIÓN VIGENTE (humano, 2026-12-15): HOY NO; un precio manuscrito no es precio del albarán, y F-137 se corrige para que no cambie esa conducta. QUÉ HAY QUE VALORAR: (1) quién escribe esos precios y qué son (¿precio de contrato anotado por el jefe de obra, precio pactado por teléfono, corrección del proveedor?); (2) qué pasa aguas abajo si se leen: con contrato, F-100/IA3 compararía el precio leído con el del contrato (valorado_distinto_de_albaran); sin contrato, la valoración directa de F-075 y F-133 los usaría como precio de la línea y llegarían a Sigrid; (3) si conviene leerlos en un campo aparte («precio anotado a mano») que el revisor vea en la ficha, en vez de como precio del proveedor; (4) cuántos albaranes del banco y de producción lo traen. Si se decide leerlos, hay que corregir la plantilla de GEN-003 y medir con evals de pago (dev y rama, repeticiones). No va ningún precio en este texto."
+    },
+    {
+      "id": "F-143",
+      "title": "Una línea sin cantidad o sin importe no bloquea aprobar: se avisa (ficha, listado y alta) y sv9 registra el albarán sin ella",
+      "status": "spec_ready",
+      "sdd": true,
+      "rigor": "critico",
+      "priority": 0,
+      "servicios": [
+        "comun",
+        "sv4-front",
+        "sv9-alta-sigrid"
+      ],
+      "branch": "feature/F-143-lineas-incompletas-no-bloquean",
+      "description": "INCIDENCIA DE PRODUCCIÓN (2026-12-15): albarán 60720 de HORMIGONES DEL CORREDOR, obra 0711, documento 41880aae-9df9-4630-9822-919f0ca4fc64. Al «Guardar y aprobar», sv4 responde «Error al guardar: Líneas sin cantidad o importe: 3» (F-065 R20). La línea 3 es la sintética «INCREMENTO POR EXCESO DE TIEMPO DE DESCARGA» (10 min, sin tarifa en el contrato, motivo modifier_identified_no_tariff, importe nulo), que el proveedor nunca factura. DECISIÓN DEL HUMANO: «eso no puede ser un error. simplemente debe avisar, y registrar sin llevar la linea a sigrid». SPEC (specs/F-143-lineas-incompletas-no-bloquean/, resumen en progress/spec_F-143.md): regla única en comun (es_linea_incompleta, va_a_sigrid; esta_valorado ignora nulos en manual/no_contract); sv4 aprueba con filas incompletas si queda alguna completa, con aviso y confirmación en la ficha y en el listado; sv9 las omite de la petición y lo apunta en avisos_json (linea_sin_cantidad_o_importe). Con todas incompletas, recomendado seguir sin aprobar (D2). Alinea F-133 (reabre su D3/R28) y absorbe el problema de F-118 sin tocar sv6 (D5, D6). Hallazgo H1: una revaloración reescribió las filas de albaranes ya aprobados (P1, fuera de alcance). Despliegue sv9 ⇒ sv4."
     }
   ]
 }
