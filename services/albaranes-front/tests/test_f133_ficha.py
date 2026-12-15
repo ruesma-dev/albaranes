@@ -252,10 +252,9 @@ def test_f133_r21_copiar_en_un_documento_sin_valoracion_crea_cabecera_manual():
     assert derivada["descripcion_linea"] == "PUERTA EI2-60"
 
 
-# R28: pendiente de decisión del humano (``progress/impl_F-133.md``, bloqueo de
-# T8). El código rechaza con «No se puede aprobar un albarán sin valorar»
-# (F-053 R37, ``AlbaranSinValorarError``), no con «Líneas sin cantidad o
-# importe: …» como dice R28.
+# R28 (enmendado el 2026-12-15): aprobar con filas sin importe o sin cantidad
+# sigue la regla de F-143 (avisa, no bloquea, esas filas no viajan). Sus tests
+# (T8) esperan a que F-143 esté en ``dev``: aquí no se simulan.
 
 
 def test_f133_r29_completadas_todas_con_el_patch_se_aprueba():
