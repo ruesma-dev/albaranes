@@ -21,6 +21,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from application.services.busqueda_contratos import aviso_de_guardado
+from application.services.proveedor_alias_service import ProveedorAliasService
 from application.services.review_service import ReviewService
 from config.settings import Settings
 from domain.models.alta_sigrid_models import (
@@ -54,6 +55,7 @@ from domain.models.review_models import (
 from domain.ports.contrato_refetch_port import ContratoRefetchClient
 from domain.services.fecha_albaran import fecha_para_ver
 from domain.ports.orchestrator_port import OrchestratorClient
+from infrastructure.database.proveedor_alias_repository import ProveedorAliasRepository
 from infrastructure.database.review_repository import AlbaranReviewRepository
 from infrastructure.database.session_factory import SessionFactory
 from infrastructure.database.workflow_runs_purger import WorkflowRunsPurger
@@ -820,6 +822,77 @@ def build_app(settings: Settings) -> FastAPI:
                 "search": (search or "").strip(),
             },
         )
+
+    # ---------------------------------------------------------------- #
+    # F-142 · Pestaña «Alias» (D11): pares de CIF de proveedor que son la
+    # misma empresa del grupo a efectos de contrato. sv3 busca el contrato
+    # con el alias cuando el proveedor leído no lo tiene en la obra. Aquí
+    # se listan, se dan de alta (o se confirma una sugerencia), se editan y
+    # se quitan; todo POST vuelve a /alias con el mensaje (sin JS nuevo).
+    # ---------------------------------------------------------------- #
+    def _servicio_alias() -> ProveedorAliasService:
+        return ProveedorAliasService(
+            ProveedorAliasRepository(session_factory),
+            app.state.sigrid_lookup_client,
+            n_min=settings.alias_sugerencia_min,
+        )
+
+    def _volver_a_alias(mensaje: str) -> RedirectResponse:
+        return RedirectResponse(
+            url=f"/alias?{urlencode({'message': mensaje})}", status_code=303,
+        )
+
+    @app.get("/alias", response_class=HTMLResponse)
+    def alias_list(
+        request: Request,
+        message: str | None = Query(default=None),
+    ) -> HTMLResponse:
+        listado = _servicio_alias().listar()
+        return templates.TemplateResponse(
+            request=request,
+            name="alias.html",
+            context={
+                "request": request,
+                "title": settings.app_title,
+                "alias": listado.pares,
+                "sugerencias": listado.sugerencias,
+                "aviso_alias": listado.aviso,
+                "n_min": settings.alias_sugerencia_min,
+                "message": message,
+            },
+        )
+
+    @app.post("/alias/crear", include_in_schema=False)
+    def alias_crear(
+        request: Request,
+        cif: str = Form(default=""),
+        cif_alias: str = Form(default=""),
+    ) -> RedirectResponse:
+        return _volver_a_alias(
+            _servicio_alias().crear(cif, cif_alias, _reviewer_from_request(request))
+        )
+
+    @app.post("/alias/editar", include_in_schema=False)
+    def alias_editar(
+        request: Request,
+        cif_viejo: str = Form(default=""),
+        cif_alias_viejo: str = Form(default=""),
+        cif: str = Form(default=""),
+        cif_alias: str = Form(default=""),
+    ) -> RedirectResponse:
+        return _volver_a_alias(
+            _servicio_alias().editar(
+                (cif_viejo, cif_alias_viejo), cif, cif_alias,
+                _reviewer_from_request(request),
+            )
+        )
+
+    @app.post("/alias/quitar", include_in_schema=False)
+    def alias_quitar(
+        cif: str = Form(default=""),
+        cif_alias: str = Form(default=""),
+    ) -> RedirectResponse:
+        return _volver_a_alias(_servicio_alias().quitar(cif, cif_alias))
 
     @app.post("/documents/{document_id}/approve", include_in_schema=False)
     def approve_from_list(

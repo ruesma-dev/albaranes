@@ -428,3 +428,147 @@ def test_f142_r20_listar_devuelve_los_pares_ordenados(bd):
     assert listado.aviso is None
     assert [(p.cif, p.cif_alias) for p in listado.pares] == [(FERRETERIA, OPEIN), (ARIDOS, CORREDOR)]
     assert listado.pares[1].nombre == N_ARIDOS and listado.pares[1].creado_por == "ana@ruesma.es"
+
+
+# ------------------------------------------------------------------ #
+# T9 · rutas, plantilla y menú (TestClient sobre el build_app real)
+# ------------------------------------------------------------------ #
+CABECERA = "X-MS-CLIENT-PRINCIPAL-NAME"
+
+
+def _app(monkeypatch, fabrica, sigrid=None):
+    from fastapi.testclient import TestClient
+
+    from config.settings import Settings
+    from interface_adapters.web import app as modulo_app
+
+    class _Revision:
+        def initialize(self):
+            return True
+
+        def list_proveedores_resumen(self, search=None):
+            return []
+
+    class _Publicador:
+        def publicar(self, nombre_cola, mensaje):
+            return True
+
+    monkeypatch.setattr(modulo_app, "SessionFactory", lambda **_: fabrica)
+    monkeypatch.setattr(modulo_app, "AlbaranReviewRepository", lambda *_: object())
+    monkeypatch.setattr(modulo_app, "WorkflowRunsPurger", lambda *_: object())
+    monkeypatch.setattr(modulo_app, "ReviewService", lambda *_: _Revision())
+    monkeypatch.setattr(modulo_app, "construir_publicador", lambda **_: _Publicador())
+    ajustes = Settings.model_construct(pg_password="x", pg_admin_password="x",
+                                       default_reviewer="revisor-local", alias_sugerencia_min=3)
+    app = modulo_app.build_app(ajustes)
+    app.state.sigrid_lookup_client = _Sigrid() if sigrid is None else sigrid
+    return TestClient(app, follow_redirects=False)
+
+
+def _mensaje(respuesta):
+    from urllib.parse import parse_qs, urlparse
+
+    assert respuesta.status_code == 303
+    destino = urlparse(respuesta.headers["location"])
+    assert destino.path == "/alias"
+    return parse_qs(destino.query)["message"][0]
+
+
+def test_f142_r20_el_menu_tiene_alias_tras_proveedores(monkeypatch, bd):
+    _, fabrica = bd
+    html = _app(monkeypatch, fabrica).get("/proveedores").text
+    nav = html.split('<nav class="topnav">', 1)[1].split("</nav>", 1)[0]
+    assert '<a href="/proveedores">Proveedores</a>' in nav
+    assert '<a href="/alias">Alias</a>' in nav
+    assert nav.index('href="/proveedores"') < nav.index('href="/alias"')
+
+
+def test_f142_r20_get_alias_pinta_pares_alta_y_sugerencias(monkeypatch, bd):
+    engine, fabrica = bd
+    alias(engine, ARIDOS, CORREDOR, nombre=N_ARIDOS, nombre_alias=N_CORREDOR)
+    _cambios(engine, 3, OPEIN, FERRETERIA, n_antes="MAQUINAS OPEIN", n_ahora="FERRETERIA")
+
+    html = _app(monkeypatch, fabrica).get("/alias").text
+
+    assert ARIDOS in html and CORREDOR in html and N_ARIDOS in html and N_CORREDOR in html
+    assert "ana@ruesma.es" in html
+    assert 'action="/alias/quitar"' in html and 'action="/alias/editar"' in html
+    assert 'action="/alias/crear"' in html
+    assert "Sugerencias" in html and "MAQUINAS OPEIN" in html and "Confirmar" in html
+    assert "nada se crea sin confirmar" in html.lower()
+    assert "No hay alias" not in html
+
+
+def test_f142_r20_sin_pares_dice_no_hay_alias(monkeypatch, bd):
+    _, fabrica = bd
+    html = _app(monkeypatch, fabrica).get("/alias").text
+    assert "No hay alias" in html
+
+
+def test_f142_r20_el_mensaje_de_la_redireccion_se_pinta(monkeypatch, bd):
+    _, fabrica = bd
+    html = _app(monkeypatch, fabrica).get("/alias", params={"message": "Alias guardado"}).text
+    assert "Alias guardado" in html
+
+
+def test_f142_r21_post_crear_guarda_con_el_usuario_de_easy_auth(monkeypatch, bd):
+    engine, fabrica = bd
+    cliente = _app(monkeypatch, fabrica)
+    r = cliente.post("/alias/crear", data={"cif": CORREDOR, "cif_alias": ARIDOS},
+                     headers={CABECERA: "ana@ruesma.es"})
+    assert _mensaje(r) == "Alias guardado"
+    assert pares(engine) == [(ARIDOS, CORREDOR, N_ARIDOS, N_CORREDOR, "ana@ruesma.es")]
+
+
+def test_f142_r21_sin_easy_auth_usa_el_revisor_por_defecto(monkeypatch, bd):
+    engine, fabrica = bd
+    _app(monkeypatch, fabrica).post("/alias/crear", data={"cif": CORREDOR, "cif_alias": ARIDOS})
+    assert pares(engine)[0][4] == "revisor-local"
+
+
+def test_f142_r22_post_crear_con_motivo_vuelve_con_el_motivo(monkeypatch, bd):
+    engine, fabrica = bd
+    r = _app(monkeypatch, fabrica).post("/alias/crear", data={"cif": ARIDOS, "cif_alias": ARIDOS})
+    assert "mismo" in _mensaje(r) and pares(engine) == []
+
+
+def test_f142_r23_post_quitar(monkeypatch, bd):
+    engine, fabrica = bd
+    alias(engine, ARIDOS, CORREDOR)
+    r = _app(monkeypatch, fabrica).post("/alias/quitar", data={"cif": ARIDOS, "cif_alias": CORREDOR})
+    assert _mensaje(r) == "Alias quitado" and pares(engine) == []
+
+
+def test_f142_r28_post_editar(monkeypatch, bd):
+    engine, fabrica = bd
+    alias(engine, ARIDOS, "B90000009", creado_por="antes")
+    r = _app(monkeypatch, fabrica).post("/alias/editar", data={
+        "cif_viejo": ARIDOS, "cif_alias_viejo": "B90000009", "cif": ARIDOS, "cif_alias": CORREDOR,
+    }, headers={CABECERA: "luis@ruesma.es"})
+    assert _mensaje(r) == "Alias guardado"
+    assert pares(engine) == [(ARIDOS, CORREDOR, N_ARIDOS, N_CORREDOR, "luis@ruesma.es")]
+
+
+def test_f142_r24_pagina_y_alta_sin_tabla_no_dan_500(monkeypatch, tmp_path):
+    engine, fabrica = bbdd(tmp_path, con_alias=False)
+    cliente = _app(monkeypatch, fabrica)
+    pagina = cliente.get("/alias")
+    assert pagina.status_code == 200
+    assert "La tabla de alias aún no existe" in pagina.text
+    assert 'action="/alias/crear"' not in pagina.text and "Sugerencias" not in pagina.text
+    r = cliente.post("/alias/crear", data={"cif": ARIDOS, "cif_alias": CORREDOR})
+    assert _mensaje(r) == "La tabla de alias aún no existe"
+
+
+def test_f142_r26_pintar_la_pagina_no_escribe(monkeypatch, bd):
+    engine, fabrica = bd
+    _cambios(engine, 4, ARIDOS, CORREDOR)
+    html = _app(monkeypatch, fabrica).get("/alias").text
+    assert "Confirmar" in html and pares(engine) == []
+
+
+def test_f142_t9_la_plantilla_escapa_los_nombres(monkeypatch, bd):
+    engine, fabrica = bd
+    alias(engine, ARIDOS, CORREDOR, nombre="<script>x</script>")
+    html = _app(monkeypatch, fabrica).get("/alias").text
+    assert "<script>x</script>" not in html and "&lt;script&gt;" in html
