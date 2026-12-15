@@ -122,7 +122,7 @@ def recuentos(con: Connection) -> dict[str, int]:
                  "SELECT 1 FROM albaran_contratos_merge c "
                  "WHERE c.codigo_contrato = m.selected_contrato_codigo AND ("
                  "c.document_id = m.id OR EXISTS (SELECT 1 FROM albaran_documento_contratos v "
-                 "WHERE v.contrato_id = c.id AND v.document_id = m.id))))"),
+                 "WHERE v.contrato_id = c.id AND v.document_id = m.id)))"),
     }
 
 
