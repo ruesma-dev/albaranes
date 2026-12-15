@@ -326,6 +326,7 @@ R27N, R27S, R27C = "f133-r27-nulas", "f133-r27-sint", "f133-r27-control"
 def _bbdd_r27():
     from sqlalchemy import text
     from sqlalchemy.orm import Session
+
     from tests.f075_bbdd import SIEMBRA, construir
 
     siembra = dict(SIEMBRA)
@@ -352,9 +353,13 @@ def _bbdd_r27():
 
 
 def test_f133_r27_sql_valorado_documento():
-    from infrastructure.database.review_repository import sql_importe_mostrado, sql_valorado_documento
     from sqlalchemy import text
     from sqlalchemy.orm import Session
+
+    from infrastructure.database.review_repository import (
+        sql_importe_mostrado,
+        sql_valorado_documento,
+    )
 
     with Session(_bbdd_r27()) as s:
         valorado = dict(s.execute(text(
@@ -396,3 +401,98 @@ def test_f133_r27_obras_y_proveedores_sin_valorado():
     provs = {p.proveedor_cif: p for p in repo.list_proveedores_resumen()}
     assert provs["B99999991"].importe == 0.0 and provs["B99999992"].importe == 0.0
     assert provs["B99999993"].importe == 25.0
+
+
+# ------------------------------------------------------------------ #
+# T20 · R38 · la fila de «Nueva» lleva la partida de la obra
+# ------------------------------------------------------------------ #
+_COLUMNAS_PARTIDAS = ["ide", "padide", "cod", "res"]
+#: Obra 0404 (la del albarán de F-065) con ``02.14n`` (caso ``41880aae…``),
+#: ``02.15`` y dos equivalentes de ``03.07`` (``03.07a`` y ``03.07b``).
+FILAS_R38 = [
+    [1, 0, "CD", "COSTES DIRECTOS"],
+    [2, 1, "02", "ESTRUCTURA"],
+    [3, 2, "02.14n", "Hormigón"],
+    [4, 2, "02.15", "Encofrado"],
+    [5, 1, "03", "VARIOS"],
+    [6, 5, "03.07a", "Uno"],
+    [7, 5, "03.07b", "Otro"],
+]
+
+
+def _lista_r38():
+    from ruesma_comun.sigrid import ListaPartidasObra
+
+    return ListaPartidasObra.desde_filas("0404", _COLUMNAS_PARTIDAS, FILAS_R38)
+
+
+def test_f133_r38_partida_para_nueva_pura():
+    from domain.services.partidas_ficha import partida_para_nueva
+
+    lista = _lista_r38()
+    assert partida_para_nueva(lista, "CD.02.15") == "02.15"     # traducida (F-098)
+    assert partida_para_nueva(lista, "02.15") == "02.15"        # ya es la de la lista
+    assert partida_para_nueva(lista, "02.14") == "02.14n"       # una equivalente (F-117)
+    assert partida_para_nueva(lista, "03.07") == "03.07"        # dos equivalentes: la leída
+    assert partida_para_nueva(lista, "77.77") == "77.77"        # sin equivalente: la leída
+    assert partida_para_nueva(None, "02.14") == "02.14"         # sin lista: la leída
+    assert partida_para_nueva(lista, None) is None
+    assert partida_para_nueva(lista, "  ") == "  "
+
+
+class _PartidasR38:
+    """``PartidasObraPort`` falso con la lista de R38 (o ninguna)."""
+
+    def __init__(self, lista) -> None:
+        self._lista = lista
+        self.pedidas: list[str | None] = []
+
+    def lista(self, obra):
+        self.pedidas.append(obra)
+        return self._lista
+
+    def consultar(self, obra):
+        return self._lista, self._lista is not None
+
+
+def _nueva_por_servicio(lista, leidas):
+    """Copia en modo ``nueva`` las tres blancas del albarán de F-065 (sin
+    valoración) por ``ReviewService``; devuelve {blanca: (final, albarán, derivada)}."""
+    from f065_bbdd import DOC, ejecutar, repositorio
+    from sqlalchemy import text
+    from sqlalchemy.orm import Session
+
+    from application.services.review_service import ReviewService
+
+    motor = _sin_valoracion()
+    for blanca, leida in leidas.items():
+        ejecutar(motor, "UPDATE albaran_lines_merge SET codigo_imputacion = :p WHERE id = :i", p=leida, i=blanca)
+    partidas = _PartidasR38(lista)
+    servicio = ReviewService(repositorio(motor), "ana", None, None, partidas)
+    for blanca in leidas:
+        assert servicio.add_conciliacion_for_merge_line(document_id=DOC, merge_line_id=blanca, mode="nueva")
+    with Session(motor) as s:
+        filas = s.execute(text(
+            "SELECT lv.merge_line_id, lv.codigo_partida_final, lv.codigo_partida_albaran, d.codigo_partida "
+            "FROM albaran_line_valuations lv JOIN contrato_lines_derived d ON d.id = lv.derived_contrato_line_id"
+        )).all()
+    return {m: (final, alb, der) for m, final, alb, der in filas}, partidas
+
+
+def test_f133_r38_nueva_con_lista_de_la_obra():
+    filas, partidas = _nueva_por_servicio(_lista_r38(), {701: "CD.02.15", 702: "02.14", 703: "03.07"})
+    assert filas[701] == ("02.15", "CD.02.15", "02.15")
+    assert filas[702] == ("02.14n", "02.14", "02.14n")
+    assert filas[703] == ("03.07", "03.07", "03.07")
+    assert set(partidas.pedidas) == {"0404"}
+
+
+def test_f133_r38_nueva_sin_lista_la_leida():
+    filas, _ = _nueva_por_servicio(None, {701: "CD.02.15", 702: "02.14"})
+    assert filas[701] == ("CD.02.15", "CD.02.15", "CD.02.15")
+    assert filas[702] == ("02.14", "02.14", "02.14")
+
+
+def test_f133_r38_nueva_sin_partida_leida_sigue_sin_partida():
+    filas, _ = _nueva_por_servicio(_lista_r38(), {701: None})
+    assert filas[701] == (None, None, None)

@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import re
+from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlencode
@@ -2931,6 +2932,7 @@ class AlbaranReviewRepository:
         matched_contrato_line_id: int | None = None,
         precio_unitario: float | None = None,
         descripcion: str | None = None,
+        partida_de: Callable[[str | None], str | None] | None = None,
     ) -> bool:
         """Trae una conciliacion a una linea de albaran SIN valoracion.
 
@@ -2940,6 +2942,11 @@ class AlbaranReviewRepository:
         mode='nueva': crea una linea DERIVADA copiando la BLANCA del albaran
           (concepto/precio/partida declarados) -> salmon "Nueva", igual que
           el modo "nueva" del badge de edicion.
+
+        (F-133 R38) En 'nueva', ``partida_de`` da la partida de la fila y de
+          su derivada a partir de la leída (la de la lista de la obra o su
+          equivalente única); ``codigo_partida_albaran`` guarda la leída.
+          Sin ``partida_de``, la leída tal cual.
 
         Crea la cabecera de valoracion si el documento aun no la tiene. NO
         revalora: la correccion se pierde si luego se pulsa "Valorar ahora".
@@ -3003,7 +3010,11 @@ class AlbaranReviewRepository:
                     else ml["precio"]
                 )
                 desc = descripcion or ml["concepto"]
-                partida = ml["codigo_imputacion"]
+                partida_albaran = ml["codigo_imputacion"]
+                partida = (
+                    partida_de(partida_albaran) if partida_de is not None
+                    else partida_albaran
+                )
                 # (F-078 R13) En Nueva, la unidad de la blanca (fila y derivada).
                 unidad_contrato = ml["unidad_medida"]
                 source = "manual_derived"
@@ -3049,6 +3060,7 @@ class AlbaranReviewRepository:
                 )
                 desc = ml["concepto"]
                 partida = ml["codigo_imputacion"] or cl["codigo_partida"]
+                partida_albaran = partida
                 unidad_contrato = cl["unidad_medida"]
                 source = "manual_contract"
                 mid_val = matched_contrato_line_id
@@ -3089,7 +3101,7 @@ class AlbaranReviewRepository:
                         "VALUES ("
                         "  :v, :m, :mid, :did, :pu, :pu, :src, 'manual', "
                         "  NULL, :uc, 'manual', TRUE, :can, :can, 1.0, :imp, "
-                        "  'calculated', :part, :part, 'manual', :desc, "
+                        "  'calculated', :part_alb, :part, 'manual', :desc, "
                         "  'from_albaran', 100.0, 'manual', FALSE, :dto, :now) "
                         "RETURNING id"
                     ),
@@ -3104,6 +3116,7 @@ class AlbaranReviewRepository:
                         "can": cantidad,
                         "imp": importe,
                         "part": partida,
+                        "part_alb": partida_albaran,
                         "desc": desc,
                         "dto": _sanear_descuento(ml["descuento"]),
                         "now": now,

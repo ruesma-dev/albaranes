@@ -44,7 +44,11 @@ from domain.models.review_models import (
 from domain.ports.contrato_refetch_port import ContratoRefetchClient
 from domain.ports.orchestrator_port import OrchestratorClient
 from domain.ports.partidas_obra_port import PartidasObraPort
-from domain.services.partidas_ficha import presentar_partidas, traducir_partida
+from domain.services.partidas_ficha import (
+    partida_para_nueva,
+    presentar_partidas,
+    traducir_partida,
+)
 from domain.services.alta_sigrid import (
     FASE_RESULTADO,
     fase_alta,
@@ -779,6 +783,10 @@ class ReviewService:
             matched_contrato_line_id=matched_contrato_line_id,
             precio_unitario=precio_unitario,
             descripcion=descripcion,
+            # (F-133 R38) En «nueva», la partida de la lista de la obra.
+            partida_de=(
+                self._partida_para_nueva(document_id) if mode == "nueva" else None
+            ),
         )
         if ok:
             creada = self._repository.latest_valuation_line_for_merge(
@@ -1171,6 +1179,15 @@ class ReviewService:
             return None
         _cif, obra = self._repository.get_merge_cif_and_obra(document_id=document_id)
         return self._partidas.lista(obra) if obra else None
+
+    def _partida_para_nueva(self, document_id: str):
+        """(F-133 R38) ``partida_de`` para el modo ``nueva``: la lista de la
+        obra se pide solo si la blanca trae partida."""
+        def partida_de(leida: str | None) -> str | None:
+            if leida is None or not leida.strip():
+                return leida
+            return partida_para_nueva(self._lista_del_documento(document_id), leida)
+        return partida_de
 
     def _traducir(self, document_id: str, partida: str) -> str | None:
         return traducir_partida(self._lista_del_documento(document_id), partida)
