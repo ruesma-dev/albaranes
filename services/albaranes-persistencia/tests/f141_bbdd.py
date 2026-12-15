@@ -4,7 +4,7 @@
 Tablas del ORM de sv3 (incluida la de vínculos de T2) más las columnas que el
 DDL idempotente añade al merge (``selected_contrato_codigo``, ``review_notes``)
 y una ``albaran_line_valuations`` mínima (de sv6) para las filas casadas.
-Sin red ni BBDD real: un fichero SQLite por test.
+Sin red ni BBDD real: un fichero SQLite por test, con ``PRAGMA foreign_keys=ON``.
 
 El caso es el del fallo del 2026-12-15 (Grúas Sánchez nº 12781, obra 0726,
 contrato ``CTSB26/0844``), con datos inventados: ni precios ni CIF reales.
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import Session
 
 CIF = "B00000844"
@@ -26,9 +26,11 @@ DDL_EXTRA = (
     "ALTER TABLE albaran_documents_merge ADD COLUMN selected_contrato_origen VARCHAR(32)",
     "ALTER TABLE albaran_documents_merge ADD COLUMN review_notes TEXT",
     # De sv6 (dueño): lo justo para las filas casadas.
+    # (H3 de la review 1) Con la FK de producción: ``SET NULL`` al borrar la línea.
     "CREATE TABLE albaran_line_valuations (id INTEGER PRIMARY KEY, "
-    "valuation_id TEXT, matched_contrato_line_id INTEGER, precio_unitario_final REAL, "
-    "importe_calculado REAL)",
+    "valuation_id TEXT, matched_contrato_line_id INTEGER "
+    "REFERENCES albaran_contrato_lines_merge(id) ON DELETE SET NULL, "
+    "precio_unitario_final REAL, importe_calculado REAL)",
 )
 
 
@@ -52,6 +54,14 @@ def motor(tmp_path) -> Any:
     import infrastructure.database.orm_contrato_models  # noqa: F401  (registra)
 
     engine = create_engine(f"sqlite:///{tmp_path / 'f141.db'}")
+
+    # (H3 de la review 1) Claves ajenas activas en cada conexión, como en
+    # PostgreSQL: el CASCADE de los vínculos y de las líneas y el SET NULL de
+    # ``matched_contrato_line_id`` se ejercen de verdad.
+    @event.listens_for(engine, "connect")
+    def _claves_ajenas(dbapi, _registro) -> None:
+        dbapi.execute("PRAGMA foreign_keys=ON")
+
     Base.metadata.create_all(engine)
     with engine.begin() as con:
         for ddl in DDL_EXTRA:
