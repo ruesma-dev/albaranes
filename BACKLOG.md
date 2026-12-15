@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **138 features**, 91 abiertas y 47 terminadas. Por columna: 1 en Review, 5 en Blocked, 0 en In progress, 10 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
+Resumen: **139 features**, 92 abiertas y 47 terminadas. Por columna: 1 en Review, 5 en Blocked, 0 en In progress, 11 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
 
 ## Review
 
@@ -29,6 +29,7 @@ _Ninguna feature en implementación._
 
 | # | Feature | Spec aprobada | Prioridad | Rigor | Rama |
 |---|---|---|---|---|---|
+| F-142 | Alias de proveedor: si el proveedor leído no tiene contrato en la obra, la búsqueda del contrato en sv3 repite cada paso con su alias (empresa del grupo que factura) y el albarán pasa al alias | pendiente de tu aprobación | 0 | critico | `feature/F-142-alias-proveedor` |
 | F-133 | Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración | 2026-12-14 | 1 | critico | `feature/F-133-sin-contrato-lineas-a-sigrid` |
 | F-134 | Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5 | pendiente de tu aprobación | 1 | estandar | `feature/F-134-preproceso-impresion-palida` |
 | F-137 | Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa | 2026-12-12 | 1 | critico | `feature/F-137-obra-var-postventa-partida` |
@@ -177,6 +178,12 @@ _Nada comprometido._
 | F-077 | Ficha: «Guardar y aprobar» guarda antes las filas con cambios, el panel del alta dice «Alta en curso…» hasta que responde sv9, tooltip del ⚠ de partida y motivos de línea visibles (sv4) | sin fecha | sin anotar | 35 | estandar |
 
 ## Detalle
+
+### F-142 · Alias de proveedor: si el proveedor leído no tiene contrato en la obra, la búsqueda del contrato en sv3 repite cada paso con su alias (empresa del grupo que factura) y el albarán pasa al alias
+
+estado **spec lista** · prioridad 0 · rigor `critico` · SDD sí · rama `feature/F-142-alias-proveedor`
+
+PETICIÓN DEL HUMANO (2026-12-15): «vamos a poner un alias a proveedores, sino se encuentra contrato del proveedor en la obra que busque su alias, y sino el proceso normal pero despues de un paso repetirlo con el alias». CASO REAL (obra 0711, solo lectura): la IA lee en la cabecera HORMIGONES Y ARIDOS CORREDOR, S.L. (B83814855), sin contrato en la obra; el contrato CTSU26/0085 es de la empresa del grupo que factura, HORMIGONES DEL CORREDOR, S.L. (B84200617). Administración cambió el proveedor a mano en 15 albaranes. QUÉ: tabla proveedor_alias (sv3, DDL), alta y baja en la página Proveedores de sv4; en ContratoEnrichmentService el orden pasa a caché(leído) → caché(alias) → Sigrid(leído) → Sigrid(alias); si sale por el alias, el merge pasa al CIF del contrato (origen alias, motivo proveedor_alias:, nota [ALIAS] Proveedor), que es el que sv9 manda a Sigrid. Spec en specs/F-142-alias-proveedor/, informe progress/spec_F-142.md, decisiones D1–D10 en design §10.
 
 ### F-121 · Importe de línea leído como precio neto unitario: la línea no cuadra; detectarlo, corregirlo y que «Recalcular importe» sea la opción por defecto
 

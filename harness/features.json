@@ -1787,6 +1787,21 @@
       ],
       "branch": "feature/F-140-precio-manuscrito",
       "description": "PETICIÓN DEL HUMANO (2026-12-15): «ahora mismo no, pero ponlo como feature, explicando este caso para valorarlo más adelante». DE DÓNDE SALE: T11 de F-137 (progress/manual_F-137.md de su rama). El albarán GEN-003 del banco (Pavimarsa, azulejos) llega sin precios impresos; alguien de obra ha escrito a mano, en cada línea, la partida en la columna PRECIO y un precio en la columna NETO. La plantilla del banco (evals/ground_truth/IA1_extraccion.xlsx) espera precio e importe nulos y el prompt de dev no los lee; el prompt de la rama de F-137, que menciona el «código manuscrito propio» de las líneas, los leía como precio y calculaba el importe en las 3 repeticiones (5 críticos frente a 1). DECISIÓN VIGENTE (humano, 2026-12-15): HOY NO; un precio manuscrito no es precio del albarán, y F-137 se corrige para que no cambie esa conducta. QUÉ HAY QUE VALORAR: (1) quién escribe esos precios y qué son (¿precio de contrato anotado por el jefe de obra, precio pactado por teléfono, corrección del proveedor?); (2) qué pasa aguas abajo si se leen: con contrato, F-100/IA3 compararía el precio leído con el del contrato (valorado_distinto_de_albaran); sin contrato, la valoración directa de F-075 y F-133 los usaría como precio de la línea y llegarían a Sigrid; (3) si conviene leerlos en un campo aparte («precio anotado a mano») que el revisor vea en la ficha, en vez de como precio del proveedor; (4) cuántos albaranes del banco y de producción lo traen. Si se decide leerlos, hay que corregir la plantilla de GEN-003 y medir con evals de pago (dev y rama, repeticiones). No va ningún precio en este texto."
+    },
+    {
+      "id": "F-142",
+      "title": "Alias de proveedor: si el proveedor leído no tiene contrato en la obra, la búsqueda del contrato en sv3 repite cada paso con su alias (empresa del grupo que factura) y el albarán pasa al alias",
+      "status": "spec_ready",
+      "sdd": true,
+      "rigor": "critico",
+      "priority": 0,
+      "servicios": [
+        "comun",
+        "sv3-persistencia",
+        "sv4-front"
+      ],
+      "branch": "feature/F-142-alias-proveedor",
+      "description": "PETICIÓN DEL HUMANO (2026-12-15): «vamos a poner un alias a proveedores, sino se encuentra contrato del proveedor en la obra que busque su alias, y sino el proceso normal pero despues de un paso repetirlo con el alias». CASO REAL (obra 0711, solo lectura): la IA lee en la cabecera HORMIGONES Y ARIDOS CORREDOR, S.L. (B83814855), sin contrato en la obra; el contrato CTSU26/0085 es de la empresa del grupo que factura, HORMIGONES DEL CORREDOR, S.L. (B84200617). Administración cambió el proveedor a mano en 15 albaranes. QUÉ: tabla proveedor_alias (sv3, DDL), alta y baja en la página Proveedores de sv4; en ContratoEnrichmentService el orden pasa a caché(leído) → caché(alias) → Sigrid(leído) → Sigrid(alias); si sale por el alias, el merge pasa al CIF del contrato (origen alias, motivo proveedor_alias:, nota [ALIAS] Proveedor), que es el que sv9 manda a Sigrid. Spec en specs/F-142-alias-proveedor/, informe progress/spec_F-142.md, decisiones D1–D10 en design §10."
     }
   ]
 }
