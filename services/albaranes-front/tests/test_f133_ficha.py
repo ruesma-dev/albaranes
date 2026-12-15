@@ -275,3 +275,124 @@ def test_f133_r29_completadas_todas_con_el_patch_se_aprueba():
     assert esta_valorado("no_contract", importes) is True
     assert repo.set_approved(document_id=DOC, approved=True, approved_by="ana") is True
     assert documento(motor)["approved"] in (1, True)
+
+
+# ------------------------------------------------------------------ #
+# T9 · R27 · sin ninguna fila con importe distinto de 0 no hay valorado
+# ------------------------------------------------------------------ #
+def _valuation(importes, *, sinteticas=(), total=0.0):
+    """Valoración ``no_contract`` con una fila por importe y las sintéticas."""
+    por_blanca = {
+        i + 1: LineValuationPayload(valuation_line_id=i + 1, merge_line_id=i + 1, importe_calculado=imp)
+        for i, imp in enumerate(importes)
+    }
+    sint = [LineValuationPayload(valuation_line_id=100 + i, merge_line_id=None, line_kind="synthetic_modifier",
+                                 importe_calculado=imp) for i, imp in enumerate(sinteticas)]
+    return ValuationPayload(valuation_id="v-r27", status="no_contract", total_valorado=total,
+                            lines_by_merge_line_id=por_blanca, synthetic_lines=sint)
+
+
+def test_f133_r27_modelo_filas_nulas_no_es_valorado():
+    assert _doc([None, None]).model_copy(update={"valuation": _valuation([None, None])}).importe_valorado is None
+
+
+def test_f133_r27_modelo_filas_nulas_y_sintetica_a_cero_no_es_valorado():
+    doc = _doc([None]).model_copy(update={"valuation": _valuation([None], sinteticas=[0.0])})
+    assert doc.importe_valorado is None
+    solo_ceros = _doc([None]).model_copy(update={"valuation": _valuation([0.0], sinteticas=[0.0])})
+    assert solo_ceros.importe_valorado is None
+
+
+def test_f133_r27_modelo_con_un_importe_distinto_de_cero_como_hoy():
+    doc = _doc([None, None]).model_copy(update={"valuation": _valuation([None, 50.0], sinteticas=[0.0],
+                                                                       total=50.0)})
+    assert doc.importe_valorado == 50.0
+    sint = _doc([None]).model_copy(update={"valuation": _valuation([None], sinteticas=[12.5], total=12.5)})
+    assert sint.importe_valorado == 12.5
+
+
+def test_f133_r27_ficha_no_pinta_valorado(render_detalle):
+    sin = _doc([None]).model_copy(update={"valuation": _valuation([None], sinteticas=[0.0])})
+    assert "Valorado:" not in render_detalle(sin)
+    con = _doc([None]).model_copy(update={"valuation": _valuation([30.0], total=30.0)})
+    assert "Valorado:" in render_detalle(con)
+
+
+#: Documentos de R27 sobre la BBDD de F-075: valoración con filas nulas
+#: (``R27N``), nulas más una sintética a 0 (``R27S``) y control (``R27C``).
+R27N, R27S, R27C = "f133-r27-nulas", "f133-r27-sint", "f133-r27-control"
+
+
+def _bbdd_r27():
+    from sqlalchemy import text
+    from sqlalchemy.orm import Session
+    from tests.f075_bbdd import SIEMBRA, construir
+
+    siembra = dict(SIEMBRA)
+    for doc, obra, cif in ((R27N, "0999", "B99999991"), (R27S, "0999", "B99999992"),
+                           (R27C, "0998", "B99999993")):
+        siembra[doc] = (obra, cif, [None, None], ("no_contract", 0.0, False), False, True)
+    motor = construir(siembra)
+    filas = {R27N: [(None, "from_albaran"), (None, "from_albaran")],
+             R27S: [(None, "from_albaran"), (None, "from_albaran"), (0.0, "synthetic_modifier")],
+             R27C: [(None, "from_albaran"), (25.0, "from_albaran"), (0.0, "synthetic_modifier")]}
+    with Session(motor) as s:
+        fila_id = 8000
+        for doc, lista in filas.items():
+            for importe, kind in lista:
+                fila_id += 1
+                s.execute(text("INSERT INTO albaran_line_valuations (id, valuation_id, importe_calculado, "
+                               "line_kind) VALUES (:id, :v, :t, :k)"),
+                          {"id": fila_id, "v": f"val-{doc}", "t": importe, "k": kind})
+        s.execute(text("UPDATE albaran_valuations SET total_valorado = 25.0 WHERE id = :v"), {"v": f"val-{R27C}"})
+        # Mandan las filas, no la cabecera: un total sin filas que lo respalden no es valorado.
+        s.execute(text("UPDATE albaran_valuations SET total_valorado = 7.0 WHERE id = :v"), {"v": f"val-{R27S}"})
+        s.commit()
+    return motor
+
+
+def test_f133_r27_sql_valorado_documento():
+    from infrastructure.database.review_repository import sql_importe_mostrado, sql_valorado_documento
+    from sqlalchemy import text
+    from sqlalchemy.orm import Session
+
+    with Session(_bbdd_r27()) as s:
+        valorado = dict(s.execute(text(
+            f"SELECT d.id, {sql_valorado_documento('d')} FROM albaran_documents_merge d")).all())
+        mostrado = dict(s.execute(text(
+            f"SELECT d.id, {sql_importe_mostrado('d')} FROM albaran_documents_merge d")).all())
+    assert valorado[R27N] is None and valorado[R27S] is None
+    assert valorado[R27C] == 25.0
+    assert mostrado[R27N] is None and mostrado[R27S] is None and mostrado[R27C] == 25.0
+
+
+def test_f133_r27_bandeja_columna_orden_filtro_y_pendiente():
+    from domain.models.review_models import DocumentListFilters
+    from tests.f075_bbdd import repositorio
+
+    repo = repositorio(_bbdd_r27())
+    items = {i.id: i for i in repo.list_documents(DocumentListFilters(approved="all", page_size=100)).items}
+    for doc in (R27N, R27S):
+        assert items[doc].total_valorado is None
+        assert items[doc].importe_mostrado is None
+    assert items[R27C].total_valorado == 25.0 and items[R27C].importe_mostrado == 25.0
+    asc = [i.id for i in repo.list_documents(DocumentListFilters(
+        approved="all", sort_by="importe", sort_dir="asc", page_size=100)).items]
+    assert asc.index(R27C) < asc.index(R27N) and asc.index(R27C) < asc.index(R27S)
+    assert set(asc[-4:]) == {"f075-nada", "f075-vacia", R27N, R27S}  # sin importe, al final
+    filtrados = {i.id for i in repo.list_documents(DocumentListFilters(
+        approved="all", max_importe=30.0, page_size=100)).items}
+    assert R27C in filtrados and R27N not in filtrados and R27S not in filtrados
+    # 350 de F-075 + 25 del control; las de R27 no suman (ni siquiera 0).
+    assert repo.list_documents(DocumentListFilters(approved="all")).importe_pendiente_aprobar == 375.0
+
+
+def test_f133_r27_obras_y_proveedores_sin_valorado():
+    from tests.f075_bbdd import repositorio
+
+    repo = repositorio(_bbdd_r27())
+    obras = {o.obra_codigo: o for o in repo.list_obras_resumen()}
+    assert obras["0999"].importe == 0.0 and obras["0998"].importe == 25.0
+    provs = {p.proveedor_cif: p for p in repo.list_proveedores_resumen()}
+    assert provs["B99999991"].importe == 0.0 and provs["B99999992"].importe == 0.0
+    assert provs["B99999993"].importe == 25.0

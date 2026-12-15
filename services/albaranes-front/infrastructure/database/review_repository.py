@@ -59,7 +59,9 @@ from ruesma_comun.valoracion import esta_valorado
 # `cantidades_tras_editar`). Se importa con el nombre privado con el que
 # la llama el resto de este módulo.
 from domain.models.review_models import (
+    EPSILON_IMPORTE,
     AlbaranAprobadoError,
+    hay_importe_valorado,
     ValoracionCambiadaError,
     texto_edicion,
     a_sigrid_de_fila,
@@ -248,11 +250,15 @@ def sql_importe_albaran_documento(alias: str) -> str:
 
 
 def sql_valorado_documento(alias: str) -> str:
-    """(F-075) ``total_valorado`` de la última valoración con filas (o NULL)."""
+    """(F-075, F-133 R27) ``total_valorado`` de la última valoración con
+    alguna fila con importe no nulo y distinto de 0 (o NULL): las filas sin
+    importe y las sintéticas a 0 no hacen un valorado."""
     return (
         "(SELECT av.total_valorado FROM albaran_valuations av "
         f"WHERE av.document_id = {alias}.id AND EXISTS ("
-        "SELECT 1 FROM albaran_line_valuations alv WHERE alv.valuation_id = av.id) "
+        "SELECT 1 FROM albaran_line_valuations alv WHERE alv.valuation_id = av.id "
+        "AND alv.importe_calculado IS NOT NULL "
+        f"AND ABS(alv.importe_calculado) > {EPSILON_IMPORTE}) "
         "ORDER BY av.id DESC LIMIT 1)"
     )
 
@@ -832,9 +838,12 @@ class AlbaranReviewRepository:
         items = [
             self._to_list_item(
                 row,
-                # (F-075) Sin filas no hay valorado (cabecera no_contract vacía).
+                # (F-075, F-133 R27) Sin ninguna fila con importe distinto
+                # de 0 no hay valorado (cabecera vacía, directa sin importes).
                 total_valorado=(
-                    totals_by_doc.get(row.id) if row.id in importes_by_doc else None
+                    totals_by_doc.get(row.id)
+                    if hay_importe_valorado(importes_by_doc.get(row.id, []))
+                    else None
                 ),
                 contrato_codigo=getattr(row, "selected_contrato_codigo", None),
                 contrato_nombre=names_by_code.get(
