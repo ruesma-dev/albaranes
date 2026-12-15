@@ -17,6 +17,9 @@ E/S, para que el script solo ejecute y los tests lo prueben sin BBDD:
 - :class:`PlanInconsistente`: un grupo con dos ``sigrid_ide``, un
   ``sigrid_ide`` en dos grupos o un ``ctrpro`` en dos grupos. Hoy, ninguno.
 - R30: sobre lo ya unificado, el plan sale vacío.
+- H1 (review 1): un vínculo que ya existe (fase 1) a una copia que no es la
+  canónica se reapunta a la canónica; si no, el CASCADE de la FK se lo
+  llevaría al borrar la copia y el documento se quedaría sin contrato.
 """
 from __future__ import annotations
 
@@ -96,7 +99,8 @@ def planificar(
 ) -> Plan:
     """El plan de R25–R27 para estas cabeceras y líneas (ver el módulo).
 
-    ``vinculos_existentes``: los que ya hay, que no cuentan como cambio."""
+    ``vinculos_existentes``: los que ya hay. Los que van a la canónica no
+    cuentan como cambio; los que van a una copia se reapuntan (H1)."""
     plan = Plan()
     ya = vinculos_existentes or set()
 
@@ -128,6 +132,12 @@ def planificar(
                 plan.cabeceras_a_borrar.append(c.id)
             elif c.document_id is not None:
                 plan.cabeceras_sin_documento.append(c.id)
+
+    # (H1) Los vínculos de la fase 1 a una copia que se va a borrar.
+    for documento, contrato_id in ya:
+        canonica = plan.canonica_de.get(contrato_id)
+        if canonica is not None and canonica != contrato_id and (documento, canonica) not in ya:
+            plan.vinculos.add((documento, canonica))
 
     por_ctrpro: dict[int, list[Linea]] = {}
     for linea in lineas:

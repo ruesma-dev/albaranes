@@ -393,3 +393,68 @@ def test_f141_main_sin_host_coincidente_no_conecta(monkeypatch):
     salida: list[str] = []
     assert main(["--recuentos", "--host", "servidor-b"], escribir=salida.append) == 2
     assert "no coincide" in salida[0]
+
+
+# ------------------------------------------------------------------ #
+# H1 de la review 1 · los vínculos de la fase 1 a una copia no canónica
+# ------------------------------------------------------------------ #
+DX = "doc-fase-1"
+
+
+def test_f141_h1_planificar_reapunta_al_canonico_un_vinculo_a_una_copia():
+    from domain.services.unificacion_contratos import planificar
+
+    plan = planificar([_cab(1, doc="dA", fetched="2026-12-10"),
+                       _cab(2, doc="dB", fetched="2026-12-12")], [],
+                      vinculos_existentes={("dX", 1)})
+    assert plan.vinculos == {("dA", 2), ("dB", 2), ("dX", 2)}
+
+
+def test_f141_h1_planificar_vinculo_al_canonico_no_cuenta_como_cambio():
+    from domain.services.unificacion_contratos import planificar
+
+    plan = planificar([_cab(2)], [], vinculos_existentes={("dX", 2)})
+    assert plan.vacio is True
+
+
+@pytest.fixture
+def caso_fase_1(caso):
+    """El caso 12781 con un documento de la fase 1 (sin copia) vinculado a la
+    copia 4, que no es la canónica: el CASCADE lo borraría con ella."""
+    merge(caso, DX)
+    ejecutar(caso, "INSERT INTO albaran_documento_contratos (document_id, contrato_id, "
+             "vinculado_at_utc) VALUES (:d, 4, 't')", d=DX)
+    return caso
+
+
+def test_f141_h1_aplicar_conserva_el_vinculo_de_la_fase_1_en_el_canonico(caso_fase_1):
+    codigo, salida = _correr(caso_fase_1, "--aplicar", "--confirmo", "unificar")
+    assert codigo == 0, salida
+    assert {"document_id": DX, "contrato_id": 3} in _estado(caso_fase_1)["vinculos"]
+
+
+def test_f141_h1_restaurar_repone_el_vinculo_de_la_fase_1(caso_fase_1):
+    antes = _estado(caso_fase_1)
+    _correr(caso_fase_1, "--aplicar", "--confirmo", "unificar")
+    codigo, salida = _correr(caso_fase_1, "--restaurar", "--confirmo", "unificar")
+    assert codigo == 0, salida
+    assert _estado(caso_fase_1) == antes
+
+
+def test_f141_h1_r29_un_vinculo_perdido_aborta_sin_cambios(caso_fase_1, monkeypatch):
+    import scripts.unificar_contratos_f141 as script
+
+    original = script._aplicar_plan
+
+    def _pierde_el_vinculo(con, plan, foto):
+        from sqlalchemy import text
+        remapeadas = original(con, plan, foto)
+        con.execute(text("DELETE FROM albaran_documento_contratos WHERE document_id = :d"),
+                    {"d": DX})
+        return remapeadas
+
+    monkeypatch.setattr(script, "_aplicar_plan", _pierde_el_vinculo)
+    antes = _estado(caso_fase_1)
+    codigo, salida = _correr(caso_fase_1, "--aplicar", "--confirmo", "unificar")
+    assert codigo == 1 and "ABORTADO: (5)" in salida and salida.rstrip().endswith("ROLLBACK")
+    assert _estado(caso_fase_1) == antes

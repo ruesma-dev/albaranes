@@ -64,7 +64,9 @@ RESPALDO_CABECERAS = "f141_respaldo_cabeceras"
 RESPALDO_LINEAS = "f141_respaldo_lineas"
 RESPALDO_REMAPEO = "f141_respaldo_remapeo"
 RESPALDO_VINCULOS = "f141_respaldo_vinculos"
-TABLAS_RESPALDO = (RESPALDO_CABECERAS, RESPALDO_LINEAS, RESPALDO_REMAPEO, RESPALDO_VINCULOS)
+RESPALDO_VINCULOS_NUEVOS = "f141_respaldo_vinculos_nuevos"
+TABLAS_RESPALDO = (RESPALDO_CABECERAS, RESPALDO_LINEAS, RESPALDO_REMAPEO, RESPALDO_VINCULOS,
+                   RESPALDO_VINCULOS_NUEVOS)
 
 #: (R1, R2, design §2) Los índices únicos del contrato único. No van en el
 #: arranque de la fase 1 (fallarían con copias): los crea la migración.
@@ -213,8 +215,12 @@ def _respaldar(con: Connection, plan: Plan, filas_remapeadas: list[tuple[int, in
     con.execute(text(
         f"CREATE TABLE {RESPALDO_REMAPEO} (valuation_line_id INTEGER PRIMARY KEY, "
         "matched_contrato_line_id INTEGER NOT NULL)"))
+    # (H1) Todos los vínculos de antes (los de la fase 1 a una copia caen por
+    # CASCADE al borrarla) y, aparte, los que crea la migración.
     con.execute(text(
-        f"CREATE TABLE {RESPALDO_VINCULOS} (document_id VARCHAR(64) NOT NULL, "
+        f"CREATE TABLE {RESPALDO_VINCULOS} AS SELECT * FROM albaran_documento_contratos"))
+    con.execute(text(
+        f"CREATE TABLE {RESPALDO_VINCULOS_NUEVOS} (document_id VARCHAR(64) NOT NULL, "
         "contrato_id INTEGER NOT NULL)"))
     if filas_remapeadas:
         con.execute(text(
@@ -222,7 +228,7 @@ def _respaldar(con: Connection, plan: Plan, filas_remapeadas: list[tuple[int, in
             "VALUES (:v, :l)"), [{"v": v, "l": linea} for v, linea in filas_remapeadas])
     if plan.vinculos:
         con.execute(text(
-            f"INSERT INTO {RESPALDO_VINCULOS} (document_id, contrato_id) VALUES (:d, :c)"),
+            f"INSERT INTO {RESPALDO_VINCULOS_NUEVOS} (document_id, contrato_id) VALUES (:d, :c)"),
             [{"d": d, "c": c} for d, c in sorted(plan.vinculos)])
 
 
@@ -263,7 +269,8 @@ def _crear_indices(con: Connection) -> None:
 
 
 def controles(con: Connection, *, foto: dict[int, tuple], antes: dict[str, int],
-              cabeceras: list[Cabecera], plan: Plan) -> None:
+              cabeceras: list[Cabecera], plan: Plan,
+              vinculos_antes: set[tuple[str, int]] | None = None) -> None:
     """(R29) Si algo no cuadra, :class:`ControlFallido` con lo que falla."""
     despues = foto_filas(con)
     if recuentos(con)["filas casadas"] != antes["filas casadas"]:
@@ -284,6 +291,15 @@ def controles(con: Connection, *, foto: dict[int, tuple], antes: dict[str, int],
              "WHERE sigrid_ide IS NOT NULL GROUP BY sigrid_ide HAVING COUNT(*) > 1) r")
     if repetidos or recuentos(con)["ctrpro repetidos"]:
         raise ControlFallido("(4) quedan sigrid_ide repetidos")
+    # (5, H1) Cada vínculo de antes sigue, a la canónica de su contrato, y no
+    # hay más vínculos que los de antes (reapuntados) más los nuevos.
+    esperados = {(d, plan.canonica_de.get(c, c)) for d, c in (vinculos_antes or set())}
+    esperados |= plan.vinculos
+    perdidos = sorted(esperados - vinculos)
+    if perdidos or len(vinculos) != len(esperados):
+        raise ControlFallido(
+            f"(5) vínculos antes {len(esperados)} y después {len(vinculos)}; "
+            f"perdidos: {perdidos[:20]}")
 
 
 def _imprimir(escribir: Escribir, titulo: str, valores: dict[str, int]) -> None:
@@ -305,7 +321,8 @@ def unificar(engine: Engine, *, aplicar: bool, escribir: Escribir = print) -> in
             antes = recuentos(con)
             foto = foto_filas(con)
             cabeceras = _cabeceras(con)
-            plan = planificar(cabeceras, _lineas(con), vinculos_existentes=_vinculos(con))
+            vinculos_antes = _vinculos(con)
+            plan = planificar(cabeceras, _lineas(con), vinculos_existentes=vinculos_antes)
             _imprimir(escribir, "ANTES", antes)
             if plan.vacio:
                 _crear_indices(con)
@@ -325,7 +342,8 @@ def unificar(engine: Engine, *, aplicar: bool, escribir: Escribir = print) -> in
             _respaldar(con, plan, remapeadas)
             _aplicar_plan(con, plan, foto)
             _crear_indices(con)
-            controles(con, foto=foto, antes=antes, cabeceras=cabeceras, plan=plan)
+            controles(con, foto=foto, antes=antes, cabeceras=cabeceras, plan=plan,
+                      vinculos_antes=vinculos_antes)
             _imprimir(escribir, "DESPUÉS" + ("" if aplicar else " (simulado)"), {
                 **recuentos(con),
                 "copias borradas": len(plan.cabeceras_a_borrar),
@@ -402,10 +420,22 @@ def restaurar(engine: Engine, *, escribir: Escribir = print) -> int:
                 f"r.matched_contrato_line_id FROM {RESPALDO_REMAPEO} r "
                 "WHERE r.valuation_line_id = albaran_line_valuations.id) "
                 f"WHERE id IN (SELECT valuation_line_id FROM {RESPALDO_REMAPEO})"))
+            # Fuera los vínculos que creó la migración (salvo que ya estuvieran
+            # antes) y de vuelta los de antes que cayeron por CASCADE (H1).
             con.execute(text(
                 "DELETE FROM albaran_documento_contratos WHERE EXISTS (SELECT 1 FROM "
-                f"{RESPALDO_VINCULOS} r WHERE r.document_id = albaran_documento_contratos.document_id "
+                f"{RESPALDO_VINCULOS_NUEVOS} r "
+                "WHERE r.document_id = albaran_documento_contratos.document_id "
+                "AND r.contrato_id = albaran_documento_contratos.contrato_id) "
+                f"AND NOT EXISTS (SELECT 1 FROM {RESPALDO_VINCULOS} r "
+                "WHERE r.document_id = albaran_documento_contratos.document_id "
                 "AND r.contrato_id = albaran_documento_contratos.contrato_id)"))
+            con.execute(text(
+                "INSERT INTO albaran_documento_contratos (document_id, contrato_id, "
+                f"vinculado_at_utc) SELECT r.document_id, r.contrato_id, r.vinculado_at_utc "
+                f"FROM {RESPALDO_VINCULOS} r WHERE NOT EXISTS (SELECT 1 FROM "
+                "albaran_documento_contratos v WHERE v.document_id = r.document_id "
+                "AND v.contrato_id = r.contrato_id)"))
             _imprimir(escribir, "RESTAURADO", recuentos(con))
         except Exception:
             transaccion.rollback()
