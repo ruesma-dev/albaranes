@@ -240,3 +240,69 @@ def _cliente(monkeypatch, servicio):
     ajustes = Settings.model_construct(pg_password="x", pg_admin_password="x")
     return TestClient(modulo_app.build_app(ajustes), follow_redirects=False)
 
+
+
+# ------------------------------------------------------------------ #
+# T8 · dominio: cada motivo de rechazo de R19 y la etiqueta de R14
+# ------------------------------------------------------------------ #
+def test_f141_r19_rechaza_cada_motivo_y_acepta_las_del_contrato():
+    from domain.services.lineas_contrato import Pedida, lineas_rechazadas
+
+    pedidas = {
+        30: Pedida(contrato_id=1),
+        10: Pedida(contrato_id=2),                          # de otro contrato
+        20: Pedida(contrato_id=1, baja_en_sigrid_utc="t"),  # de baja
+        40: None,                                           # inexistente
+    }
+    assert lineas_rechazadas(pedidas, 1) == [10, 20, 40]
+    assert lineas_rechazadas({30: Pedida(contrato_id=1)}, 1) == []
+
+
+def test_f141_r19_sin_contrato_del_documento_rechaza_todas_en_dominio():
+    from domain.services.lineas_contrato import Pedida, lineas_rechazadas
+
+    assert lineas_rechazadas({7: Pedida(contrato_id=1), 3: None}, None) == [3, 7]
+
+
+def test_f141_r19_la_excepcion_no_es_un_valueerror_y_lleva_el_aviso():
+    from domain.services.lineas_contrato import LineasContratoNoResueltas
+
+    exc = LineasContratoNoResueltas([12, 4])
+    assert not isinstance(exc, ValueError)
+    assert exc.ids == [4, 12]
+    assert exc.aviso == AVISO_R19.format(ids="4, 12")
+
+
+class _Linea:
+    def __init__(self, **campos):
+        base = dict(codigo_partida="99.01.64", descripcion="Material", precio_unitario=115.0,
+                    unidad_medida="UD", uds=20.0, pendiente_servir=12.5,
+                    descripcion_partida="CARPINTERIA")
+        base.update(campos)
+        self.__dict__.update(base)
+
+
+def _completa(cod):
+    return {"99.01.64": "CD.99.01.64"}.get(cod, cod)
+
+
+def test_f141_r14_etiqueta_completa():
+    from domain.services.lineas_contrato import etiqueta_linea_contrato
+
+    assert etiqueta_linea_contrato(_Linea(), _completa) == (
+        "CD.99.01.64 · Material · 115.00 €/UD · Uds. 20 · Pdte. 12,5 · CARPINTERIA")
+
+
+@pytest.mark.parametrize("campos, esperada", [
+    ({"codigo_partida": None}, "— · Material · 115.00 €/UD · Uds. 20 · Pdte. 12,5 · CARPINTERIA"),
+    ({"precio_unitario": None}, "CD.99.01.64 · Material · — · Uds. 20 · Pdte. 12,5 · CARPINTERIA"),
+    ({"unidad_medida": None}, "CD.99.01.64 · Material · 115.00 € · Uds. 20 · Pdte. 12,5 · CARPINTERIA"),
+    ({"uds": 0}, "CD.99.01.64 · Material · 115.00 €/UD · CARPINTERIA"),
+    ({"uds": None}, "CD.99.01.64 · Material · 115.00 €/UD · CARPINTERIA"),
+    ({"pendiente_servir": None}, "CD.99.01.64 · Material · 115.00 €/UD · Uds. 20 · CARPINTERIA"),
+    ({"descripcion": " ", "descripcion_partida": None}, "CD.99.01.64 · 115.00 €/UD · Uds. 20 · Pdte. 12,5"),
+])
+def test_f141_r14_lo_que_falta_no_se_pinta_salvo_partida_y_precio(campos, esperada):
+    from domain.services.lineas_contrato import etiqueta_linea_contrato
+
+    assert etiqueta_linea_contrato(_Linea(**campos), _completa) == esperada
