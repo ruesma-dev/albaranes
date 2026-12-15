@@ -1800,6 +1800,21 @@
       ],
       "branch": "feature/F-144-guardar-ficha-desactualizada",
       "description": "Caso real (2026-12-15, obra 0711, albarán 60720 de Hormigones del Corredor, documento 41880aae…): sv3 auto-seleccionó el contrato CTSU26/0085 tras abrirse la ficha; a las 14:15:08 UTC un «Guardar» de sv4 con el formulario cargado antes envió la selección vacía y dejó selected_contrato_codigo a NULL (consta en undo_log). El albarán se aprobó sin contrato, la línea editada a mano conservó la partida leída 02.14 (en la obra es 02.14n) y el alta en sv9 salió no_admitido (partida_no_encontrada). La ficha guarda el formulario entero aunque el usuario no haya tocado un campo, y pisa lo que cambió en BBDD mientras estaba abierta. Arreglo a diseñar en la spec: guardar solo los campos modificados y/o control de concurrencia optimista (versión o last_modified del merge: si cambió desde que se abrió la ficha, avisar «la ficha ha cambiado, recarga» en vez de pisar). Revisar también qué otros campos puede pisar (proveedor, obra, contrato, notas). Detectado por el spec-author de F-142."
+    },
+    {
+      "id": "F-145",
+      "title": "Una revaloración reescribe las filas de un albarán ya aprobado (H1 de F-143: 60720, e818ce32, 0190284f)",
+      "status": "todo",
+      "sdd": true,
+      "rigor": "critico",
+      "priority": 1,
+      "servicios": [
+        "sv6-valoracion-persist",
+        "sv4-front",
+        "sv3-persistencia"
+      ],
+      "branch": "feature/F-145-revaloracion-de-aprobados",
+      "description": "Hallazgo del spec-author de F-143 (2026-12-15, solo lectura en producción). En tres albaranes la valoración se rehízo segundos DESPUÉS de aprobar: 60720 (41880aae…, aprobado 14:15:08 UTC, valoración rehecha 14:15:38, alta 14:15:55 no_admitido), e818ce32… (hoy) y 0190284f… (2026-11-20). Una revaloración reescribió las filas de un albarán ya aprobado; en los dos últimos sv9 registró después sin la sintética de importe nulo y sin dejar rastro. Por investigar en la spec: quién publicó q-valoracion en cada caso (Log Analytics del entorno, ContainerAppConsoleLogs_CL, por document_id: sv3 tras un «Guardar»/re-fetch, sv4 «Valorar ahora», reintento de cola) y si sv6 debe negarse a reemplazar la valoración de un albarán aprobado (o con alta en curso), y qué ve sv9. Relacionada con F-144 (Guardar con la ficha desactualizada) y F-143. Aprobada su apertura por el humano el 2026-12-15 (P1 de F-143)."
     }
   ]
 }
