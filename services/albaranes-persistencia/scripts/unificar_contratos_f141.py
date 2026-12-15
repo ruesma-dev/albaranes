@@ -171,12 +171,18 @@ def _es_postgres(con: Connection) -> bool:
     return con.dialect.name == "postgresql"
 
 
+def _limitar_espera(con: Connection) -> None:
+    """Ningún cerrojo (tampoco el del DDL) espera más de 10 s."""
+    if _es_postgres(con):
+        con.execute(text("SET LOCAL lock_timeout = '10s'"))
+
+
 def _bloquear(con: Connection) -> None:
     """(R24) sv3 y sv4 esperan; si no hay cerrojo en 10 s, aborta. Va tras el
     DDL (H2): ``SET LOCAL lock_timeout`` vale para el resto de la transacción."""
     if not _es_postgres(con):
         return
-    con.execute(text("SET LOCAL lock_timeout = '10s'"))
+    _limitar_espera(con)
     con.execute(text(
         "LOCK TABLE albaran_contratos_merge, albaran_contrato_lines_merge, "
         "albaran_documento_contratos, albaran_line_valuations "
@@ -319,6 +325,7 @@ def unificar(engine: Engine, *, aplicar: bool, escribir: Escribir = print) -> in
         try:
             # (H2, review 1) El DDL primero: el cerrojo incluye la tabla de
             # vínculos, que en una BBDD anterior a la fase 1 aún no existe.
+            _limitar_espera(con)
             _ddl(con)
             _bloquear(con)
             antes = recuentos(con)
