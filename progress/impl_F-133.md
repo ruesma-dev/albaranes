@@ -171,9 +171,15 @@ FAILED tests/test_f133_js.py::test_f133_r25_la_rama_sin_contrato_usa_el_aviso
 - sv4 T7: `tests/test_f133_js.py tests/test_f075_ficha.py tests/test_f106_js.py tests/test_f065_f1_js.py` ⇒ `78 passed`; `node --check static/app.js` OK.
 - sv4 T8 (R21, R29): `-k "r21 or r29"` ⇒ `2 passed`.
 
-## 7. `bash harness/init.sh`
+## 7. `bash harness/init.sh` (2026-12-15, HEAD `f1a3c408` + informe; máquina muy cargada por otras sesiones)
 
-Ver §9 (resultado real al cerrar esta pasada).
+**Rojo por 1 comprobación, ajena a F-133**: `tests/test_f019_plugin.py::test_f019_r1_mide_el_mapa_con_el_sha_de_head`
+(raíz) ⇒ `Degradado(motivo='la medición del mapa expiró a los 240 s')`. Relanzado aislado
+(`.venv/Scripts/python -m pytest -q -p no:cacheprovider tests/test_f019_plugin.py`): `18 passed in 354.81s`.
+Todo lo demás en verde: sv1, sv2, sv3, sv4, sv5, sv6, sv9 y comun «pytest en verde»;
+`PUERTA COBERTURA: 100.0% de 7 líneas cambiadas cubiertas (7/7, umbral 90% del nivel critico)`;
+`PUERTA TAMAÑO: F-133 dentro de los topes`; `PUERTA CARRIL: N/A`; `CAPA E2E: N/A`. Ruff: los 4 avisos nuevos
+de los tests de F-133 (orden de imports) corregidos en `d4cfc981`. Hay que repetir `init.sh` con la máquina libre.
 
 ## 8. MANUAL y externas pendientes (no ejecutadas)
 
@@ -192,6 +198,6 @@ Ver §9 (resultado real al cerrar esta pasada).
 |---|---|
 | Tests nuevos de F-133 | sv6 29, sv3 17, sv4 22 (ficha 15 + JS 7) |
 | Suites completas en verde | sv6 731, sv3 1625 (sv4 por partes, §6) |
-| Cobertura de líneas cambiadas | pendiente de `init.sh` final (T16, tras el bloqueo) |
+| Cobertura de líneas cambiadas | 100,0 % (7/7), `PUERTA COBERTURA` de `init.sh` |
 | Mutación | pendiente (T11, pasada de campaña) |
 | Capa e2e | N/A: todos los requisitos son `(capa: unit)` |
