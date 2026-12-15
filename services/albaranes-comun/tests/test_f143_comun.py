@@ -12,6 +12,14 @@ Funciones puras: sin red ni BBDD.
 """
 from __future__ import annotations
 
+import pytest
+
+from ruesma_comun.alta_sigrid import (
+    es_linea_a_registrar,
+    es_linea_incompleta,
+    falta_de_linea,
+    va_a_sigrid,
+)
 from ruesma_comun.valoracion import esta_valorado
 
 
@@ -20,3 +28,64 @@ from ruesma_comun.valoracion import esta_valorado
 # ------------------------------------------------------------------ #
 def test_f143_caracterizacion_manual_con_un_nulo_hoy_no_esta_valorado():
     assert esta_valorado("manual", [10.0, None]) is False
+
+
+# ------------------------------------------------------------------ #
+# R1 · es_linea_incompleta
+# ------------------------------------------------------------------ #
+@pytest.mark.parametrize(
+    ("cantidad_albaran", "cantidad_convertida", "importe", "esperado"),
+    [
+        (10.0, 10.0, 50.0, False),
+        (10.0, None, 50.0, False),       # Q = la del albarán
+        (None, 4.0, 50.0, False),        # Q = la convertida
+        (None, None, 50.0, True),        # sin Q
+        (10.0, 10.0, None, True),        # sin importe
+        (None, None, None, True),        # sin las dos
+        (10.0, 10.0, 0.0, False),        # importe 0: completa
+        (0.0, None, 50.0, False),        # Q 0: completa (otra regla la rechaza)
+        (None, 0.0, 0.0, False),
+    ],
+)
+def test_f143_r1_es_linea_incompleta(cantidad_albaran, cantidad_convertida, importe, esperado):
+    assert es_linea_incompleta(cantidad_albaran, cantidad_convertida, importe) is esperado
+
+
+@pytest.mark.parametrize(
+    ("cantidad_albaran", "cantidad_convertida", "importe", "esperado"),
+    [
+        (10.0, 10.0, 50.0, None),
+        (10.0, 10.0, None, "sin importe"),
+        (None, None, 50.0, "sin cantidad"),
+        (None, None, None, "sin cantidad ni importe"),
+        (None, 3.0, None, "sin importe"),
+        (10.0, 10.0, 0.0, None),
+    ],
+)
+def test_f143_r1_falta_de_linea(cantidad_albaran, cantidad_convertida, importe, esperado):
+    assert falta_de_linea(cantidad_albaran, cantidad_convertida, importe) == esperado
+
+
+# ------------------------------------------------------------------ #
+# R2 · va_a_sigrid
+# ------------------------------------------------------------------ #
+@pytest.mark.parametrize(
+    ("cantidad_albaran", "cantidad_convertida", "importe", "esperado"),
+    [
+        (10.0, 10.0, 50.0, True),
+        (10.0, None, -50.0, True),       # abono: va
+        (10.0, 10.0, 0.0, False),        # importe 0: no va (como hoy)
+        (10.0, 10.0, None, False),       # sin importe
+        (None, None, 50.0, False),       # sin Q
+        (0.0, None, 50.0, True),         # Q 0: va y la rechaza cantidad_no_valida
+    ],
+)
+def test_f143_r2_va_a_sigrid(cantidad_albaran, cantidad_convertida, importe, esperado):
+    assert va_a_sigrid(cantidad_albaran, cantidad_convertida, importe) is esperado
+
+
+def test_f143_r2_es_linea_a_registrar_no_cambia():
+    assert es_linea_a_registrar(None) is False
+    assert es_linea_a_registrar(0.0) is False
+    assert es_linea_a_registrar(1e-12) is False
+    assert es_linea_a_registrar(-3.0) is True
