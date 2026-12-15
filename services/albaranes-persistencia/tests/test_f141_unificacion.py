@@ -484,3 +484,37 @@ def test_f141_h2_sin_la_tabla_de_vinculos_la_crea_y_unifica(caso):
     codigo, salida = _correr(caso, "--aplicar", "--confirmo", "unificar")
     assert codigo == 0, salida
     assert len(_estado(caso)["vinculos"]) == 4
+
+
+# ------------------------------------------------------------------ #
+# H5 de la review 1 · cada control de R29 tiene un test que lo hace fallar
+# ------------------------------------------------------------------ #
+_ESTROPEAR = {
+    # (2) la fila 2 (ctrpro 200) pasa a una línea con otro ctrpro
+    "(2)": "UPDATE albaran_line_valuations SET matched_contrato_line_id = 10 WHERE id = 2",
+    # (3) el documento D2 se queda sin su vínculo
+    "(3)": "DELETE FROM albaran_documento_contratos WHERE document_id = 'doc-otro-1'",
+    # (4) queda un ctrpro repetido
+    "(4)": "INSERT INTO albaran_contrato_lines_merge (id, contrato_id, codigo_contrato, "
+           "sigrid_ide, fetched_at_utc) VALUES (99, 6, 'OTRO/1', 100, 't')",
+}
+
+
+@pytest.mark.parametrize("control", sorted(_ESTROPEAR))
+def test_f141_h5_r29_cada_control_aborta_sin_cambios(caso, monkeypatch, control):
+    import scripts.unificar_contratos_f141 as script
+
+    original = script._aplicar_plan
+
+    def _estropea(con, plan, foto):
+        from sqlalchemy import text
+        remapeadas = original(con, plan, foto)
+        con.execute(text(_ESTROPEAR[control]))
+        return remapeadas
+
+    monkeypatch.setattr(script, "_aplicar_plan", _estropea)
+    antes = _estado(caso)
+    codigo, salida = _correr(caso, "--aplicar", "--confirmo", "unificar")
+    assert codigo == 1 and f"ABORTADO: {control}" in salida, salida
+    assert salida.rstrip().endswith("ROLLBACK")
+    assert _estado(caso) == antes

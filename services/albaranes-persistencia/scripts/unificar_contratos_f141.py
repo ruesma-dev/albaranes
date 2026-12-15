@@ -351,9 +351,12 @@ def unificar(engine: Engine, *, aplicar: bool, escribir: Escribir = print) -> in
                           if linea in plan.remapeo]
             _respaldar(con, plan, remapeadas)
             _aplicar_plan(con, plan, foto)
-            _crear_indices(con)
+            # (H5) Los controles antes que los índices: con un sigrid_ide
+            # repetido, el control (4) lo dice con su nombre; el índice único
+            # fallaría con un error de BBDD.
             controles(con, foto=foto, antes=antes, cabeceras=cabeceras, plan=plan,
                       vinculos_antes=vinculos_antes)
+            _crear_indices(con)
             _imprimir(escribir, "DESPUÉS" + ("" if aplicar else " (simulado)"), {
                 **recuentos(con),
                 "copias borradas": len(plan.cabeceras_a_borrar),
