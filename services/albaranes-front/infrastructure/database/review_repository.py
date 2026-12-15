@@ -27,6 +27,7 @@ from sqlalchemy.orm import object_session
 from ruesma_comun.alta_sigrid import (
     ESTADOS_ALTA_BLOQUEANTES,
     es_linea_a_registrar,
+    es_linea_incompleta,
     es_linea_vinculada,
 )
 from ruesma_comun.edicion_manual import (
@@ -4843,9 +4844,12 @@ class AlbaranReviewRepository:
 
     @staticmethod
     def _exigir_lineas_completas(session: Any, document_id: str) -> None:
-        """(F-065 R20, P12) :class:`LineasIncompletasError` si alguna fila de
-        la tabla de la ficha no tiene cantidad (Q) o importe: sv9 no la daría
-        de alta y se perdería en silencio. Las posiciones son las de la tabla
+        """(F-065 R20, P12; F-143 R4, R5) :class:`LineasIncompletasError` si
+        TODAS las filas de la tabla de la ficha (y hay alguna) están sin
+        cantidad (Q) o sin importe (``es_linea_incompleta`` de comun): no hay
+        nada que llevar a Sigrid. Con alguna completa, las incompletas no
+        paran el aprobar: la ficha y el listado avisan y sv9 las omite
+        dejándolo apuntado. Las posiciones son las de la tabla
         (``orden_filas_ficha``), que solo pinta las filas con línea de
         contrato o derivada.
 
@@ -4863,7 +4867,8 @@ class AlbaranReviewRepository:
                 _SQL_FILAS_PARA_APROBAR, {"doc": document_id},
             ).mappings().all()
         ]
-        posiciones: list[int] = []
+        incompletas: list[int] = []
+        completas = 0
         unidad_cambiada: list[int] = []
         sin_descripcion: list[int] = []
         no_cuadran: list[int] = []
@@ -4883,8 +4888,12 @@ class AlbaranReviewRepository:
                 if fila["cantidad_convertida"] is not None
                 else fila["cantidad_albaran"]
             )
-            if q is None or fila["importe_calculado"] is None:
-                posiciones.append(posicion)
+            if es_linea_incompleta(
+                fila["cantidad_albaran"], fila["cantidad_convertida"], fila["importe_calculado"],
+            ):
+                incompletas.append(posicion)
+            else:
+                completas += 1
             if es_linea_a_registrar(fila["importe_calculado"]) and cuadra_linea(
                 q, fila["precio_unitario_final"], fila["descuento_albaran_aplicado"],
                 fila["importe_calculado"],
@@ -4907,6 +4916,8 @@ class AlbaranReviewRepository:
             # (CR3) «Origen ✎» cambió la unidad y nadie ha revisado la cantidad.
             if MOTIVO_UNIDAD_CAMBIADA in motivos_de_json(fila["review_reasons_json"]):
                 unidad_cambiada.append(posicion)
+        # (F-143 R5) Solo si no queda ninguna completa.
+        posiciones = [] if completas else incompletas
         if posiciones or huerfanas or unidad_cambiada or sin_descripcion or no_cuadran:
             raise LineasIncompletasError(
                 document_id, posiciones, huerfanas, unidad_cambiada,

@@ -609,8 +609,11 @@ class LineaBloqueadaError(Exception):
 
 
 class LineasIncompletasError(Exception):
-    """(R20) Hay filas sin cantidad o sin importe: no se aprueba. ``posiciones``
-    son las de la tabla de la ficha (1, 2, ...), las que ve el administrativo.
+    """(R20; F-143 R5) TODAS las filas de la tabla de la ficha están sin
+    cantidad o sin importe: no hay nada que llevar a Sigrid y no se aprueba.
+    ``posiciones`` son las de la tabla de la ficha (1, 2, ...), las que ve el
+    administrativo. Desde F-143 (R4), con alguna fila completa, las
+    incompletas no van aquí: se aprueba con aviso y sv9 las omite.
 
     ``huerfanas`` (decisión del humano del 2026-10-11, O2 de la review de la
     fase 1): filas sin línea de contrato NI derivada. La ficha no las pinta y
@@ -654,9 +657,11 @@ class LineasIncompletasError(Exception):
     def aviso(self) -> str:
         partes = []
         if self.posiciones:
-            partes.append("Líneas sin cantidad o importe: " + ", ".join(
-                str(posicion) for posicion in self.posiciones
-            ))
+            lineas = "línea" if len(self.posiciones) == 1 else "líneas"
+            partes.append(
+                "Ninguna línea tiene cantidad e importe: no hay nada que llevar a "
+                f"Sigrid ({lineas} " + ", ".join(str(p) for p in self.posiciones) + ")"
+            )
         if self.sin_descripcion:
             partes.append("Líneas sin descripción: " + ", ".join(
                 str(posicion) for posicion in self.sin_descripcion

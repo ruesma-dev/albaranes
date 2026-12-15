@@ -153,8 +153,9 @@ def test_f078_r17_junto_a_las_de_f065_y_desde_guardar_y_aprobar(monkeypatch):
         repo.update_document_y_transicion(
             document_id=DOC, payload=MergeDocumentUpdatePayload(approved=True))
 
-    assert error.value.aviso == (
-        "Líneas sin cantidad o importe: 2. Líneas sin descripción: 3, 4")
+    # (F-143 R4, R6) La 2.ª sin importe ya no bloquea (hay completas); las
+    # que no tienen descripción, sí.
+    assert error.value.aviso == "Líneas sin descripción: 3, 4"
     assert documento(motor)["approved"] in (0, False)
 
 

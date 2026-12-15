@@ -2,7 +2,8 @@
 """F-065 · fase 1 · R20–R23: lo que se aprueba es lo que sv9 dará de alta.
 
 - R20: no se aprueba (ficha ni listado) con filas sin cantidad o importe, y se
-  dice cuáles (posición en la tabla de la ficha).
+  dice cuáles (posición en la tabla de la ficha). (F-143 R4, R5) Desde F-143,
+  solo si lo están TODAS: con alguna completa se aprueba con aviso.
 - R21: la ficha avisa (no bloquea) si la suma de las filas no cuadra con la
   de lo leído en el albarán.
 - R22: la ficha sabe cuántas filas manuales descartaría revalorar.
@@ -39,18 +40,23 @@ def _sin_importe(motor, vid):
 # =================================================================== #
 # R20 · no se aprueba con filas sin cantidad o importe
 # =================================================================== #
-def test_f065_r20_aprobar_del_listado_con_una_fila_sin_importe_no_aprueba():
+def test_f065_r20_aprobar_del_listado_con_todas_sin_importe_no_aprueba():
+    # (F-143 R5) Con una sola sin importe ya se aprueba: el rechazo queda
+    # para cuando lo están todas.
     from domain.models.review_models import LineasIncompletasError
 
     motor = construir()
-    _sin_importe(motor, 12)
+    for vid in (11, 12, 13):
+        _sin_importe(motor, vid)
     antes = foto(motor)
 
     with pytest.raises(LineasIncompletasError) as error:
         repositorio(motor).set_approved(document_id=DOC, approved=True, approved_by="ana")
 
-    assert error.value.posiciones == [2]
-    assert error.value.aviso == "Líneas sin cantidad o importe: 2" == str(error.value)
+    assert error.value.posiciones == [1, 2, 3]
+    assert error.value.aviso == (
+        "Ninguna línea tiene cantidad e importe: no hay nada que llevar a Sigrid "
+        "(líneas 1, 2, 3)") == str(error.value)
     assert foto(motor) == antes
 
 
@@ -58,8 +64,12 @@ def test_f065_r20_guardar_y_aprobar_con_filas_sin_cantidad_no_aprueba(monkeypatc
     from domain.models.review_models import LineasIncompletasError
 
     motor = construir()
+    # (F-143 R5) Todas incompletas: sin cantidad la 1.ª y la 4.ª y sin importe
+    # las demás.
     ejecutar(motor, "UPDATE albaran_line_valuations SET cantidad_albaran = NULL, "
              "cantidad_convertida = NULL WHERE id = 11")
+    ejecutar(motor, "UPDATE albaran_line_valuations SET importe_calculado = NULL "
+             "WHERE id IN (12, 13)")
     with Session(motor) as s:
         # Una traída del contrato con la cantidad en blanco (como las de antes).
         linea(s, id=30, merge_line_id=None, line_kind="manual", matched_contrato_line_id=503,
@@ -72,7 +82,9 @@ def test_f065_r20_guardar_y_aprobar_con_filas_sin_cantidad_no_aprueba(monkeypatc
         repo.update_document_y_transicion(
             document_id=DOC, payload=MergeDocumentUpdatePayload(approved=True, numero_albaran="Z"))
 
-    assert error.value.aviso == "Líneas sin cantidad o importe: 1, 4"
+    assert error.value.aviso == (
+        "Ninguna línea tiene cantidad e importe: no hay nada que llevar a Sigrid "
+        "(líneas 1, 2, 3, 4)")
     assert documento(motor)["approved"] in (0, False)
     assert documento(motor)["numero_albaran"] != "Z"
 
@@ -91,6 +103,9 @@ def test_f065_r20_las_filas_que_la_ficha_no_pinta_no_cuentan_ni_numeran():
     from domain.models.review_models import LineasIncompletasError
 
     motor = construir()
+    # (F-143 R5) Todas las visibles incompletas, para que salgan las posiciones.
+    for vid in (11, 12, 13):
+        _sin_importe(motor, vid)
     with Session(motor) as s:
         linea(s, id=29, merge_line_id=None, line_kind="manual", importe_calculado=None)
         linea(s, id=31, merge_line_id=None, line_kind="manual", derived_contrato_line_id=601,
@@ -100,7 +115,7 @@ def test_f065_r20_las_filas_que_la_ficha_no_pinta_no_cuentan_ni_numeran():
     with pytest.raises(LineasIncompletasError) as error:
         repositorio(motor).set_approved(document_id=DOC, approved=True, approved_by="ana")
 
-    assert error.value.posiciones == [4]
+    assert error.value.posiciones == [1, 2, 3, 4]
     assert error.value.huerfanas == 1
 
 
@@ -148,7 +163,9 @@ def test_f065_r20_el_portal_lo_dice_al_aprobar_desde_el_listado(monkeypatch):
     assert respuesta.status_code == 303
     destino = respuesta.headers["location"]
     assert destino.startswith("/documents?approved=pending&")
-    assert "L%C3%ADneas+sin+cantidad+o+importe%3A+3%2C+5" in destino
+    # (F-143 R5) El texto de «todas incompletas».
+    assert "Ninguna+l%C3%ADnea+tiene+cantidad+e+importe" in destino
+    assert "l%C3%ADneas+3%2C+5" in destino
 
 
 def test_f065_r20_el_portal_responde_409_al_guardar_y_aprobar(monkeypatch):
@@ -166,7 +183,8 @@ def test_f065_r20_el_portal_responde_409_al_guardar_y_aprobar(monkeypatch):
         f"/api/documents/{DOC}", json={"approved": True})
 
     assert respuesta.status_code == 409
-    assert respuesta.json()["detail"] == "Líneas sin cantidad o importe: 3, 5"
+    assert respuesta.json()["detail"] == (  # (F-143 R5)
+        "Ninguna línea tiene cantidad e importe: no hay nada que llevar a Sigrid (líneas 3, 5)")
 
 
 # =================================================================== #

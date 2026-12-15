@@ -111,9 +111,11 @@ def test_f106_r16_junto_a_otros_motivos_y_varias_posiciones():
     ejecutar(motor, "UPDATE albaran_line_valuations SET importe_calculado = NULL WHERE id = 11")
     with pytest.raises(LineasIncompletasError) as error:
         _aprobar(motor)
-    assert error.value.posiciones == [1]
+    # (F-143 R4, R6) La 1.ª incompleta ya no bloquea (hay completas) y no
+    # cuenta como «no cuadra»; las que no cuadran, sí.
+    assert error.value.posiciones == []
     assert error.value.no_cuadran == [2, 4]
-    assert error.value.aviso == "Líneas sin cantidad o importe: 1. " + AVISO + "2, 4"
+    assert error.value.aviso == AVISO + "2, 4"
 
 
 def test_f106_r16_el_metafire_de_f065_se_sigue_aprobando():
