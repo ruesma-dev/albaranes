@@ -16,6 +16,8 @@ Pertenencia (qué tablas son propias de sv3 / schema ``albaran_persist``):
     - contratos_cache
     - contrato_cache_lines
     - albaran_altas_sigrid (F-053; DDL en ``phase2_ddl``, la escribe sv9)
+    - proveedor_alias (F-142; DDL y semilla en ``phase2_ddl``; la lee sv3
+      y la escribe sv4, pestaña «Alias»)
 
 NO incluye las tablas de valoración (``albaran_valuations``,
 ``albaran_line_valuations``, ``contrato_lines_derived``): esas son

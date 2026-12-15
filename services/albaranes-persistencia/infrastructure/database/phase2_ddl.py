@@ -63,12 +63,22 @@ Columnas añadidas:
         del merge. La crea sv3 (dueño del schema del merge), la ESCRIBE
         SOLO sv9 (albaranes-alta-sigrid) y la LEE sv4. sv5 no la lee.
         Fechas en VARCHAR(64) ISO UTC, como el resto del merge.
+
+  Tabla nueva proveedor_alias (F-142 · R18, design §7):
+        Pares de CIF de proveedor de Sigrid que son la misma empresa del
+        grupo a efectos de contrato (D3: simétrico, solo directo). Par
+        CANÓNICO (``cif`` < ``cif_alias``, ``ruesma_comun.proveedores.
+        par_canonico``). La LEE sv3 (búsqueda del contrato) y la LEE y
+        ESCRIBE sv4 (pestaña «Alias»). sv5 y sv6 no la leen. Al CREARLA (y
+        solo entonces) se siembra el par de HORMIGONES DEL CORREDOR (D14,
+        decisión del humano): si alguien lo quita, no vuelve.
 """
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 
 from infrastructure.database.session_factory import SessionFactory
 
@@ -176,12 +186,83 @@ _PHASE2_DDL: tuple[str, ...] = (
     "actualizado_at_utc VARCHAR(64))",
     "CREATE INDEX IF NOT EXISTS ix_albaran_altas_sigrid_estado "
     "ON albaran_altas_sigrid (estado)",
+
+    # Alias de proveedor (F-142 · R18, design §7). Sin FK: los CIF son de
+    # Sigrid, no del merge. La semilla va aparte (``SEMILLA_PROVEEDOR_ALIAS``).
+    "CREATE TABLE IF NOT EXISTS proveedor_alias ("
+    "cif VARCHAR(64) NOT NULL, "
+    "cif_alias VARCHAR(64) NOT NULL, "
+    "nombre VARCHAR(255), "
+    "nombre_alias VARCHAR(255), "
+    "creado_por VARCHAR(255), "
+    "creado_at_utc VARCHAR(64) NOT NULL, "
+    "PRIMARY KEY (cif, cif_alias), "
+    "CHECK (cif <> cif_alias))",
 )
+
+#: Tabla de alias de proveedor (F-142).
+TABLA_PROVEEDOR_ALIAS = "proveedor_alias"
+
+#: (F-142 · D14) Par que se siembra al CREAR la tabla: (cif, nombre,
+#: cif_alias, nombre_alias), en orden canónico y con las razones sociales
+#: de Sigrid. Caso real de la obra 0711: la IA lee a la primera y el
+#: contrato CTSU26/0085 está a nombre de la segunda. Son dos CIF de
+#: proveedor (dato público de Sigrid), no un secreto.
+SEMILLA_PROVEEDOR_ALIAS: tuple[tuple[str, str, str, str], ...] = (
+    ("B83814855", "HORMIGONES Y ARIDOS CORREDOR, S.L.",
+     "B84200617", "HORMIGONES DEL CORREDOR, S.L."),
+)
+
+#: Quién figura como autor de la semilla.
+CREADO_POR_SEMILLA = "semilla F-142"
+
+
+def _tabla_alias_existe(session_factory: SessionFactory) -> bool:
+    """¿Existía ``proveedor_alias`` ANTES de este arranque?
+
+    Si no se puede saber, se responde que sí: sin certeza no se siembra
+    (una semilla que vuelve tras quitarla es peor que una que falta, y T14
+    comprueba que está).
+    """
+    try:
+        return inspect(session_factory.engine).has_table(TABLA_PROVEEDOR_ALIAS)
+    except Exception:  # noqa: BLE001 - sin certeza, no se siembra
+        logger.exception(
+            "[svc3-ddl][phase2] no se pudo comprobar si existe %s; "
+            "no se siembra.", TABLA_PROVEEDOR_ALIAS,
+        )
+        return True
+
+
+def _sembrar_proveedor_alias(session) -> None:
+    """Inserta ``SEMILLA_PROVEEDOR_ALIAS`` en la sesión del DDL (R18).
+
+    ``ON CONFLICT DO NOTHING`` cubre dos réplicas que arrancan a la vez con
+    la tabla recién creada: la segunda no tumba su transacción de DDL.
+    """
+    ahora = datetime.now(timezone.utc).isoformat()
+    for cif, nombre, cif_alias, nombre_alias in SEMILLA_PROVEEDOR_ALIAS:
+        session.execute(
+            text(
+                "INSERT INTO proveedor_alias "
+                "(cif, cif_alias, nombre, nombre_alias, creado_por, creado_at_utc) "
+                "VALUES (:cif, :cif_alias, :nombre, :nombre_alias, :por, :at) "
+                "ON CONFLICT (cif, cif_alias) DO NOTHING"
+            ),
+            {
+                "cif": cif, "cif_alias": cif_alias, "nombre": nombre,
+                "nombre_alias": nombre_alias, "por": CREADO_POR_SEMILLA,
+                "at": ahora,
+            },
+        )
 
 
 def apply_phase2_ddl(session_factory: SessionFactory) -> None:
     """Ejecuta los ALTER de fase 2. Llamar después del initialize()
     principal del repositorio (que ya creó las tablas merge)."""
+    # (F-142 · R18) La semilla de alias solo entra si la tabla no existía
+    # antes de este arranque: se mira ANTES de ejecutar el CREATE.
+    alias_existia = _tabla_alias_existe(session_factory)
     with session_factory.create_session() as session:
         try:
             logger.info(
@@ -190,13 +271,21 @@ def apply_phase2_ddl(session_factory: SessionFactory) -> None:
             )
             for stmt in _PHASE2_DDL:
                 session.execute(text(stmt))
+            if not alias_existia:
+                _sembrar_proveedor_alias(session)
+                logger.info(
+                    "[svc3-ddl][phase2] tabla %s creada con la semilla "
+                    "(%d par/es).", TABLA_PROVEEDOR_ALIAS,
+                    len(SEMILLA_PROVEEDOR_ALIAS),
+                )
             session.commit()
             logger.info(
                 "[svc3-ddl][phase2] DDL fase 2 OK. Columnas: "
                 "albaran_documents_merge.review_phase2_*, "
                 "albaran_documents_merge.tipologia*, "
                 "albaran_documents_merge.contratos_busqueda_*, "
-                "albaran_lines_merge.source_phase; tabla albaran_altas_sigrid"
+                "albaran_lines_merge.source_phase; tablas albaran_altas_sigrid "
+                "y proveedor_alias"
             )
         except Exception:
             session.rollback()
