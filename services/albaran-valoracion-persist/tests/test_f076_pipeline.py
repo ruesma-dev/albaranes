@@ -202,7 +202,10 @@ def test_f076_r14_no_contract_persiste_el_sobre_normalizado():
     repo = _Repositorio()
     _pipeline(envelope, repo).run(RunValuationRequest(document_id="doc-f076"))
     cabecera, lineas = _guardado(repo)
-    assert lineas == [] and cabecera.status == "no_contract"
+    # F-133 R6: sin contrato y sin importes ya no es la cabecera vacía, sino la
+    # valoración directa (una fila sin importe); lo que fija F-076 R14 no cambia.
+    assert len(lineas) == 1 and cabecera.status == "no_contract"
+    assert lineas[0].codigo_partida_final == "CI.4.18"
     persistido = json.loads(cabecera.raw_ia_envelope_json)
     assert persistido["context"]["lineas_albaran"][0]["codigo_partida_albaran"] == "CI.4.18"
     assert repo.obras_pedidas == ["doc-f076"]

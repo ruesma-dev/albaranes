@@ -1,9 +1,11 @@
 # application/services/valoracion_directa.py
-"""(F-075) Valoración directa: sin contrato y con importes, manda el albarán.
+"""(F-075, F-133) Valoración directa: sin contrato, manda el albarán.
 
 Decisión del humano (2026-10-15): «si trae importes no hace valorar ni
-contrato, pasa directo». Cuando sv5 devuelve el sobre ``no_contract`` y
-alguna línea de ``context.lineas_albaran`` trae importe LEÍDO
+contrato, pasa directo». Desde F-133 (2026-12-14) también sin importes: «si
+no hay contrato no valorará, pero que se salte ese paso y haga lo demás».
+Cuando sv5 devuelve el sobre ``no_contract`` con al menos una línea en
+``context.lineas_albaran``, traiga o no importe LEÍDO
 (``precio_neto_albaran``, el importe tras descuento sin IVA; sv5 lo manda
 desde F-075 R5 bis), sv6 construye la valoración desde las propias líneas
 del albarán:
@@ -65,12 +67,9 @@ class ValoracionDirectaBuilder:
 
     @staticmethod
     def aplica(envelope: ValuationEnvelope) -> bool:
-        """(R5, R8) ``no_contract`` y alguna línea con importe leído."""
-        if envelope.status != "no_contract":
-            return False
-        return importe_albaran(
-            linea.precio_neto_albaran for linea in envelope.context.lineas_albaran
-        ).trae_importes
+        """(F-133 R6, R14) ``no_contract`` y al menos una línea, traiga o no
+        importes. Sin líneas, el pipeline guarda la cabecera vacía de siempre."""
+        return envelope.status == "no_contract" and bool(envelope.context.lineas_albaran)
 
     def construir(
         self, envelope: ValuationEnvelope, document_id: str,
