@@ -110,10 +110,10 @@ def test_f143_r7_60720_guardar_y_aprobar_aprueba_y_pide_el_alta(monkeypatch):
 # =================================================================== #
 @pytest.mark.parametrize("sql", [
     "UPDATE albaran_line_valuations SET importe_calculado = NULL WHERE id = 12",
-    "UPDATE albaran_line_valuations SET cantidad_albaran = NULL, "
-    "cantidad_convertida = NULL WHERE id = 11",
-    "UPDATE albaran_line_valuations SET cantidad_albaran = NULL, cantidad_convertida = NULL, "
-    "importe_calculado = NULL WHERE id IN (11, 12)",
+    ("UPDATE albaran_line_valuations SET cantidad_albaran = NULL, "
+     "cantidad_convertida = NULL WHERE id = 11"),
+    ("UPDATE albaran_line_valuations SET cantidad_albaran = NULL, cantidad_convertida = NULL, "
+     "importe_calculado = NULL WHERE id IN (11, 12)"),
 ])
 def test_f143_r4_aprobar_del_listado_con_una_completa_aprueba(sql):
     motor = construir()

@@ -19,7 +19,13 @@ from __future__ import annotations
 import json
 
 from test_f065_f1_js import con_node
-from test_f077_guardar_y_aprobar_js import AVISO_GET, AVISO_PINTADO, _correr, _patch, _put
+from test_f077_guardar_y_aprobar_js import (
+    AVISO_GET,
+    AVISO_PINTADO,
+    _correr,
+    _patch,
+    _put,
+)
 
 SIN_SIGRID = "Líneas sin cantidad o importe: 3. No irán a Sigrid."
 SIN_SIGRID_GET = "Líneas sin cantidad o importe: 1, 3. No irán a Sigrid."

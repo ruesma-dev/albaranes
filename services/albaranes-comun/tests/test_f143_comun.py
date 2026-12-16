@@ -13,7 +13,6 @@ Funciones puras: sin red ni BBDD.
 from __future__ import annotations
 
 import pytest
-
 from ruesma_comun.alta_sigrid import (
     es_linea_a_registrar,
     es_linea_incompleta,

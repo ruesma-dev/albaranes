@@ -15,7 +15,6 @@ Puro y con dobles (``f053_fakes``): sin red ni BBDD.
 """
 from __future__ import annotations
 
-from dataclasses import replace
 from datetime import timedelta
 
 from application.alta_sigrid_service import AltaSigridService
@@ -214,7 +213,7 @@ def test_f143_r14_va_delante_de_los_avisos_de_sigrid_api():
 
 
 def test_f143_r14_en_real_queda_en_el_registrado():
-    resultado, sigrid = _procesar(D_60720, ModoAlta.REAL, sigrid=SigridFalso(
+    resultado, _sigrid = _procesar(D_60720, ModoAlta.REAL, sigrid=SigridFalso(
         previa=previa_ok(_validar(D_60720)),
         grabacion=previa_ok(_validar(D_60720), estado="creado"),
     ))

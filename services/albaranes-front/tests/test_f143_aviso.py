@@ -335,11 +335,11 @@ def test_f143_r12_aprobar_del_listado_trae_las_posiciones():
 @pytest.mark.parametrize(("lineas", "alta_pedida", "texto"), [
     ((3,), True, "Documento aprobado. Líneas sin cantidad o importe: 3. No irán a Sigrid."),
     ((), True, "Documento aprobado"),
-    ((), False, "Documento aprobado, pero el alta en Sigrid no se pudo pedir: pulsa "
-                "«Solicitar alta en Sigrid» en la ficha"),
-    ((1, 3), False, "Documento aprobado. Líneas sin cantidad o importe: 1, 3. No irán a "
-                    "Sigrid. Pero el alta en Sigrid no se pudo pedir: pulsa «Solicitar alta "
-                    "en Sigrid» en la ficha"),
+    ((), False, ("Documento aprobado, pero el alta en Sigrid no se pudo pedir: pulsa "
+                 "«Solicitar alta en Sigrid» en la ficha")),
+    ((1, 3), False, ("Documento aprobado. Líneas sin cantidad o importe: 1, 3. No irán a "
+                     "Sigrid. Pero el alta en Sigrid no se pudo pedir: pulsa «Solicitar alta "
+                     "en Sigrid» en la ficha")),
 ])
 def test_f143_r12_el_mensaje_de_vuelta(monkeypatch, lineas, alta_pedida, texto):
     from urllib.parse import parse_qs, urlsplit
