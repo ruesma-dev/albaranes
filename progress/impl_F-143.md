@@ -167,7 +167,7 @@ Todas pasan a verde tras su tarea; los resultados están en «Evidencias».
   - sv1–sv6 y comun en verde (sv4 2617, sv6 706).
   - Raíz: 1 TIMEOUT por carga (`test_mutacion_prueba_de_verdad::test_C_…`). Lanzado aparte: `1 passed in 16.84s`.
   - Cobertura 95,8 %.
-- **Pasada de campaña (final)**: INIT_FINAL
+- **Pasada de campaña (final)**: raíz **3751 passed, 46 skipped**; sv1–sv6 y comun `[OK]` (de caché: código sin cambios desde la pasada del 2026-12-16 23:14–23:33, sv4 2618); `PUERTA COBERTURA` **99,2 %** (121/122); `TAMAÑO` OK; `CARRIL` y `CAPA E2E` N/A; ruff 1532; **1 comprobación fallida: el KO de entorno de sv9** (abajo).
 - **KO de entorno conocido, en todas las pasadas**: `sv9 test_f069_t15_supervivientes.py::test_f069_t15_script_arranca_fuera_de_sv9…`.
   - Error: «ImportError: cannot import name 'falta_de_linea' from 'ruesma_comun.alta_sigrid' (…\albaranes\services\albaranes-comun\…)».
   - Causa: el subproceso, con el env vacío, carga la comun del árbol principal.
@@ -211,7 +211,7 @@ Todas pasan a verde tras su tarea; los resultados están en «Evidencias».
 |---|---|
 | Tests F-143 | 108 passed: comun 31, sv9 22, sv4 55 (incluye 8 con node) |
 | Suites por servicio | sv4 2618 passed · sv6 706 · sv9 1240 + 1 KO de entorno · raíz 3751 + 46 skipped (pasada 1) |
-| Cobertura de líneas cambiadas | COB_FINAL |
+| Cobertura de líneas cambiadas | **99,2 %** (121/122), `PUERTA COBERTURA` |
 | Mutación | 64 generados, 37 evaluados: **35 muertos, 2 supervivientes (equivalentes, justificados), 0 timeouts** (9156 s, 1 worker) |
 | Tiempo de la suite | raíz 16995 s con la máquina sobresuscrita; sv4 375,65 s; sv9 80 s; sv6 25,8 s |
 | Capa e2e | `CAPA E2E: N/A` |

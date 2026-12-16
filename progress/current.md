@@ -15,6 +15,13 @@ Pendiente:
 - `spec_aprobada` en features.json (lo anota el líder).
 - Push de `azure-apps` `b21f5ac` (humano).
 
+**Pasada de campaña (2026-12-17)**:
+- H1–H3 hechos.
+- Mutación: 35 muertos y 2 equivalentes (`progress/mutacion_F-143.md`).
+- La mutación destapó un fallo en el listado; se arregló con un SAVEPOINT (`5a3c8f7e`). Los 4 `except` anteriores de `list_documents` tienen el mismo fallo latente: está fuera de alcance.
+- init.sh: solo el KO de entorno de sv9; cobertura 99,2 %.
+- Aviso de `RUTAS SENSIBLES [evals]` porque H1 tocó un docstring de sv6.
+
 **F-143 · spec escrita (2026-12-15), `spec_ready`, prioridad 0 (fallo en producción, albarán 60720).** Spec en `specs/F-143-lineas-incompletas-no-bloquean/` (rama y worktree `../albaranes-F-143`), informe `progress/spec_F-143.md`. Una fila sin cantidad o sin importe ya no bloquea aprobar: se avisa (ficha, listado, confirmación y `avisos_json` del alta) y sv9 la deja fuera de la petición. Servicios: comun, sv4, sv9; despliegue sv9 ⇒ sv4. **Decisiones abiertas D1–D7** (design §12, todas con (a) recomendada). Las que más pesan: D2 (todas incompletas ⇒ sigue sin aprobarse), D5 (F-118 absorbida sin tocar sv6) y D6 (reabre D3/R28 de F-133, ya aprobada). **P1, hallazgo H1**: en 3 albaranes (60720 incluido) la valoración se rehízo segundos DESPUÉS de aprobar; se propone feature aparte. Worktree con *junctions* `.venv` (raíz y 6 servicios): quitarlas con `cmd /c rmdir` antes de `git worktree remove`.
 
 **F-133 · spec escrita (2026-12-14), pendiente de que el líder la pase a `spec_ready` y el humano decida.** Spec en `specs/F-133-sin-contrato-lineas-a-sigrid/` (rama y worktree `../albaranes-F-133`), informe `progress/spec_F-133.md`. Sin contrato, sv3 publica `q-valoracion` siempre que haya líneas leídas, sv6 abre la valoración directa de F-075 a los albaranes sin importes (una fila por línea, importe nulo, a revisión) y sv4 pinta «Copiar sin casar → Nueva» siempre y deja «Valorar ahora» sin contrato y sin importes. **Decisiones abiertas D1–D8** (design §12, todas con (a) recomendada): dónde nace la copia, importe nulo o 0, aprobar y alta, lo tocado a mano, revalorar con contrato, qué es «sin contrato», albaranes ya en la bandeja y rigor (se propone `critico`; `features.json` dice `estandar`). **P1 y T0 pendientes**: no se pudo consultar la BBDD de producción (sin `PG_*` de Azure en la consola); el caso 1 (`70fe966a-…`) no está diagnosticado con datos. `features.json` no nombra sv3 en `servicios` y la spec lo toca.
