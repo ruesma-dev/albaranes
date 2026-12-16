@@ -288,3 +288,16 @@ def test_f133_pipeline_log_cuenta_las_sinteticas(caplog):
     _valorar(_sobre(_blanca(1, notas_tiempo=NOTAS), _blanca(2, "LADRILLO", tipo_familia="otro", neto=5.0)))
     (mensaje,) = [r.getMessage() for r in caplog.records if "valoración directa" in r.getMessage()]
     assert "con 8 líneas, 1 sin importe, 6 sintéticas" in mensaje
+
+
+def test_f133_r33_s12_va_en_ud_aunque_la_blanca_venga_en_m3_o_tn():
+    # Enmienda de R33 (humano 2026-12-16): su cantidad son contenedores; con contrato también va en UD.
+    for unidad in ("M3", "TN"):
+        _, filas = _construir(_blanca(1, "RCD", unidad=unidad, codigo_ler="170904", volumen_m3=6.0),
+                              familia="residuos")
+        ler = _una(filas, "gestion_residuos")
+        assert (ler.unidad_albaran, ler.unidad_contrato) == ("UD", "UD")
+        assert ler.unidad_categoria == "count"
+        assert ler.derived_contrato_line_record.unidad_medida == "UD"
+        (blanca,) = [f for f in filas if f.line_kind == "from_albaran"]
+        assert blanca.unidad_albaran == unidad                                  # la blanca no cambia

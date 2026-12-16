@@ -62,6 +62,8 @@ MOTIVO_SIN_IMPORTE = "sin_importe_en_albaran"
 MOTIVO_CABECERA_REVISION = "at_least_one_line_requires_review"
 #: (F-133 R33) Motivo de revisión de una sintética de la directa (a importe 0).
 MOTIVO_SINTETICA_SIN_CONTRATO = "sintetica_sin_contrato"
+#: (F-133 R33, humano 2026-12-16) Unidad de la S12: su cantidad son contenedores.
+UNIDAD_CONTENEDORES = "UD"
 #: (R12) Prefijo del motivo «el valorado se aparta del importe del albarán».
 PREFIJO_VALORADO_DISTINTO = "valorado_distinto_de_albaran:"
 
@@ -134,7 +136,8 @@ class ValoracionDirectaBuilder:
         """(F-133 R33, R36) La fila de una sintética sin contrato.
 
         Del DTO: tipo, base, fuente, motivo, rol, descripción y, en S8 y S9,
-        la cantidad (S8 en minutos, unidad ``min`` y categoría ``time``). De la
+        la cantidad (S8 en minutos, unidad ``min`` y categoría ``time``; S12 en
+        ``UD`` y ``count``, humano 2026-12-16). De la
         fila de su blanca: cantidad, unidades, partida final, ``partida_action``
         y descuento. En S12, la cantidad son los contenedores sin contrato
         (``calcular_contenedores_residuos``) o nula con ``RAZON_SIN_CANTIDAD``.
@@ -150,6 +153,8 @@ class ValoracionDirectaBuilder:
         elif dto.modifier_source == "carga_incompleta":
             cantidad = dto.cantidad_override
         elif dto.modifier_source == FUENTE_GESTION_RESIDUOS:
+            # (R33, humano 2026-12-16) En UD, como con contrato: cuenta contenedores.
+            unidad, categoria = UNIDAD_CONTENEDORES, "count"
             contenedores = calcular_contenedores_residuos(contexto_linea=ctx, contrato_lines=[])
             cantidad = (
                 float(contenedores.num_contenedores)

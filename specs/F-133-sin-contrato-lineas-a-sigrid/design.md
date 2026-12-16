@@ -110,8 +110,8 @@ F-106 recalcula y viaja. Revalorar: R17, R34.
   final las de `sinteticas_sin_contrato(...)` y las construye con `_sintetica(dto, fila_blanca, ctx)` (R33): del DTO,
   `line_kind`, `parent_merge_line_id`, `modifier_source`, `modifier_reason`, `rol_linea`, `descripcion_linea` y
   `cantidad_override` (S8, S9, con unidad `min` y categoría `time` en S8); de la fila de la blanca, cantidad, unidades,
-  partida final, `partida_action` y descuento; en S12, la cantidad de `calcular_contenedores_residuos(contexto_linea=
-  ctx, contrato_lines=[])` o nula con `RAZON_SIN_CANTIDAD` (R36); precio nulo (`'neither'`), `importe_calculado=0.0`,
+  partida final, `partida_action` y descuento; en S12, unidad `UD` (humano 2026-12-16) y la cantidad de
+  `calcular_contenedores_residuos(ctx, contrato_lines=[])` o nula con `RAZON_SIN_CANTIDAD` (R36); precio nulo (`'neither'`), `importe_calculado=0.0`,
   `importe_source='calculated'`, derivada `nueva_no_match` y `sintetica_sin_contrato`. `total_lines` y
   `lines_unmatched` cuentan todas las filas (R9). Docstring al día.
 - `application/services/valuation_builder.py`: el cuerpo de `_sinteticas_codigo_faltantes` pasa a la función de módulo

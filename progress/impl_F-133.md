@@ -66,9 +66,11 @@ Suites con `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-133\services\a
 4. **T18**: `alinear_sinteticas` tras `AsignadorPartidaResiduos.anotar`: un residuo sin capítulo pasa de almacén a
    `no_action` y su S12 lo sigue (si no, la S12 quedaba en almacén, contra F-111 / R11). Partida de la derivada de la
    sintética = final de su blanca. `ia_reasoning` de la sintética = `razon_corta` del DTO (determinista).
-5. **S12 y su unidad**: la cantidad son contenedores (R36) pero, como manda R33/design §4, la unidad se hereda de la
-   blanca (p. ej. `M3`). **Para el reviewer/humano**: con contrato la unidad sería la de la línea casada (UD).
-   Está a 0 y no viaja; si se quiere `UD`, es una línea en `_sintetica` y una enmienda de R33.
+5. **S12 y su unidad** (cerrado, humano 2026-12-16): S12 va en **`UD`** y categoría `count` (su cantidad son
+   contenedores; con contrato también va en `UD`), aunque la blanca venga en `M3` o `TN`; la blanca no cambia.
+   `UNIDAD_CONTENEDORES` en `valoracion_directa._sintetica`; R33 y design §4 enmendados. RED:
+   `tests/test_f133_sinteticas.py -k s12_va_en_ud` ⇒ `AssertionError: assert ('M3', 'M3') == ('UD', 'UD')`,
+   `1 failed`; GREEN: sv6 `816 passed in 18.27s`, `tests/test_f133_*.py` `110 passed in 4.69s`.
 
 ## 4. Desviaciones (justificadas)
 

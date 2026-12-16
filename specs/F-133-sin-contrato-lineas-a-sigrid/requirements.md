@@ -72,10 +72,10 @@ R32. (D9 = b, D10 = a) CUANDO sv6 construye la valoración directa, por cada bla
 debe emitir, traiga o no importes, cada sintética «sí» de design §2 bis (S1–S11 en hormigón, S12 en residuos) cuyo
 disparo se lea de esa blanca y de su familia efectiva, sin tarifa ni duplicar otra de la misma base; ninguna «no».
 
-R33. (D11) Cada sintética de R32 debe quedar con `importe_calculado` 0 (no nulo, como F-118), `importe_source=
-'calculated'`, precio nulo, `no_match`, derivada `nueva_no_match` con `codigo_contrato=""` y a revisión con el motivo
-`sintetica_sin_contrato`; hereda de su blanca partida final (o almacén), descuento, unidad y cantidad, salvo las que
-fija la tabla (S8 minutos, S9 m³ que faltan, S12 contenedores de R36). (capa: unit)
+R33. (D11) Cada sintética de R32: `importe_calculado` 0 (no nulo, como F-118), `importe_source='calculated'`, precio
+nulo, `no_match`, derivada `nueva_no_match` con `codigo_contrato=""` y a revisión con `sintetica_sin_contrato`; hereda
+de su blanca partida final (o almacén), descuento, unidad y cantidad, salvo la tabla (S8 minutos, S9 m³ que faltan,
+S12 contenedores de R36, en unidad `UD`: humano 2026-12-16, como con contrato). (capa: unit)
 
 R34. CUANDO se revalora con `force`, una sintética de R32 sin tocar debe sustituirse como cualquier fila automática
 (R17) y una editada debe reaplicarse sobre su pareja (misma blanca y `modifier_source`, F-106). (capa: unit)
