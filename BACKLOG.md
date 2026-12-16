@@ -3,11 +3,13 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **139 features**, 92 abiertas y 47 terminadas. Por columna: 0 en Review, 6 en Blocked, 1 en In progress, 10 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
+Resumen: **139 features**, 92 abiertas y 47 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 10 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
 
 ## Review
 
-_Nada esperando revisión._
+| # | Feature | La tiene | Prioridad | Rigor | Rama |
+|---|---|---|---|---|---|
+| F-142 | Alias de proveedor: si el proveedor leído no tiene contrato en la obra, la búsqueda del contrato en sv3 repite cada paso con su alias (empresa del grupo que factura) y el albarán pasa al alias | humano | 0 | critico | `feature/F-142-alias-proveedor` |
 
 ## Blocked
 
@@ -22,9 +24,7 @@ _Nada esperando revisión._
 
 ## In progress
 
-| # | Feature | La tiene | Prioridad | Rigor | Rama |
-|---|---|---|---|---|---|
-| F-142 | Alias de proveedor: si el proveedor leído no tiene contrato en la obra, la búsqueda del contrato en sv3 repite cada paso con su alias (empresa del grupo que factura) y el albarán pasa al alias | implementer | 0 | critico | `feature/F-142-alias-proveedor` |
+_Ninguna feature en implementación._
 
 ## Spec aprobada
 
@@ -181,7 +181,7 @@ _Nada comprometido._
 
 ### F-142 · Alias de proveedor: si el proveedor leído no tiene contrato en la obra, la búsqueda del contrato en sv3 repite cada paso con su alias (empresa del grupo que factura) y el albarán pasa al alias
 
-estado **en curso** · spec aprobada el 2026-12-15 · prioridad 0 · rigor `critico` · SDD sí · rama `feature/F-142-alias-proveedor`
+estado **en revisión humana** · spec aprobada el 2026-12-15 · prioridad 0 · rigor `critico` · SDD sí · rama `feature/F-142-alias-proveedor`
 
 PETICIÓN DEL HUMANO (2026-12-15): «vamos a poner un alias a proveedores, sino se encuentra contrato del proveedor en la obra que busque su alias, y sino el proceso normal pero despues de un paso repetirlo con el alias». CASO REAL (obra 0711, solo lectura): la IA lee en la cabecera HORMIGONES Y ARIDOS CORREDOR, S.L. (B83814855), sin contrato en la obra; el contrato CTSU26/0085 es de la empresa del grupo que factura, HORMIGONES DEL CORREDOR, S.L. (B84200617). Administración cambió el proveedor a mano en 15 albaranes. QUÉ: tabla proveedor_alias (sv3, DDL, con la semilla B83814855 ~ B84200617 al crearla), pestaña propia «Alias» en sv4 (añadir, editar, quitar y sugerencias de alias por cambios de proveedor a mano repetidos ≥ 3 veces, que confirma una persona); en ContratoEnrichmentService el orden pasa a caché(leído) → caché(alias) → Sigrid(leído) → Sigrid(alias); si sale por el alias, el merge pasa al CIF del contrato (origen alias, motivo proveedor_alias:, nota [ALIAS] Proveedor), que es el que sv9 manda a Sigrid. Spec en specs/F-142-alias-proveedor/, informe progress/spec_F-142.md, decisiones D1–D14 en design §10.
 
