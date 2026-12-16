@@ -34,8 +34,8 @@ seguir haciendo lo de hoy: (a) hit de caché ⇒ contrato copiado, seleccionado,
 `[ACCION REQUERIDA]`, sin buscar. El merge no cambia de CIF en ningún caso. (capa: unit)
 
 R5. MIENTRAS el leído tenga alias, el sistema debe buscar en este orden y parar en el primer paso que dé contratos:
-caché con el leído, caché con cada alias, Sigrid con el leído, Sigrid con cada alias. Con `force_refetch` se saltan
-los dos pasos de caché. (capa: unit)
+caché con el leído, Sigrid con el leído, caché con cada alias, Sigrid con cada alias (el leído siempre gana; orden
+corregido tras review 1, D4). Con `force_refetch` se saltan los dos pasos de caché. (capa: unit)
 
 R6. CUANDO un paso da contratos con el leído, el sistema no debe consultar ningún alias (ni caché ni Sigrid), y el
 resultado debe ser idéntico al de R4. (capa: unit)

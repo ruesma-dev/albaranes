@@ -1099,9 +1099,12 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
     - **Regla pura** en comun (`ruesma_comun.proveedores.alias`): simétrico
       y solo directo (A~B y B~C no dan A~C); nunca un CIF propio (regla 18).
     - **Orden de la búsqueda** (`ContratoEnrichmentService`, las tres rutas
-      del pipeline y el «Volver a buscar»): caché con el leído → caché con
-      cada alias → Sigrid con el leído → Sigrid con cada alias; se para en el
-      primero que da contratos (`force_refetch` se salta la caché). Con
+      del pipeline y el «Volver a buscar»): caché con el leído → Sigrid con
+      el leído → caché con cada alias → Sigrid con cada alias; se para en el
+      primero que da contratos (`force_refetch` se salta la caché). **El
+      leído siempre gana** (orden corregido tras la review 1, humano
+      2026-12-16): una caché del leído sin PDF o fuera de vigencia va a
+      Sigrid con el leído, nunca al alias. Con
       contratos del leído, los alias ni se consultan: cada empresa conserva
       sus contratos en las otras obras. Varios alias con contrato en el mismo
       paso ⇒ ninguno, nota `[AVISO] Alias` con los candidatos y sello

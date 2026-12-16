@@ -33,7 +33,7 @@ Dentro de `enrich_merge_document`, hoy: retirar la selección ajena (F-115) → 
 **Paso A** caché (`find_active_contrato(obra, cif, fecha)`, no con `force_refetch`) → **Paso B** Sigrid
 (`fetch_contratos(cif, obra)`) → PDFs, `replace_contratos`, caché, auto-selección, PDF garantizado → sello.
 
-Con F-142 (R5): **A(leído) → A(alias₁…ₙ) → B(leído) → B(alias₁…ₙ)**. El alias no entra en la resolución de cabecera:
+Con F-142 (R5, corregido tras review 1): **A(leído) → B(leído) → A(alias₁…ₙ) → B(alias₁…ₙ)**; el leído siempre gana. El alias no entra en la resolución de cabecera:
 allí solo se elige un CIF cuando falta o no existe en `prv`, y en el caso real el leído existe (D8).
 
 ## 3. Ficheros
@@ -100,8 +100,8 @@ cif = :c OR cif_alias = :c` con `:c` normalizado; devuelve `ruesma_comun.proveed
 - `_resolver_paso(paso, cifs_alias, consulta) -> tuple[str | None, resultado, list[str]]`: aplica `consulta` a cada
   alias y devuelve `(cif_efectivo, resultado, candidatos)`; con más de un alias con resultado, `cif_efectivo` = None y
   `candidatos` llenos (R11). Una excepción de Sigrid se propaga (R13).
-- `enrich_merge_document`: tras validar CIF y obra, `cifs_alias = self._cifs_alias(...)`. Paso A: leído; si miss,
-  `_resolver_paso("cache", ...)`. Paso B: leído; si vacío, `_resolver_paso("sigrid", ...)`. Ambigüedad ⇒
+- `enrich_merge_document`: paso A con el leído; si miss, paso B con el leído; si vacío, `cifs_alias =
+  self._cifs_alias(...)`, `_resolver_paso("cache", ...)` y luego `_resolver_paso("sigrid", ...)`. Ambigüedad ⇒
   `_avisar_alias_ambiguo` + sello `ninguno` + `return 0`. Con alias ⇒ `_aplicar_alias_safely(doc, leido, efectivo,
   obra, nombre)` ANTES de `replace_contratos`, y desde ahí todas las variables que hoy usan `cif_clean`
   (`get_pdf_paths_for_codigos`, sello, logs) usan `cif_efectivo` (R7, R9). Sin alias aplicado, ni una línea de
@@ -203,7 +203,7 @@ alias, orden de búsqueda, qué proveedor va a Sigrid), commit aparte en `azure-
 | D1 Proveedor del albarán cuando el contrato sale por el alias | (a) pasa al del contrato (alias): sv9 lo manda a Sigrid; lo leído queda en motivo, nota y fila cruda; (b) se conserva el leído y solo se usa el contrato (sigrid-api daría `contrato_no_encontrado` y F-115 retiraría el contrato: habría que cambiar comun, sv4 y sv9) | (a) || (a), humano 2026-12-15 |
 | D2 Dónde viven los alias | (a) tabla `proveedor_alias` en la BBDD `albaranes`, alta y baja en «Proveedores» de sv4; (b) fichero versionado en sv3 (un despliegue por alias); (c) `prv.prvasoide` de Sigrid vía sigrid-api, lo mantiene administración en Sigrid (sin verificar: T0) | (a); el humano pidió la pestaña (P2, enmienda) || (a), humano 2026-12-15 |
 | D3 Simetría | (a) simétrico y solo alias directos (A~B vale en los dos sentidos; A~B y B~C no dan A~C); (b) dirigido leído ⇒ alias | (a) || (a), humano 2026-12-15 |
-| D4 Ámbito | (a) global, protegido por «primero el leído» (`B83814855` conserva sus contratos de 0502/0510/0624); (b) por obra | (a) || (a), humano 2026-12-15 |
+| D4 Ámbito | (a) global, protegido por «primero el leído» (`B83814855` conserva sus contratos de 0502/0510/0624); (b) por obra | (a) || (a), humano 2026-12-15; orden corregido tras review 1 (humano 2026-12-16, opción a) |
 | D5 Varios alias con contrato en el mismo paso | (a) no se aplica ninguno; nota con candidatos; decide el revisor; (b) el primero por CIF | (a) || (a), humano 2026-12-15 |
 | D6 Revisión al aplicar el alias | (a) motivo y nota informativos, sin subir `review_required` (el alias lo dio de alta una persona); (b) a revisión, como F-062 | (a) || (a), humano 2026-12-15 |
 | D7 Combo «Elegir proveedor» de la ficha | (a) sin cambios: el proveedor con contrato ya sale con «Solo de la obra»; (b) marcar alias en la lista | (a) || (a), humano 2026-12-15 |
