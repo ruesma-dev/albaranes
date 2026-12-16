@@ -212,7 +212,7 @@ def test_f075_r8_sin_ningun_importe_no_aplica():
 # ------------------------------------------------------------------ #
 # R9 · completa ⇒ «valorada»; parcial ⇒ no
 # ------------------------------------------------------------------ #
-def test_f075_r9_completa_esta_valorada_y_parcial_no():
+def test_f075_r9_completa_y_parcial_valoradas_sin_importes_no():
     cab, lineas = _construir(_linea(1, neto=10.0), _linea(2, neto=5.0))
     assert esta_valorado(cab.status, [l.importe_calculado for l in lineas]) is True
     # F-143 R3: con alguna fila con importe ya es «valorada»; sin ninguna, no.
@@ -299,7 +299,7 @@ def test_f075_pipeline_no_contract_con_importes_persiste_la_valoracion_directa()
     assert esta_valorado(cabecera.status, [l.importe_calculado for l in lineas]) is True
 
 
-def test_f075_pipeline_no_contract_parcial_no_queda_valorada():
+def test_f075_pipeline_no_contract_parcial_queda_valorada():
     envelope = _sobre(_linea(1, neto=100.0), _linea(2, precio=3.0, importe=6.0))
     repo = _Repositorio()
     resultado = _pipeline(envelope, repo).run(RunValuationRequest(document_id=DOC))

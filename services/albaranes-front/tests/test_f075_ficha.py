@@ -199,7 +199,7 @@ def test_f075_r9_valoracion_directa_completa_se_aprueba():
     assert repositorio(motor).set_approved(document_id=DIRECTA, approved=True, approved_by="ana") is True
 
 
-def test_f075_r9_valoracion_directa_parcial_no_se_aprueba():
+def test_f075_r9_valoracion_directa_sin_ningun_importe_no_se_aprueba():
     # F-143 R3 sustituye la regla: con alguna fila con importe es «valorada»
     # (la fila sin importe se aprueba con aviso y no va a Sigrid); solo sin
     # ningún importe sigue sin poderse aprobar.
