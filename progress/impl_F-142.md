@@ -9,8 +9,8 @@ Rama `feature/F-142-alias-proveedor` (worktree `../albaranes-F-142`), desde `8e5
   `distancia_edicion` sube de sv3 a `proveedores.identificador` y sv3 la reexporta (R27).
 - **sv3**: tabla `proveedor_alias` en `_PHASE2_DDL` con la semilla Corredor SOLO si la tabla no existía en ese
   arranque (R18); repositorio de alias y puerto (R19); `aplicar_alias_proveedor` y depuración de
-  `proveedor_alias:` (R8, R15); `ContratoEnrichmentService` busca caché(leído) → caché(alias) → Sigrid(leído) →
-  Sigrid(alias), pasa el merge al alias ANTES de guardar contratos y sella con el CIF efectivo (R5–R14);
+  `proveedor_alias:` (R8, R15); `ContratoEnrichmentService` busca caché(leído) → Sigrid(leído) → caché(alias) →
+  Sigrid(alias) (orden de la review 1, §10), pasa el merge al alias ANTES de guardar contratos y sella con el CIF efectivo (R5–R14);
   inyección en `composition.py` y `api/app.py` (R16, R17).
 - **sv4**: pestaña «Alias» (`/alias`, entrada del menú tras «Proveedores»): listado, alta, «Editar» en un
   `<details>`, «Quitar» con confirmación nativa y sugerencias con «Confirmar» (R20–R28); `ALIAS_SUGERENCIA_MIN`.
@@ -22,21 +22,13 @@ T10 `e08f2d98`, T11 `6e763582`.
 
 ## 2. Ficheros
 
-- comun: `ruesma_comun/proveedores/alias.py` (nuevo), `proveedores/__init__.py`, `proveedores/identificador.py`,
-  `ruesma_comun/__init__.py` y `pyproject.toml` (0.15.0), `tests/test_f142_alias.py` (nuevo),
-  `tests/test_f117_equivalentes_partida.py` (versión «desde 0.14.0», como hizo F-141).
-- sv3: `application/services/contrato_enrichment_service.py`, `application/services/similitud_proveedor.py`,
-  `domain/models/header_resolution_models.py`, `domain/ports/contrato_merge_repository_port.py`,
-  `domain/ports/proveedor_alias_port.py` (nuevo), `infrastructure/database/phase2_ddl.py`,
-  `infrastructure/database/schema_contribution.py` (docstring), `infrastructure/database/sqlalchemy_albaran_repository.py`,
-  `infrastructure/database/sqlalchemy_proveedor_alias_repository.py` (nuevo), `interface_adapters/composition.py`,
-  `interface_adapters/api/app.py`; tests `f142_dobles.py`, `test_f142_caracterizacion.py`,
-  `test_f142_repositorio.py`, `test_f142_alias_busqueda.py` (nuevos).
-- sv4: `application/services/proveedor_alias_service.py`, `domain/models/alias_models.py`,
-  `infrastructure/database/proveedor_alias_repository.py`, `templates/alias.html` (nuevos);
-  `interface_adapters/web/app.py`, `templates/base.html`, `config/settings.py`; tests `f142_bbdd.py`,
-  `test_f142_alias_pagina.py` (nuevos).
-- `docs/ARCHITECTURE.md`, `progress/current.md`, `harness/features.json`, `BACKLOG.md`, la spec (Decidido y tasks).
+Lista completa: `git diff --stat 573a3e1a..feature/F-142-alias-proveedor`. Nuevos: comun `proveedores/alias.py`;
+sv3 `domain/ports/proveedor_alias_port.py`, `infrastructure/database/sqlalchemy_proveedor_alias_repository.py`; sv4
+`application/services/proveedor_alias_service.py`, `domain/models/alias_models.py`,
+`infrastructure/database/proveedor_alias_repository.py`, `templates/alias.html`; tests `test_f142_*` y los dobles
+`f142_dobles.py` (sv3) y `f142_bbdd.py` (sv4). Modificados: `contrato_enrichment_service.py`, `phase2_ddl.py`,
+`sqlalchemy_albaran_repository.py`, el arranque de sv3 y sv4, `base.html`, `settings.py`, comun 0.15.0 y el test de
+versión de F-117 («desde 0.14.0», como F-141), `docs/ARCHITECTURE.md` y la spec.
 
 ## 3. Decisiones de diseño y desviaciones (justificadas)
 
@@ -138,33 +130,22 @@ Comando: `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-142\services\alb
 1. Raíz: `1 failed, 2058 passed, 18 skipped in 1677.54s`. El único rojo es
    `tests/test_f059_ejecucion.py::test_f059_r9_timeout_mata_el_arbol_y_no_es_rojo` (máquina cargada: había otras
    ramas en paralelo). Aparte: `python -m pytest tests/test_f059_ejecucion.py` → `98 passed in 33.93s`.
-2. sv3: `1 failed, 394 passed` y para (`-x`). El rojo es
-   `test_f052_t19_script_arranca_como_script_desde_otra_carpeta`, **artefacto del worktree**: el test quita
-   `PYTHONPATH` y lanza el script con el python del `.venv` (junction al árbol principal), cuya comun editable es la
-   de `dev`, sin `distancia_edicion` (`ImportError ... albaranes\services\albaranes-comun\ruesma_comun\proveedores`).
-   En `dev` sin F-142 pasa; tras la fusión (comun 0.15.0 en el árbol principal) pasará. Reproducido a mano:
-   `cd %TEMP%; python services\albaranes-persistencia\scripts\verificar_f052_proveedores_obra.py --obra 12` →
-   mismo `ImportError`. Con ese único test fuera, la suite entera con la orden de init.sh bajo coverage:
-   `1680 passed, 1 deselected in 84.39s`.
-3. `PUERTA COBERTURA` en KO (69,9 %): consecuencia del punto 2. Al parar en el test 395, el `coverage.json` de sv3
-   no tenía los tests de F-142. Rehecho el `coverage.json` de sv3 con la suite completa (punto 2) y relanzado
-   `python -m harness.cobertura --config harness/rigor.json`:
-   **`PUERTA COBERTURA: 95.4% de 482 líneas cambiadas cubiertas (460/482, umbral 90% (del nivel critico))`**.
+2. sv3: `1 failed, 394 passed` y para (`-x`) en `test_f052_t19_script_arranca_como_script_desde_otra_carpeta`,
+   **artefacto del worktree**: quita `PYTHONPATH` y lanza el script con el `.venv` (junction al árbol principal), cuya
+   comun editable es la de `dev`, sin `distancia_edicion`. Pasará tras la fusión. Sin él: `1680 passed, 1 deselected`.
+3. `PUERTA COBERTURA` 69,9 %, por el 2 (el `coverage.json` de sv3 paró en el test 395). Rehecho con la suite
+   completa: **`PUERTA COBERTURA: 95.4% (460/482, umbral 90%)`**.
 
 Resto en verde: sv1 514, sv2 586, sv4 2618, sv5 149, sv6 706, sv9 1219, comun 1516 (+5 skipped); `PUERTA TAMAÑO`
 (requirements 143/150, design 216/250, impl 161/220); `PUERTA CARRIL` N/A (critico); `CAPA E2E` N/A; rama correcta.
 **Para el líder**: el verde formal de init.sh llegará en `dev` tras la fusión (o con la comun del worktree
 instalada en un `.venv` propio); conviene repetirlo allí.
 
-## 7. Verificaciones MANUAL pendientes (no ejecutadas; comandos exactos)
+## 7. MANUAL pendientes y qué queda fuera
 
-T0 (opcional), T13, T14, T15 y T16, con su comando exacto, en `progress/current.md` (entrada de F-142, H3). T12
-(mutación `critico`) va en la pasada de campaña, tras el APPROVED.
-
-## 8. Qué queda fuera y qué falta
-
-- Fuera (spec §E): sv9, sigrid-api, sv5, sv6; resolución sin CIF (D8); combo de la ficha (D7); F-144.
-- Falta: review, T12 (mutación), T13–T16 MANUAL y el push del humano (rama y `azure-apps` `dfac06eb`, `d0a9878`).
+T0 (opcional), T13, T14, T15 y T16, con su comando exacto, en `progress/current.md` (entrada de F-142, H3). Fuera
+(spec §E): sv9, sigrid-api, sv5, sv6, resolución sin CIF (D8), combo de la ficha (D7), F-144. Falta: T13–T16 y el
+push del humano (rama y `azure-apps` `dfac06eb`, `d0a9878`).
 
 ## 9. Evidencias
 
@@ -174,7 +155,7 @@ T0 (opcional), T13, T14, T15 y T16, con su comando exacto, en `progress/current.
 | Tests de F-142 | comun 27, sv3 73 (8 de caracterización + 28 de repositorio + 37 de búsqueda), sv4 56 |
 | Cobertura de líneas cambiadas | **95,4 %** (460/482, umbral 90 % de `critico`), con el `coverage.json` de sv3 completo (§6.3) |
 | Sin cubrir (22) | `composition.py` y `api/app.py` (6 + 6, sin tests en el arranque real; R17 los comprueba leyendo el fuente); `contrato_enrichment_service.py` 7 (ramas de log/except de `_nombre_leido` y `_aplicar_alias_safely`); `phase2_ddl.py` 3 (`_tabla_alias_existe` con error ⇒ no siembra); sv4 10 (ramas de error del repositorio y del servicio) |
-| Mutación | **PENDIENTE de la pasada de campaña** (T12, `python -m harness.mutacion --feature F-142`, tras el APPROVED) |
+| Mutación | **100 mutantes, 84 muertos, 16 supervivientes** (0 timeouts, 8151,9 s): 13 cazados con tests nuevos y 3 equivalentes; ver §11 y `progress/mutacion_F-142.md` |
 | Tiempo de las suites | raíz 1677,5 s (cargada); sv3 84,4 s; sv4 724,8 s (en init) / 434,9 s (sola); comun 176,0 s |
 | Capa e2e | N/A (`CAPA E2E: N/A`, ningún servicio declara el bloque e2e) |
 
@@ -217,3 +198,23 @@ T0 (opcional), T13, T14, T15 y T16, con su comando exacto, en `progress/current.
   ```
   GREEN: `test_f142_*` 79 passed; sv3 `1686 passed, 1 deselected`. Regla 30, R5, design §2/§5 y D4 alineados.
 - init.sh (HEAD `6517160d`): exit 1 con los 3 rojos conocidos: raíz `f059_r7` por tiempo (aparte `98 passed`), sv3 `f052_t19` (artefacto; sv3 sin él bajo coverage `1686 passed, 1 deselected`) y, por eso, la cobertura; rehecha: **`PUERTA COBERTURA: 94.4% (475/503)`**. sv4 2620 passed; resto verde; `PUERTA TAMAÑO` OK; `CAPA E2E` N/A.
+
+## 11. Pasada de campaña (T12, 2026-12-16)
+
+- `python -m harness.mutacion --feature F-142 --con-seleccion` sobre `6f300d5` (aprobado), 4 workers, con
+  `PYTHONPATH=../albaranes-comun` (relativa: cada worker importa la comun de SU worktree; con la absoluta, los
+  mutantes de comun se habrían juzgado contra la comun sin mutar) y `PYTEST_ADDOPTS=--deselect …test_f052_t19_…`: la
+  primera campaña abortó con la línea base de sv3 roja por ese artefacto (§6.2). Resultado: **100 mutantes, 84
+  muertos, 16 supervivientes, 0 timeouts**. Informe completo, con el análisis de cada uno: `progress/mutacion_F-142.md`.
+- **13 huecos reales, cerrados con tests nuevos** (`dc158c70`), cada uno reproducido a mano (mutación aplicada ⇒ el
+  test cae; revertida ⇒ verde): propios vacío ≠ `None` (comun y sv4), `n_min` por defecto y explícito 0, modelos
+  inmutables (×3), POST de alias fuera del OpenAPI (×3), línea de arranque con el puerto, rama «alias de caché sin
+  copiar y Sigrid falla» y `has_table` que falla ⇒ no se siembra. **3 equivalentes**: `:362`, `:731`, `:806`.
+  Ningún cambio de código de producción.
+- **RM7**: bajar `_aplicar_alias_safely` por debajo de `replace_contratos` (a mano) hace caer 4 tests de F-142
+  (`r7_por_sigrid_aplica_el_alias_antes_de_persistir…`, `r7_fallo_aplicando_el_alias_no_deja_contratos_ajenos`,
+  `r10_caso_real_sintetico…[False]` y `[True]`): `4 failed, 75 passed`. No hace falta test nuevo.
+- No se repitió la campaña con `--incremental`: el delta borra líneas de tests (orden de imports de ruff), así que
+  la herramienta exige una campaña completa (otras ~2 h 15 min con la máquina cargada). Las 13 muertes están
+  reproducidas a mano. Fila nueva en `progress/inventario_mutacion_F-039.md` (la pide `test_f039_r2`).
+- init.sh: INIT_CAMPANA
