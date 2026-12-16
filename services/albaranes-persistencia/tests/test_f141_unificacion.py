@@ -654,3 +654,15 @@ def test_f141_h4_r29_un_documento_sin_su_contrato_aborta_sin_cambios(caso, monke
     codigo, salida = _correr(caso, "--aplicar", "--confirmo", "unificar")
     assert codigo == 1 and "ABORTADO: (6)" in salida, salida
     assert _estado(caso) == antes
+
+
+# ------------------------------------------------------------------ #
+# O1 de la review 2 · el --dry-run no deja tablas f141_respaldo_*
+# ------------------------------------------------------------------ #
+def test_f141_o1_dry_run_no_deja_respaldo(caso):
+    codigo, salida = _correr(caso)
+    assert codigo == 0 and salida.rstrip().endswith("ROLLBACK (dry-run)"), salida
+    _, salida = _correr(caso, "--recuentos")
+    assert "Respaldo: ninguna tabla f141_respaldo_*" in salida
+    codigo, salida = _correr(caso, "--aplicar", "--confirmo", "unificar")
+    assert codigo == 0, salida

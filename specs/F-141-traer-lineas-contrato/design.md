@@ -127,7 +127,7 @@ código de sv6 y sv9, la caché, `selected_contrato_codigo`, `update_line_concil
 - `services/albaranes-persistencia/scripts/unificar_contratos_f141.py` (infrastructure; `print` permitido en scripts):
   conexión con las `PG_*` de la consola, como `bloq.ps1`, que rechaza un host que no sea el esperado. Pasos, en UNA
   transacción:
-  0. `SET LOCAL lock_timeout = '10s'`, DDL de §2 (`IF NOT EXISTS`) y, tras él (H2), `LOCK TABLE` de las dos tablas,
+  1. `SET LOCAL lock_timeout = '10s'`, DDL de §2 (`IF NOT EXISTS`) y, tras él (H2), `LOCK TABLE` de las dos tablas,
      los vínculos y `albaran_line_valuations` `IN SHARE ROW EXCLUSIVE MODE` (sin cerrojo, aborta y se reintenta).
   2. Recuentos «antes» (con los huérfanos), la foto `fila → ctrpro`, cabeceras, líneas y huérfanos ⇒ `planificar`.
   3. Respaldo `f141_respaldo_*`: cabeceras, líneas, remapeo, todos los vínculos de antes y los nuevos (H1, H4).

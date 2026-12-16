@@ -58,9 +58,18 @@ def motor(tmp_path) -> Any:
     # (H3 de la review 1) Claves ajenas activas en cada conexión, como en
     # PostgreSQL: el CASCADE de los vínculos y de las líneas y el SET NULL de
     # ``matched_contrato_line_id`` se ejercen de verdad.
+    # (O1 de la review 2) DDL transaccional, como en PostgreSQL: pysqlite no
+    # abre transacción con un ``CREATE TABLE`` y lo confirma solo, así que un
+    # ``--dry-run`` dejaba las tablas f141_respaldo_*. La receta de SQLAlchemy:
+    # sin el BEGIN implícito del driver y con un BEGIN explícito.
     @event.listens_for(engine, "connect")
     def _claves_ajenas(dbapi, _registro) -> None:
+        dbapi.isolation_level = None
         dbapi.execute("PRAGMA foreign_keys=ON")
+
+    @event.listens_for(engine, "begin")
+    def _begin(con) -> None:
+        con.exec_driver_sql("BEGIN")
 
     Base.metadata.create_all(engine)
     with engine.begin() as con:
