@@ -218,3 +218,10 @@ N/A; E2E N/A; aviso RUTAS SENSIBLES [evals] (las lanza el líder). Condición 2 
 | Mutantes | Campaña de D8 (2026-12-13, solo `postventa.py`, `--ficheros`): 20 generados, 13 evaluados (completa), 12 muertos, 1 superviviente (`postventa.py:71`) que desde `50cece62` está **muerto por el test de frontera** `test_f137_t8_frontera_fuera_del_dominio_no_es_equivalente` (§9), 0 timeouts, 1006,7 s. Campaña de 2026-12-12 (diff de la rama): 22/15/13, 2 equivalentes pendientes de aceptación humana (`postventa.py:75` y `:124`). `progress/mutacion_F-137.md` |
 | Tiempo de la suite | raíz 2422,2 s (con cobertura); servicios 182,9 + 97,0 + 105,5 + 539,7 + 159,1 + 79,4 + 53,2 + 178,9 s (§9) |
 | Capa e2e | N/A: ningún requisito `(capa: e2e)`; `CAPA E2E: N/A (ningún servicio declara el bloque e2e)` |
+
+## Condición 1 de la review 4 (R17), medida por el líder el 2026-12-17
+
+Decisión del humano (2026-12-16): «ok a todo» ⇒ (a) y (c) medidas, (b) aceptada (dev del 15-12 y rama del 16-12, mismos modelos y banco).
+- (a) IA1 en FER-002 y RES-013, 2 pasadas sobre `b8c524e3`: FER-002 1 y 0 críticos (fecha nula en 1 de 2: ruido); RES-013 1 y 1, el número de albarán, el mismo fallo que da dev. Sin efecto de F-137.
+- (c) `comparar_obra` con el prompt nuevo (rama `b8c524e3` frente a dev `8f1e66da`), 1 repetición de los 6 de residuos: **ningún caso sale VAR ni POSTV2** en ninguna variante; las diferencias son obra real frente a nula, la misma inestabilidad que dev tiene consigo mismo en la medición del 15-12 (6 de 6 inestables).
+Informes sin valores en el scratchpad del líder (`t11_F-137/informes/evals_F-137-r17a-r*.md`, `comparar_obra_F-137_r17c.md`).
