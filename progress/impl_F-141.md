@@ -143,32 +143,73 @@ tiene en T13). Tres expectativas mías erróneas se corrigieron tras la primera 
 
 ## Verificaciones MANUAL pendientes (comandos exactos; nada ejecutado)
 
-- **T17 (líder, local)**: con la copia local de la BBDD (el `pg_dump` lo saca el humano, nunca al repo) y las
-  `PG_*` de esa copia en la consola, desde la raíz:
-  `python services\albaranes-persistencia\scripts\unificar_contratos_f141.py --host <PG_HOST> --dry-run`,
-  luego `… --aplicar --confirmo unificar` y otra vez `… --aplicar --confirmo unificar` (debe decir «Nada que
-  unificar»). Después sv4 con Azurite y el caso 12781 en Chrome. Resultado en `progress/manual_F-141.md`.
-- **T18 (humano)**: `.\infra\deploy.ps1 -Only sv3`, `.\infra\deploy.ps1 -Only sv5`, `.\infra\deploy.ps1 -Only
-  sv4`, cada uno seguido de `.\infra\check_deploy.ps1`.
-- **T19 (líder, solo lectura)**: documentos nuevos con vínculos y sin copias nuevas; ficha de `4a917048-…`.
-- **T20 (humano, P4: por la noche, fuera de horario de revisión, tras un día de fase 1 sin incidencias)**, con
-  las `PG_*` de Azure en la consola: `… --host <PG_HOST> --dry-run`; si el líder ve los recuentos bien,
-  `… --host <PG_HOST> --aplicar --confirmo unificar` (debe acabar en `COMMIT` y «Controles de R29: OK»).
-- **T21 (líder, solo lectura)**: `… --host <PG_HOST> --recuentos` → 0 copias, 0 `ctrpro` repetidos, mismas
-  filas casadas.
-- **Fase 3 (T22, T26–T27) y T23, T24**: fuera de esta entrega. T24: `… --borrar-respaldo --confirmo unificar`.
-- **Push** (lo hace el humano): esta rama; y en `azure-apps`, `git pull` y luego `git push` (commit `4080d73`).
+Las órdenes exactas de T17–T21 y T24, con `--host <PG_HOST>`, están en `progress/current.md` (H6 de la review 1).
+T20 se lanza de noche (P4), tras un día de fase 1 sin incidencias. Fase 3 (T22, T26–T27) y T23: fuera de esta
+entrega. **Push** (lo hace el humano): esta rama; y en `azure-apps`, `git pull` y luego `git push` (`4080d73`).
+
+## Corrección tras review 1 (2026-12-16)
+
+Un commit por hallazgo, con el RED antes del GREEN (`python -m pytest -q --tb=line tests/test_f141_unificacion.py -k hN`
+en sv3, con PYTHONPATH a comun). Trazas completas en el scratchpad, `red/H1.txt`, `red/H2.txt`, `red/H4.txt`, `red/H5.txt`.
+
+- **H3** (`162448a5`): `tests/f141_bbdd.py:motor()` activa `PRAGMA foreign_keys=ON` en cada conexión, y
+  `albaran_line_valuations.matched_contrato_line_id` lleva su FK `ON DELETE SET NULL`. Los 57 `test_f141_*` de
+  sv3 siguen en verde con las cascadas activas.
+- **H1** (`64f164ff`): `planificar` reapunta a la canónica todo vínculo existente a una copia que se borra; el
+  respaldo guarda `albaran_documento_contratos` ENTERA (`f141_respaldo_vinculos`) y, aparte, los vínculos nuevos
+  (`f141_respaldo_vinculos_nuevos`); `--restaurar` borra los nuevos que no estaban y repone los que cayeron por
+  CASCADE. Control (5) de R29: los vínculos de después son exactamente los de antes reapuntados más los nuevos.
+  RED (4 de 5 fallaban; el 5.º, «vínculo a la canónica no es cambio», ya pasaba):
+  ```
+  E   AssertionError: assert {('dA', 2), ('dB', 2)} == {('dA', 2), (...2), ('dX', 2)}
+  E   AssertionError: assert {'document_id': 'doc-fase-1', 'contrato_id': 3} in [{'document_id': 'doc-12781', … 'doc-otro-aprobado', 'contrato_id': 3}]
+  E   AssertionError: assert {'contratos':...vinculos': []} == {'contratos':...rato_id': 4}]}   (restaurar)
+  E   assert (0 == 1)                                                                          (control 5)
+  4 failed, 1 passed, 26 deselected
+  ```
+  La prueba del reviewer (`scratchpad/f141/vinculo_perdido.py`) acaba ahora con `dA → 2`, `dB → 2` y `dX → 2`.
+- **H2** (`2f5f26f5`, `f1de86a5`): `_ddl` antes de `_bloquear`; el `lock_timeout` de 10 s se fija antes del DDL.
+  RED: `AssertionError: assert ['_bloquear', '_ddl'] == ['_ddl', '_bloquear']` (1 failed, 1 passed: sin la
+  tabla, SQLite no pasa por el `LOCK`, así que el segundo test solo cubre que se crea y unifica).
+- **H5** (`55b813a6`): un test parametrizado estropea tras `_aplicar_plan` lo que mira cada control (2), (3) y
+  (4), y exige `ABORTADO: (n)`, `ROLLBACK` y la BBDD intacta. RED: el (4) salía como `IntegrityError: UNIQUE
+  constraint failed: albaran_contrato_lines_merge.sigrid_ide`, porque el índice único se creaba antes de los
+  controles. Ahora los controles van antes de `_crear_indices`, y el (4) aborta con su nombre (de 1 failed, 2 passed a 3 passed).
+- **H4, primera parte** (`cba1eb03` y `0f9086de`, que corrige un paréntesis de más del primero, entrado con sus
+  tests en rojo): los recuentos (`--dry-run`, ANTES y DESPUÉS, y `--recuentos`) incluyen «documentos con contrato
+  seleccionado sin su contrato»: con `selected_contrato_codigo` y sin contrato de ese código, ni copia propia ni
+  vínculo. RED: los dos tests fallaban porque la línea no existía. En sv4, `test_f115_r12_contrato_compartido_sin_vinculo_ni_copia_ya_no_se_ve`
+  cubre el caso de forma explícita: la ficha no lista el contrato ni ofrece líneas (R16).
+- **H4, segunda parte** (`98acd07a`; «H4: enlazar huérfanos (humano 2026-12-16)»): `planificar(…, huerfanos=)`
+  vincula cada huérfano al canónico de su código + CIF + obra (CIF sin espacios y en mayúsculas, obra con
+  `normalizar_codigo_obra`, como sv3 al buscar en Sigrid). Sin canónico o con varios no se vincula: el script
+  cuenta («huérfanos sin contrato canónico» / «con varios canónicos») y lista `doc (código)` y los ids candidatos,
+  sin importes. Esos vínculos van en `plan.vinculos`: entran en `f141_respaldo_vinculos_nuevos` y `--restaurar` los
+  quita. Control (6) de R29: tras aplicar, los documentos sin su contrato son justo los no vinculables (que los
+  vinculados lo estén ya lo exige el 5). RED (`-k h4`): `8 failed, 2 passed` (`ImportError: cannot import name
+  'Huerfano'`; `{'document_id': 'doc-huerfano', 'contrato_id': 3} in [...]`; `'  huérfanos sin contrato canónico: 1'
+  in 'ANTES…'`; el recuento DESPUÉS seguía en 1); las 2 que pasaban, restaurar e idempotencia, no podían fallar
+  sin enlace. GREEN: 46 passed. En sv4, `test_f141_h4_el_huerfano_enlazado_por_la_migracion_ve_su_contrato` (el
+  estado que deja el script ⇒ la ficha lista el contrato y sus líneas; no hay RED: la lectura por vínculo ya
+  existía). Spec: R25, R29 y `design.md` §6 enmendados (149/150 y 250/250).
+- **H6** (`3e58445e`): `--host <PG_HOST>` en las órdenes de T20 y T24 de `tasks.md`; `current.md` sin el párrafo
+  de `spec_ready` y con las verificaciones MANUAL.
+- **H8**: sin cambiar. Alinear el fallback local de sv4 con el orden de sv3 no es una línea (son dos consultas y
+  `MAX(id)` pasa a `ORDER BY … LIMIT 1`), y H1 ya reapunta en la migración cualquier vínculo a una copia no
+  canónica. **H7, H9 y H10**: notas, sin cambios.
 
 ## Evidencias
 
-Resultado real de `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-141\services\albaranes-comun bash
-harness/init.sh` (2026-12-15, máquina cargada con otras ramas en paralelo), **exit 0**:
+`PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-141\services\albaranes-comun bash harness/init.sh` tras la
+corrección (2026-12-16, HEAD `98acd07a`): **exit 1 solo por la suite raíz**, que paró con `-x` en el test de tiempo
+`test_f059_r9_timeout_mata_el_arbol_y_no_es_rojo` (`assert not _vivo(nieto)`, máquina cargada). Lanzado aparte,
+`tests/test_f059_ejecucion.py`: **98 passed**; y la raíz entera sin ese test: **3750 passed, 46 skipped, 1 deselected**.
 
 | Evidencia | Valor medido |
 |---|---|
-| Tests ejecutados | raíz 3751 passed + 46 skipped (47 min 12 s); 514 passed (1 min 51 s); sv3 1665 passed (2 min 0 s); sv4 2600 passed, 1 warning (11 min 51 s); sv5 154 passed (59 s); 706 passed (45 s). 0 fallos |
-| Cobertura de líneas cambiadas | `[OK] PUERTA COBERTURA: 91.9% de 618 líneas cambiadas cubiertas (568/618, umbral 90% (del nivel critico)…)` |
-| Tamaño | `[OK] PUERTA TAMAÑO: F-141 dentro de los topes (requirements 146/150, design 250/250, impl 164/220)` |
+| Tests ejecutados | raíz 3750 passed + 46 skipped (46 min 37 s, aparte) y f059 98 passed; sv3 1685 passed (3 min 12 s); sv4 2602 passed, 1 warning (12 min 1 s); sv1, sv2, sv5, sv6, sv9 y comun en verde por caché (sin cambios desde su verde del 2026-12-16). 0 fallos de F-141 |
+| Cobertura de líneas cambiadas | `[OK] PUERTA COBERTURA: 92.9% de 676 líneas cambiadas cubiertas (628/676, umbral 90% (del nivel critico)…)` |
+| Tamaño | `[OK] PUERTA TAMAÑO: … (requirements 149/150, design 250/250, impl 218/220, review 140/140)`; 220/220 tras cerrar «Evidencias» |
 | Carril / rutas sensibles | `PUERTA CARRIL: N/A (nivel critico)` · `PUERTA RUTAS SENSIBLES [evals]: N/A` |
 | Capa e2e | `[OK] CAPA E2E: N/A (ningún servicio declara el bloque e2e)` |
 | Mutantes | **No lanzada todavía** (T16): según `implementer.md` va en la pasada de campaña, tras el APPROVED del reviewer: `python -m harness.mutacion --feature F-141` → `progress/mutacion_F-141.md`, con análisis de cada superviviente (nivel `critico`: 0 supervivientes sin justificar) |
