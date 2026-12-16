@@ -834,19 +834,24 @@ class AlbaranReviewRepository:
 
                 # (F-143 R11) Las blancas en orden, para numerar las filas
                 # como la tabla de la ficha (``orden_filas_ficha``).
+                # Dentro de un SAVEPOINT: si falla, se deshace solo esta lectura
+                # y las filas ya cargadas (``rows``) no caducan, como pasaría
+                # con un ``session.rollback()`` (DetachedInstanceError después).
                 if filas_by_doc:
                     try:
-                        for br in session.execute(
-                            _SQL_BLANCAS_EN_ORDEN_DOCS.bindparams(
-                                bindparam("ids", expanding=True)
-                            ),
-                            {"ids": list(filas_by_doc)},
-                        ).mappings():
+                        with session.begin_nested():
+                            blancas = session.execute(
+                                _SQL_BLANCAS_EN_ORDEN_DOCS.bindparams(
+                                    bindparam("ids", expanding=True)
+                                ),
+                                {"ids": list(filas_by_doc)},
+                            ).mappings().all()
+                        for br in blancas:
                             blancas_by_doc.setdefault(br["document_id"], []).append(
                                 int(br["id"])
                             )
                     except Exception:
-                        session.rollback()
+                        blancas_by_doc.clear()
                         logger.warning(
                             "[bandeja] no se pudo leer el orden de las líneas; "
                             "sin marca «sin Sigrid».", exc_info=True,

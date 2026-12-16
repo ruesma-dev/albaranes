@@ -229,6 +229,28 @@ def test_f143_r11_el_listado_trae_las_posiciones_de_la_ficha():
     assert items[DOC_AJENO].confirmar_aprobar is None
 
 
+def test_f143_r11_si_falla_el_orden_el_listado_sale_sin_marca_y_lo_registra(monkeypatch, caplog):
+    """Si no se puede leer el orden de las blancas, el listado sale igual,
+    sin marca «sin Sigrid» en ningún documento, y deja la traza del error
+    en el log (``exc_info``) para poder diagnosticarlo."""
+    import logging
+
+    from f065_bbdd import DOC
+    from infrastructure.database import review_repository
+    from sqlalchemy import text
+
+    monkeypatch.setattr(review_repository, "_SQL_BLANCAS_EN_ORDEN_DOCS", text(
+        "SELECT document_id, id FROM tabla_que_no_existe WHERE document_id IN :ids"))
+    with caplog.at_level(logging.WARNING, logger=review_repository.logger.name):
+        items = _items(_motor_60720())
+
+    assert all(item.lineas_sin_sigrid == [] for item in items.values())
+    assert items[DOC].confirmar_aprobar is None
+    (registro,) = [r for r in caplog.records if "sin marca «sin Sigrid»" in r.getMessage()]
+    assert registro.levelno == logging.WARNING
+    assert registro.exc_info is not None and registro.exc_info[0] is not None
+
+
 def test_f143_r11_las_huerfanas_no_cuentan_ni_numeran():
     """Mismo orden y numeración que la ficha (``orden_filas_ficha``): la
     sintética va tras su blanca y la fila sin línea no se pinta."""
