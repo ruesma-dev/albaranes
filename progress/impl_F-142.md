@@ -158,25 +158,13 @@ instalada en un `.venv` propio); conviene repetirlo allí.
 
 ## 7. Verificaciones MANUAL pendientes (no ejecutadas; comandos exactos)
 
-- **T0** (líder, opcional, solo lectura vía sigrid-api, nunca SQL directo): `POST /api/sql/read` con
-  `SELECT p.cif, p.raz, a.cif AS cif_asociado, a.raz AS raz_asociado FROM prv p LEFT JOIN prv a ON a.ide =
-  p.prvasoide WHERE p.cif IN ('B83814855','B84200617')` y `SELECT COUNT(*) FROM prv WHERE ISNULL(prvasoide, 0) <> 0`
-  (comprobar `truncated`). No hecha: informativa, ya no condiciona D2.
-- **T13** (líder, local con Azurite, `infra/docs/levantar-pipeline-local.md`): BBDD local SIN `proveedor_alias`;
-  arrancar sv3 ⇒ en sv4 `/alias` está la semilla `B83814855 ~ B84200617`; «Solo volver a buscar» de un merge local
-  con `B83814855` en la 0711 ⇒ `B84200617`, `CTSU26/0085`, nota `[ALIAS]`; 3 `guardar` locales de otro par ⇒ sale
-  la sugerencia y «Confirmar» la crea; «Editar» y «Quitar»; quitar la semilla, reiniciar sv3 y comprobar que no vuelve.
-- **T14** (humano): `.\infra\deploy.ps1 -Only sv3`, `.\infra\check_deploy.ps1`, `.\infra\deploy.ps1 -Only sv4`;
-  abrir «Alias» en producción y ver la semilla (no se da de alta a mano).
-- **T15** (humano, reproceso por la ficha): la SQL de solo lectura de tasks.md T15; hoy 0 filas del par real.
-- **T16** (líder, solo lectura): Log Analytics de sv3,
-  `[contrato-enrichment] ALIAS leido=B83814855 efectivo=B84200617` y el merge con `proveedor_cif_origen = 'alias'`.
-- **T12** (campaña de mutación `critico`): en la pasada de campaña, tras el APPROVED (implementer.md).
+T0 (opcional), T13, T14, T15 y T16, con su comando exacto, en `progress/current.md` (entrada de F-142, H3). T12
+(mutación `critico`) va en la pasada de campaña, tras el APPROVED.
 
 ## 8. Qué queda fuera y qué falta
 
 - Fuera (spec §E): sv9, sigrid-api, sv5, sv6; resolución sin CIF (D8); combo de la ficha (D7); F-144.
-- Falta: review, T12 (mutación), T13–T16 MANUAL y el push del humano (rama y `azure-apps` `dfac06eb`).
+- Falta: review, T12 (mutación), T13–T16 MANUAL y el push del humano (rama y `azure-apps` `dfac06eb`, `d0a9878`).
 
 ## 9. Evidencias
 
@@ -202,9 +190,7 @@ instalada en un `.venv` propio); conviene repetirlo allí.
   FAILED tests/test_f142_alias_busqueda.py::test_f142_h2_el_aviso_se_retira_si_falla_el_puerto
   2 failed, 1 passed, 37 deselected in 4.12s
   ```
-  (El caso `[False]`, contrato del leído solo en Sigrid, ya pasaba: con el orden actual la caché falla y se leen los
-  alias antes de Sigrid. Con la variante (a) de H1 también pasará por el nuevo sitio.) GREEN: sv3 entera
-  `1683 passed, 1 deselected` (el artefacto `f052_t19`).
+  (El caso `[False]` ya pasaba con el orden viejo.) GREEN: sv3 `1683 passed, 1 deselected` (artefacto `f052_t19`).
 - **O6** (`8f2b1454`): `ProveedorAliasService.quitar(..., quitado_por=None)` y la ruta le pasa el revisor de Easy
   Auth; queda en el log (`[alias] baja A ~ B por <revisor>`), porque la fila se borra. RED,
   `python -m pytest tests/test_f142_alias_pagina.py -q -k o6` (sv4):
@@ -216,5 +202,18 @@ instalada en un `.venv` propio); conviene repetirlo allí.
   ```
   GREEN: `test_f142_alias_pagina.py` `58 passed`.
 - **H3**: T14 y T15 con su comando exacto en `progress/current.md` (entrada de F-142).
-- **H1**: sin tocar, a la espera de la decisión del humano.
+- **H1** (`8bb49a98`, enmienda `df670e9d`, `azure-apps` `d0a9878` sin push): opción (a) del humano (2026-12-16),
+  caché(leído) → Sigrid(leído) → caché(alias) → Sigrid(alias). Pasos A' y B' solo tras A y B del leído sin
+  contratos; hit de caché cerrado en `_cerrar_hit_cache` (leído o alias). Tests: `r5_el_leido_en_sigrid_gana_al_
+  alias_en_cache` (el antiguo `r5_para_en_la_cache_del_alias_sin_ir_a_sigrid`, invertido), `r5_cache_del_leido_sin_
+  pdf_…`, `r5_cache_del_leido_fuera_de_vigencia_…` y `r5_sin_contrato_del_leido_la_cache_del_alias_ahorra_…`; cuatro
+  tests viejos cambian solo la secuencia de llamadas esperada (r5 orden completo, r6 Sigrid del leído, r7 ×2, r11
+  caché). RED, `python -m pytest tests/test_f142_alias_busqueda.py -q` (sv3):
+  ```
+  E         At index 1 diff: ('cache', 'B20000002') != ('sigrid', 'B10000001')
+  FAILED tests/test_f142_alias_busqueda.py::test_f142_r5_el_leido_en_sigrid_gana_al_alias_en_cache
+  FAILED tests/test_f142_alias_busqueda.py::test_f142_r5_cache_del_leido_sin_pdf_va_a_sigrid_con_el_leido
+  5 failed, 38 passed in 5.78s
+  ```
+  GREEN: `test_f142_*` 79 passed; sv3 `1686 passed, 1 deselected`. Regla 30, R5, design §2/§5 y D4 alineados.
 - init.sh: INIT_REVIEW1
