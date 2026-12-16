@@ -40,19 +40,14 @@ test. Lo que llegó a correr dentro de init.sh, y lo demás con el mismo comando
 - [x] **C1** Entorno: todo verde salvo el KO de entorno descrito, reproducido y ajeno al código.
 - [x] **C2** Trazabilidad: R1–R20, cada uno con al menos un test (tabla de abajo). 107 tests F-143 pasan
   (comun 31, sv9 22, sv4 54).
-- [x] **C3** Ficheros del design §3–§4 y nada de sv1, sv2, sv3, sv5 ni sv6. Para sv6, mirado: **solo tests**.
-  Hexagonal respetada:
-  - la regla está en comun (`falta_de_linea`, `es_linea_incompleta`, `va_a_sigrid`);
-  - sv4: dominio puro en `review_models`, lectura en el repositorio;
-  - sv9: dominio en `validador_alta`, el rastro en `_resultado` de aplicación.
-  Desviaciones 1–8 justificadas.
+- [x] **C3** Ficheros del design §3–§4; de sv6, **solo tests**. Hexagonal: regla en comun; sv4 dominio puro en
+  `review_models` y lectura en el repositorio; sv9 dominio en `validador_alta` y rastro en `_resultado`. Desviaciones
+  1–8 justificadas.
 - [x] **C3 bis** Frontera: `azure-apps` `b21f5ac` solo toca `albaranes.md` (+15), en un commit aparte y sin push.
   Sin cambio de contrato con sigrid-api.
 - [x] **C3 quater** ARCHITECTURE actualizado en sus 3 puntos.
-- [x] **C4** CONVENTIONS:
-  - primera línea con la ruta en los 5 tests nuevos;
-  - sin prints, `console.log` ni secretos;
-  - todo en español.
+- [x] **C4** CONVENTIONS: ruta en la primera línea de los 5 tests nuevos; sin prints, `console.log` ni secretos; en
+  español.
 - [x] **C4 bis · RED:** trazas reales de T2–T9 en `impl_F-143.md`, con ImportError y AssertionError literales.
 - [x] **C4 bis · Cobertura:** 95.8 %, reproducida por mí.
 - **C4 bis · Mutación y RM1–RM7:** pendiente: pasada de evidencias. T12 no se ha lanzado.
@@ -83,17 +78,14 @@ test. Lo que llegó a correr dentro de init.sh, y lo demás con el mismo comando
      (`r5_…_no_escribe`).
    - Las demás guardas no cambian: el bucle es el mismo y solo `posiciones` pasa a `[] if completas else incompletas`.
      Hay tests r6 para no cuadra, huérfanas y sin valorar.
-   - Escapado: autoescape de Jinja en `data-confirmar` y `title`. El `onsubmit` en línea sigue el patrón del resto del
-     listado (papelera, borrado).
-   - CSRF: no hay tokens ni CSP en la app, y el formulario es el mismo POST de siempre. Igual que el resto.
+   - Escapado: autoescape de Jinja en `data-confirmar` y `title`; `onsubmit` en línea como papelera y borrado. CSRF: la
+     app no usa tokens ni CSP y es el mismo POST de siempre, igual que el resto.
    - La marca sale también en los aprobados (P2), con test parametrizado.
    - JS: las filas autoguardadas (F-116) se reenvían al aprobar (`filasParaGuardar`), así que `r.guardadas` relee el
      aviso vigente. No se queda con el pintado.
 4. **Numeración:** la crucé por mi cuenta con un script de scratchpad sobre `f065_bbdd`, comparando el detalle real
    (`get_document_detail().posiciones_sin_sigrid`) con el repositorio (`posiciones_sin_sigrid`, la misma de la guarda y
-   del listado). Coinciden en los dos casos:
-   - huérfana más sintética: `[1, 2]` en los dos;
-   - sintética más manual suelta: `[3, 4, 5]` en los dos.
+   del listado). Coinciden: huérfana más sintética, `[1, 2]` en los dos; sintética más manual suelta, `[3, 4, 5]`.
 
 ## Cobertura requisito → test
 
@@ -122,11 +114,9 @@ test. Lo que llegó a correr dentro de init.sh, y lo demás con el mismo comando
    líneas 12 y 18–20) sigue diciendo «`esta_valorado` y sv9 no cambian» y «el documento no se aprueba hasta
    completarla (F-053 R37)». Con R3 eso ya es falso. Hay que corregirlo: es solo texto y no toca la regla «sv6 sin
    código».
-2. **H2 · baja.** Dos tests de F-075 tienen un nombre que ya contradice lo que comprueban:
-   - `test_f075_ficha.py::test_f075_r9_valoracion_directa_parcial_no_se_aprueba` (ahora usa «todas nulas»);
-   - `test_f075_valoracion_directa.py::test_f075_pipeline_no_contract_parcial_no_queda_valorada` (ahora afirma
-     `True`).
-   Hay que renombrarlos.
+2. **H2 · baja.** Hay que renombrar dos tests de F-075 cuyo nombre contradice lo que comprueban:
+   `test_f075_ficha.py::…_parcial_no_se_aprueba` (usa «todas nulas») y
+   `test_f075_valoracion_directa.py::…_no_contract_parcial_no_queda_valorada` (afirma `True`).
 3. **H3 · baja.** ruff pasa de 1532 a 1540 avisos (+8, por ejemplo el orden de imports en `test_f143_js.py:17`). Es
    deuda que no bloquea. Se arregla con `ruff --fix` sobre los ficheros de la rama.
 4. **H4 · informativo, para el humano.** Un albarán con una fila incompleta y las demás con importe 0 **se aprueba**:
