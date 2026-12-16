@@ -189,3 +189,32 @@ instalada en un `.venv` propio); conviene repetirlo allí.
 | Mutación | **PENDIENTE de la pasada de campaña** (T12, `python -m harness.mutacion --feature F-142`, tras el APPROVED) |
 | Tiempo de las suites | raíz 1677,5 s (cargada); sv3 84,4 s; sv4 724,8 s (en init) / 434,9 s (sola); comun 176,0 s |
 | Capa e2e | N/A (`CAPA E2E: N/A`, ningún servicio declara el bloque e2e) |
+
+## 10. Corrección tras review 1 (2026-12-16)
+
+- **H2** (`7bcdf650`): la retirada de `[AVISO] Alias` sale de `_cifs_alias` y pasa a toda búsqueda que valida CIF y
+  obra (si hay puerto de alias), justo tras retirar `[ACCION REQUERIDA]`; `_cerrar_alias_ambiguo` la vuelve a poner
+  si sigue la ambigüedad. Tests `test_f142_h2_*` (3). RED,
+  `python -m pytest tests/test_f142_alias_busqueda.py -q -k h2` (sv3):
+  ```
+  E       AssertionError: assert '[AVISO] Alias' not in '[AVISO] Ali...RA] se queda'
+  FAILED tests/test_f142_alias_busqueda.py::test_f142_h2_el_aviso_se_retira_si_el_leido_ya_tiene_contrato[True]
+  FAILED tests/test_f142_alias_busqueda.py::test_f142_h2_el_aviso_se_retira_si_falla_el_puerto
+  2 failed, 1 passed, 37 deselected in 4.12s
+  ```
+  (El caso `[False]`, contrato del leído solo en Sigrid, ya pasaba: con el orden actual la caché falla y se leen los
+  alias antes de Sigrid. Con la variante (a) de H1 también pasará por el nuevo sitio.) GREEN: sv3 entera
+  `1683 passed, 1 deselected` (el artefacto `f052_t19`).
+- **O6** (`8f2b1454`): `ProveedorAliasService.quitar(..., quitado_por=None)` y la ruta le pasa el revisor de Easy
+  Auth; queda en el log (`[alias] baja A ~ B por <revisor>`), porque la fila se borra. RED,
+  `python -m pytest tests/test_f142_alias_pagina.py -q -k o6` (sv4):
+  ```
+  E           TypeError: ProveedorAliasService.quitar() got an unexpected keyword argument 'quitado_por'
+  FAILED tests/test_f142_alias_pagina.py::test_f142_o6_quitar_registra_quien_quita
+  FAILED tests/test_f142_alias_pagina.py::test_f142_o6_post_quitar_pasa_el_revisor
+  2 failed, 56 deselected, 1 warning in 4.94s
+  ```
+  GREEN: `test_f142_alias_pagina.py` `58 passed`.
+- **H3**: T14 y T15 con su comando exacto en `progress/current.md` (entrada de F-142).
+- **H1**: sin tocar, a la espera de la decisión del humano.
+- init.sh: INIT_REVIEW1
