@@ -20,10 +20,17 @@ E/S, para que el script solo ejecute y los tests lo prueben sin BBDD:
 - H1 (review 1): un vínculo que ya existe (fase 1) a una copia que no es la
   canónica se reapunta a la canónica; si no, el CASCADE de la FK se lo
   llevaría al borrar la copia y el documento se quedaría sin contrato.
+- H4 (review 1; enlazar huérfanos, humano 2026-12-16): un documento que
+  seleccionó un contrato y no tiene ni copia propia ni vínculo con ese
+  código (lo veía el «Fix jun 2026» de sv4) se vincula al canónico de su
+  código + CIF + obra (el CIF sin espacios y en mayúsculas, la obra
+  normalizada). Sin canónico o con más de uno, no se vincula: se informa.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+
+from ruesma_comun.obras.codigo import normalizar_codigo_obra
 
 
 class PlanInconsistente(Exception):
@@ -49,6 +56,16 @@ class Linea:
     fetched_at_utc: str | None
 
 
+@dataclass(frozen=True)
+class Huerfano:
+    """(H4) Documento con ``selected_contrato_codigo`` sin contrato de ese
+    código: ni copia propia ni vínculo. CIF y obra, los del documento."""
+    document_id: str
+    codigo_contrato: str
+    cif_proveedor: str | None
+    codigo_obra: str | None
+
+
 @dataclass
 class Plan:
     """Lo que hay que hacer. ``canonica_de``: cabecera → su canónica;
@@ -65,10 +82,15 @@ class Plan:
     remapeo: dict[int, int] = field(default_factory=dict)
     lineas_a_borrar: list[int] = field(default_factory=list)
     lineas_a_mover: dict[int, int] = field(default_factory=dict)
+    # (H4) Huérfano → canónico al que se vincula; los que no se vinculan.
+    huerfanos_enlazados: dict[str, int] = field(default_factory=dict)
+    huerfanos_sin_canonico: list[str] = field(default_factory=list)
+    huerfanos_ambiguos: dict[str, list[int]] = field(default_factory=dict)
 
     @property
     def vacio(self) -> bool:
-        """(R30) Nada que cambiar: ya estaba unificado."""
+        """(R30) Nada que cambiar: ya estaba unificado. Los huérfanos que no
+        se pueden vincular no cuentan: se informa de ellos y nada más."""
         return not (self.vinculos or self.cabeceras_a_borrar
                     or self.cabeceras_sin_documento or self.remapeo
                     or self.lineas_a_borrar or self.lineas_a_mover)
@@ -79,6 +101,19 @@ def _identidad(c: Cabecera) -> tuple[str, str, str]:
         (c.codigo_contrato or "").strip(),
         (c.cif_proveedor or "").strip().upper(),
         (c.codigo_obra or "").strip(),
+    )
+
+
+def _identidad_enlace(codigo: str | None, cif: str | None,
+                      obra: str | None) -> tuple[str, str, str]:
+    """(H4) La identidad con la que se busca el canónico de un huérfano:
+    como la de sv3 al buscar en Sigrid (CIF sin espacios y en mayúsculas,
+    obra normalizada; si no es válida, tal cual)."""
+    obra_limpia = (obra or "").strip()
+    return (
+        (codigo or "").strip(),
+        (cif or "").strip().upper().replace(" ", ""),
+        normalizar_codigo_obra(obra_limpia) or obra_limpia,
     )
 
 
@@ -96,11 +131,13 @@ def planificar(
     lineas: list[Linea],
     *,
     vinculos_existentes: set[tuple[str, int]] | None = None,
+    huerfanos: list[Huerfano] | None = None,
 ) -> Plan:
     """El plan de R25–R27 para estas cabeceras y líneas (ver el módulo).
 
     ``vinculos_existentes``: los que ya hay. Los que van a la canónica no
-    cuentan como cambio; los que van a una copia se reapuntan (H1)."""
+    cuentan como cambio; los que van a una copia se reapuntan (H1).
+    ``huerfanos``: los documentos que se vinculan a su canónico (H4)."""
     plan = Plan()
     ya = vinculos_existentes or set()
 
@@ -138,6 +175,23 @@ def planificar(
         canonica = plan.canonica_de.get(contrato_id)
         if canonica is not None and canonica != contrato_id and (documento, canonica) not in ya:
             plan.vinculos.add((documento, canonica))
+
+    # (H4) Los huérfanos, al canónico de su identidad si hay uno solo.
+    canonicas_de: dict[tuple[str, str, str], set[int]] = {}
+    for c in cabeceras:
+        if plan.canonica_de[c.id] == c.id:
+            clave = _identidad_enlace(c.codigo_contrato, c.cif_proveedor, c.codigo_obra)
+            canonicas_de.setdefault(clave, set()).add(c.id)
+    for h in sorted(huerfanos or [], key=lambda h: h.document_id):
+        candidatas = sorted(canonicas_de.get(
+            _identidad_enlace(h.codigo_contrato, h.cif_proveedor, h.codigo_obra), set()))
+        if len(candidatas) == 1:
+            plan.huerfanos_enlazados[h.document_id] = candidatas[0]
+            plan.vinculos.add((h.document_id, candidatas[0]))
+        elif candidatas:
+            plan.huerfanos_ambiguos[h.document_id] = candidatas
+        else:
+            plan.huerfanos_sin_canonico.append(h.document_id)
 
     por_ctrpro: dict[int, list[Linea]] = {}
     for linea in lineas:

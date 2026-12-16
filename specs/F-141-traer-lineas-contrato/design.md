@@ -120,24 +120,24 @@ código de sv6 y sv9, la caché, `selected_contrato_codigo`, `update_line_concil
 
 - `services/albaranes-persistencia/domain/services/unificacion_contratos.py` (nuevo, puro): `Cabecera`, `Linea` y
   `Plan` (`canonica_de`, `linea_conservada` por `ctrpro`, `remapeo` línea vieja → conservada, `vinculos`, cabeceras y
-  líneas a borrar). `planificar(cabeceras, lineas) -> Plan` agrupa por identidad normalizada (código, CIF, obra), aplica
-  R25 y R26 y lanza `PlanInconsistente` si un grupo tiene dos `sigrid_ide` o un `ctrpro` está en dos grupos (hoy, 0 y 0).
+  líneas a borrar). `planificar(cabeceras, lineas, vinculos_existentes, huerfanos) -> Plan` agrupa por identidad (código,
+  CIF, obra), aplica R25 y R26, reapunta a la canónica los vínculos a copias (H1) y vincula los huérfanos (H4: enlazar
+  huérfanos, humano 2026-12-16; CIF y obra normalizados como en sv3). `PlanInconsistente`: un grupo con dos `sigrid_ide`
+  o un `ctrpro` en dos grupos (hoy, 0 y 0).
 - `services/albaranes-persistencia/scripts/unificar_contratos_f141.py` (infrastructure; `print` permitido en scripts):
   conexión con las `PG_*` de la consola, como `bloq.ps1`, que rechaza un host que no sea el esperado. Pasos, en UNA
   transacción:
-  0. `SET LOCAL lock_timeout = '10s'` y `LOCK TABLE` de las dos tablas, los vínculos y `albaran_line_valuations` `IN
-     SHARE ROW EXCLUSIVE MODE` (sv3 y sv4 esperan; sin cerrojo, aborta y se reintenta).
-  1. DDL de §2, importado de `schema_contribution` de sv3 (`IF NOT EXISTS`).
-  2. Recuentos «antes», la foto `fila → ctrpro` y la lectura de cabeceras y líneas ⇒ `planificar`.
-  3. Respaldo: `CREATE TABLE f141_respaldo_cabeceras / _lineas / _remapeo AS …` (los datos que se van a tocar).
+  0. `SET LOCAL lock_timeout = '10s'`, DDL de §2 (`IF NOT EXISTS`) y, tras él (H2), `LOCK TABLE` de las dos tablas,
+     los vínculos y `albaran_line_valuations` `IN SHARE ROW EXCLUSIVE MODE` (sin cerrojo, aborta y se reintenta).
+  2. Recuentos «antes» (con los huérfanos), la foto `fila → ctrpro`, cabeceras, líneas y huérfanos ⇒ `planificar`.
+  3. Respaldo `f141_respaldo_*`: cabeceras, líneas, remapeo, todos los vínculos de antes y los nuevos (H1, H4).
   4. Vínculos; `UPDATE albaran_line_valuations … FROM tmp_remapeo` (solo `matched_contrato_line_id`); `UPDATE` del
      `contrato_id` de las conservadas; `DELETE` de las demás líneas; `document_id = NULL`; `DELETE` de las copias.
-  5. Índices únicos de §2. Controles de R29; si falla uno, `RAISE` ⇒ `ROLLBACK`.
+  5. Controles de R29 (si falla uno, `ROLLBACK`) y, después (H5), los índices únicos de §2.
   6. `--dry-run` ⇒ `ROLLBACK`, con los «después» simulados; `--aplicar` ⇒ `COMMIT`. `--aplicar` exige además
      `--confirmo unificar`. Una segunda pasada encuentra el plan vacío y lo dice (R30).
 - Esperado hoy: quedan 109 contratos, 2.897 líneas y ~881 vínculos; se borran 896 cabeceras y 28.149 líneas.
-- Vuelta atrás: el código de la fase 1 vale para las dos situaciones (§3). Para los datos, `--restaurar` repone las
-  copias y el remapeo desde `f141_respaldo_*`; las tablas de respaldo se borran en la fase 3 (`--borrar-respaldo`).
+- Vuelta atrás: la fase 1 vale para los dos lados (§3); `--restaurar` repone copias, remapeo y vínculos (fase 3: borrado).
 - Escribir en `albaran_line_valuations` (de sv6) es una excepción de una sola vez a la propiedad: se anota en `sv6.md`.
 
 ## 7. Fases y orden de despliegue (D11 = a: lectura de los dos lados)
@@ -235,7 +235,7 @@ la regla de aprobar sin precio (P1); refrescar Uds. y Pdte. sin enriquecer.
 - **Fase 1 (humano)**: `.\infra\deploy.ps1 -Only sv3`, `-Only sv5` y `-Only sv4`, cada uno con
   `.\infra\check_deploy.ps1`. Después, el líder comprueba en solo lectura que los documentos nuevos tienen vínculos.
 - **Fase 2 (humano)**, en una consola con las `PG_*` de Azure (patrón de `bloq.ps1`):
-  `python services\albaranes-persistencia\scripts\unificar_contratos_f141.py --dry-run`, y si los controles cuadran,
+  `python services\albaranes-persistencia\scripts\unificar_contratos_f141.py --host <PG_HOST> --dry-run`, y si cuadran,
   `… --aplicar --confirmo unificar`. El líder lee después `--recuentos`.
 - **Fase 3 (humano)**: los tres despliegues y, una semana después, `… --borrar-respaldo --confirmo unificar`.
 

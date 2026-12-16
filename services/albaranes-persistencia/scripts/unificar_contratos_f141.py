@@ -52,6 +52,7 @@ from sqlalchemy.engine import URL, Connection, Engine  # noqa: E402
 from sqlalchemy.schema import CreateIndex, CreateTable  # noqa: E402
 
 from domain.services.unificacion_contratos import (  # noqa: E402
+    Huerfano,
     Cabecera,
     Linea,
     Plan,
@@ -94,6 +95,19 @@ class ControlFallido(Exception):
 # ------------------------------------------------------------------ #
 # Lecturas
 # ------------------------------------------------------------------ #
+# (H4, review 1) Seleccionaron un contrato pero no tienen ninguno con ese
+# código (ni copia propia ni vínculo): la ficha no les ofrece líneas (R16).
+# Antes los cubría el «Fix jun 2026» de sv4 (por código), que F-141 quitó.
+_DE_LOS_HUERFANOS = (
+    "FROM albaran_documents_merge m "
+    "WHERE m.selected_contrato_codigo IS NOT NULL AND NOT EXISTS ("
+    "SELECT 1 FROM albaran_contratos_merge c "
+    "WHERE c.codigo_contrato = m.selected_contrato_codigo AND ("
+    "c.document_id = m.id OR EXISTS (SELECT 1 FROM albaran_documento_contratos v "
+    "WHERE v.contrato_id = c.id AND v.document_id = m.id)))"
+)
+
+
 def _escalar(con: Connection, sql: str, **p: Any) -> int:
     return int(con.execute(text(sql), p).scalar() or 0)
 
@@ -112,18 +126,20 @@ def recuentos(con: Connection) -> dict[str, int]:
         "filas casadas": _escalar(
             con, "SELECT COUNT(*) FROM albaran_line_valuations "
                  "WHERE matched_contrato_line_id IS NOT NULL"),
-        # (H4, review 1) Seleccionaron un contrato pero no tienen ninguno con
-        # ese código (ni copia propia ni vínculo): la ficha no les ofrece
-        # líneas (R16) hasta «Guardar y volver a buscar». Antes los cubría el
-        # «Fix jun 2026» de sv4 (por código), que F-141 quitó.
         "documentos con contrato seleccionado sin su contrato": _escalar(
-            con, "SELECT COUNT(*) FROM albaran_documents_merge m "
-                 "WHERE m.selected_contrato_codigo IS NOT NULL AND NOT EXISTS ("
-                 "SELECT 1 FROM albaran_contratos_merge c "
-                 "WHERE c.codigo_contrato = m.selected_contrato_codigo AND ("
-                 "c.document_id = m.id OR EXISTS (SELECT 1 FROM albaran_documento_contratos v "
-                 "WHERE v.contrato_id = c.id AND v.document_id = m.id)))"),
+            con, f"SELECT COUNT(*) {_DE_LOS_HUERFANOS}"),
     }
+
+
+def _huerfanos(con: Connection) -> list[Huerfano]:
+    """(H4) Los documentos de ese recuento, con su CIF y su obra."""
+    return [
+        Huerfano(document_id=r["id"], codigo_contrato=r["selected_contrato_codigo"],
+                 cif_proveedor=r["proveedor_cif"], codigo_obra=r["obra_codigo"])
+        for r in con.execute(text(
+            "SELECT m.id, m.selected_contrato_codigo, m.proveedor_cif, m.obra_codigo "
+            f"{_DE_LOS_HUERFANOS} ORDER BY m.id")).mappings()
+    ]
 
 
 def _cabeceras(con: Connection) -> list[Cabecera]:
@@ -318,12 +334,28 @@ def controles(con: Connection, *, foto: dict[int, tuple], antes: dict[str, int],
         raise ControlFallido(
             f"(5) vínculos antes {len(esperados)} y después {len(vinculos)}; "
             f"perdidos: {perdidos[:20]}")
+    # (6, H4) Los documentos que siguen sin su contrato son justo los huérfanos
+    # que no se podían vincular (que los enlazados lo están, lo ve el 5).
+    quedan = _escalar(con, f"SELECT COUNT(*) {_DE_LOS_HUERFANOS}")
+    no_enlazables = len(plan.huerfanos_sin_canonico) + len(plan.huerfanos_ambiguos)
+    if quedan != no_enlazables:
+        raise ControlFallido(
+            f"(6) documentos sin su contrato: {quedan}, esperados {no_enlazables}")
 
 
 def _imprimir(escribir: Escribir, titulo: str, valores: dict[str, int]) -> None:
     escribir(titulo)
     for clave, valor in valores.items():
         escribir(f"  {clave}: {valor}")
+
+
+def _informar_huerfanos(escribir: Escribir, plan: Plan, huerfanos: list[Huerfano]) -> None:
+    """(H4) Los huérfanos que no se vinculan, uno por línea y sin importes."""
+    codigo = {h.document_id: h.codigo_contrato for h in huerfanos}
+    for doc in plan.huerfanos_sin_canonico:
+        escribir(f"  huérfano sin canónico: {doc} ({codigo[doc]})")
+    for doc, candidatas in sorted(plan.huerfanos_ambiguos.items()):
+        escribir(f"  huérfano con varios canónicos: {doc} ({codigo[doc]}) → {candidatas}")
 
 
 # ------------------------------------------------------------------ #
@@ -343,8 +375,11 @@ def unificar(engine: Engine, *, aplicar: bool, escribir: Escribir = print) -> in
             foto = foto_filas(con)
             cabeceras = _cabeceras(con)
             vinculos_antes = _vinculos(con)
-            plan = planificar(cabeceras, _lineas(con), vinculos_existentes=vinculos_antes)
+            huerfanos = _huerfanos(con)
+            plan = planificar(cabeceras, _lineas(con), vinculos_existentes=vinculos_antes,
+                              huerfanos=huerfanos)
             _imprimir(escribir, "ANTES", antes)
+            _informar_huerfanos(escribir, plan, huerfanos)
             if plan.vacio:
                 _crear_indices(con)
                 escribir("Nada que unificar: ya estaba hecho (R30).")
@@ -375,6 +410,9 @@ def unificar(engine: Engine, *, aplicar: bool, escribir: Escribir = print) -> in
                 "líneas movidas al contrato único": len(plan.lineas_a_mover),
                 "vínculos nuevos": len(plan.vinculos),
                 "filas remapeadas": len(remapeadas),
+                "huérfanos enlazados": len(plan.huerfanos_enlazados),
+                "huérfanos sin contrato canónico": len(plan.huerfanos_sin_canonico),
+                "huérfanos con varios canónicos": len(plan.huerfanos_ambiguos),
             })
             escribir("Controles de R29: OK")
         except (PlanInconsistente, ControlFallido) as exc:

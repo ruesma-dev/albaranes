@@ -533,7 +533,7 @@ def test_f141_h4_dry_run_cuenta_los_documentos_sin_su_contrato(caso):
     merge(caso, "doc-sin-seleccion", seleccion=None)
     _, salida = _correr(caso)
     antes, despues = salida.split("DESPUÉS")
-    assert _SIN_SU_CONTRATO + "1" in antes and _SIN_SU_CONTRATO + "1" in despues
+    assert _SIN_SU_CONTRATO + "1" in antes and _SIN_SU_CONTRATO + "0" in despues
 
 
 def test_f141_h4_recuentos_cuenta_los_documentos_sin_su_contrato(caso):
@@ -542,4 +542,115 @@ def test_f141_h4_recuentos_cuenta_los_documentos_sin_su_contrato(caso):
     assert _SIN_SU_CONTRATO + "1" in salida
     _correr(caso, "--aplicar", "--confirmo", "unificar")
     _, salida = _correr(caso, "--recuentos")
-    assert _SIN_SU_CONTRATO + "1" in salida
+    # (H4, segunda parte) La migración lo enlaza: ya no le falta su contrato.
+    assert _SIN_SU_CONTRATO + "0" in salida
+
+
+# ------------------------------------------------------------------ #
+# H4 de la review 1 (segunda parte, humano 2026-12-16) · la migración
+# enlaza los huérfanos con el canónico de su código + CIF + obra
+# ------------------------------------------------------------------ #
+def _huerfano(doc, codigo="CTSB26/0844", cif="B00000844", obra="0726"):
+    from domain.services.unificacion_contratos import Huerfano
+
+    return Huerfano(document_id=doc, codigo_contrato=codigo, cif_proveedor=cif,
+                    codigo_obra=obra)
+
+
+def test_f141_h4_planificar_enlaza_el_huerfano_con_el_canonico_de_su_identidad():
+    from domain.services.unificacion_contratos import planificar
+
+    # CIF con espacios y en minúsculas y la obra con 3 cifras: misma identidad.
+    plan = planificar([_cab(1, doc="dA"), _cab(2, doc="dB", fetched="2026-12-12")], [],
+                      huerfanos=[_huerfano("dH", cif=" b00000844 ", obra="726")])
+    assert plan.huerfanos_enlazados == {"dH": 2}
+    assert ("dH", 2) in plan.vinculos
+
+
+def test_f141_h4_planificar_sin_canonico_o_con_dos_no_enlaza():
+    from domain.services.unificacion_contratos import planificar
+
+    plan = planificar(
+        [_cab(1, doc="dA"), _cab(7, obra="726", ide=None)], [],
+        huerfanos=[_huerfano("dSin", obra="0999"), _huerfano("dDos")])
+    assert plan.huerfanos_enlazados == {}
+    assert plan.huerfanos_sin_canonico == ["dSin"]
+    assert plan.huerfanos_ambiguos == {"dDos": [1, 7]}
+    assert {d for d, _ in plan.vinculos} == {"dA"}
+
+
+def test_f141_h4_planificar_solo_huerfanos_enlazables_no_es_vacio():
+    from domain.services.unificacion_contratos import planificar
+
+    assert planificar([_cab(2)], [], huerfanos=[_huerfano("dH")]).vacio is False
+    assert planificar([_cab(2)], [], huerfanos=[_huerfano("dH", obra="0999")]).vacio is True
+
+
+H = "doc-huerfano"
+
+
+def test_f141_h4_aplicar_enlaza_el_huerfano_con_el_canonico(caso):
+    merge(caso, H)
+    codigo, salida = _correr(caso, "--aplicar", "--confirmo", "unificar")
+    assert codigo == 0, salida
+    assert {"document_id": H, "contrato_id": 3} in _estado(caso)["vinculos"]
+    assert "  huérfanos enlazados: 1" in salida
+
+
+def test_f141_h4_sin_canonico_o_con_dos_no_enlaza_y_lo_lista(caso):
+    merge(caso, "doc-sin-canonico", obra="0999")
+    merge(caso, "doc-dos-canonicos", seleccion="OTRO/1")
+    # Un segundo contrato OTRO/1 con la misma identidad salvo la obra, que en
+    # una se guardó con 3 cifras: dos canónicos para el mismo documento.
+    ejecutar(caso, "UPDATE albaran_contratos_merge SET codigo_obra = '0726', "
+             "cif_proveedor = 'B00000844' WHERE id = 6")
+    ejecutar(caso, "INSERT INTO albaran_contratos_merge (id, codigo_contrato, cif_proveedor, "
+             "codigo_obra, fetched_at_utc) VALUES (7, 'OTRO/1', 'B00000844', '726', 't')")
+    codigo, salida = _correr(caso, "--aplicar", "--confirmo", "unificar")
+    assert codigo == 0, salida
+    documentos = {v["document_id"] for v in _estado(caso)["vinculos"]}
+    assert not {"doc-sin-canonico", "doc-dos-canonicos"} & documentos
+    assert "  huérfanos sin contrato canónico: 1" in salida
+    assert "  huérfanos con varios canónicos: 1" in salida
+    assert "huérfano sin canónico: doc-sin-canonico (CTSB26/0844)" in salida
+    assert "huérfano con varios canónicos: doc-dos-canonicos (OTRO/1) → [6, 7]" in salida
+
+
+def test_f141_h4_restaurar_deshace_el_enlace_del_huerfano(caso):
+    merge(caso, H)
+    antes = _estado(caso)
+    _correr(caso, "--aplicar", "--confirmo", "unificar")
+    codigo, salida = _correr(caso, "--restaurar", "--confirmo", "unificar")
+    assert codigo == 0, salida
+    assert _estado(caso) == antes
+
+
+def test_f141_h4_segunda_pasada_no_hace_nada(caso):
+    merge(caso, H)
+    _correr(caso, "--aplicar", "--confirmo", "unificar")
+    despues = _estado(caso)
+    codigo, salida = _correr(caso, "--aplicar", "--confirmo", "unificar")
+    assert codigo == 0 and "Nada que unificar" in salida, salida
+    assert _estado(caso) == despues
+
+
+def test_f141_h4_r29_un_documento_sin_su_contrato_aborta_sin_cambios(caso, monkeypatch):
+    import scripts.unificar_contratos_f141 as script
+
+    merge(caso, H)
+    original = script._aplicar_plan
+
+    def _deja_un_documento_sin_contrato(con, plan, foto):
+        # Los vínculos cuadran (no salta el 5), pero un documento queda sin
+        # el contrato que seleccionó: solo lo ve el recuento del control (6).
+        from sqlalchemy import text
+        remapeadas = original(con, plan, foto)
+        con.execute(text("UPDATE albaran_documents_merge SET selected_contrato_codigo = "
+                         "'NO/EXISTE' WHERE id = :d"), {"d": D2})
+        return remapeadas
+
+    monkeypatch.setattr(script, "_aplicar_plan", _deja_un_documento_sin_contrato)
+    antes = _estado(caso)
+    codigo, salida = _correr(caso, "--aplicar", "--confirmo", "unificar")
+    assert codigo == 1 and "ABORTADO: (6)" in salida, salida
+    assert _estado(caso) == antes

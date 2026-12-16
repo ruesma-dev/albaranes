@@ -103,7 +103,9 @@ de control no cuadra (R29), aborta con `ROLLBACK` y dice cuál. (capa: integraci
 
 R25. El script debe vincular cada documento con copias (con o sin `sigrid_ide`) al contrato canónico de su identidad
 (R1): el de `sigrid_ide`, el `fetched_at_utc` más reciente y el mayor `id`, por ese orden; sin `sigrid_ide` en
-ninguna copia, el más reciente de la identidad (código, CIF, obra). (capa: unit)
+ninguna copia, el más reciente de la identidad (código, CIF, obra). Y (H4: enlazar huérfanos, humano 2026-12-16) cada
+documento con `selected_contrato_codigo` sin contrato de ese código (ni copia ni vínculo), al canónico de su código +
+CIF + obra; sin canónico o con varios, no lo vincula: lo cuenta y lo lista, sin importes. (capa: unit)
 
 R26. Para cada `sigrid_ide` de línea, el script debe conservar la versión de `fetched_at_utc` más reciente (en empate,
 la de mayor `id`), colgarla del contrato canónico y borrar las demás versiones. (capa: unit)
@@ -116,7 +118,8 @@ líneas y crear los índices únicos de R1 y R2. (capa: integración)
 
 R29. El script debe abortar si falla un recuento de control: (1) tantas filas casadas antes como después, ninguna en
 NULL; (2) cada fila apunta antes y después a una línea con el mismo `sigrid_ide`; (3) cada documento con copias tiene
-después un vínculo por identidad; (4) ningún `sigrid_ide` repetido. (capa: integración)
+después un vínculo por identidad; (4) ningún `sigrid_ide` repetido; (5) cada vínculo de antes sigue, a la canónica
+(H1); (6) solo quedan sin su contrato los huérfanos que no se pueden vincular (H4). (capa: integración)
 
 R30. El script debe ser idempotente: una segunda pasada no cambia nada y lo dice. (capa: integración)
 
