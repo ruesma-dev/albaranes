@@ -126,22 +126,18 @@ de no regresión.) Verde, la verificación de T6 entera (f137, f051, f048_r16, f
 `13 passed`) y de comun (3 tests en T2), R5/R6 de no regresión (`test_f051_prompt_partida.py`,
 `test_f048_r16_prompt_yaml.py`, `test_f064_prompt_ia1_proveedor.py` sin tocar, en verde).
 
-## 5. Tests y salida de `init.sh`
+## 5. Tests y `init.sh` (incluye T15)
 
-Tras T2, comun `1586 passed, 5 skipped`; `harness.tamano`: dentro (requirements 149/150, design 196/250). `init.sh`: §7, §9 y §10.
+Tras T2, comun `1586 passed, 5 skipped`; `init.sh`: §9 y §10. Sin `PYTHONPATH=<worktree>\services\albaranes-comun`,
+sv2/sv3/sv6 dan `ImportError` (sus venvs cargan el `ruesma_comun` del árbol principal): entorno, no código (`6fc7b2a2`).
 
 ## 6. Verificaciones MANUAL pendientes (no mías)
 
-- T9 (líder): caso de Discoin en el banco. T10 (líder, solo lectura): R18 con la lista real de POSTV2.
-- T11, T12 (de pago): T12 pasa; T11 falló por GEN-003 (§10). Repetir T11 sobre `7aa1a322` (líder).
+- T9 (líder): Discoin en el banco. T10 (líder, solo lectura): R18 con la lista real de POSTV2.
+- T11, T12 (de pago): T12 pasa; T11 falló por GEN-003 (§10). Repetir T11 sobre `dcdbab9d` (líder).
 - T13 (líder + humano): Discoin por el pipeline local con Azurite. T14 (humano): despliegue sv6 ⇒ sv2.
-- **Aceptación escrita del humano** de los 2 mutantes equivalentes de la campaña del 12-12 (`postventa.py:75` y `:124`) (rigor `critico`, §Evidencias). El de `:71` ya no: lo mata el test de frontera (§9).
+- **Aceptación escrita del humano** de los 2 mutantes equivalentes del 12-12 (`postventa.py:75` y `:124`); el de `:71` lo mata el test de frontera (§9).
 - Confirmar las desviaciones 1 y 2 de §3. Frontera: design §9 dice «No cruza»; no toqué `azure-apps`.
-
-## 7. Estado de `init.sh` (T15)
-
-2026-12-12 (detalle: historial de este fichero, `6fc7b2a2`). Sin `PYTHONPATH=<worktree>\services\albaranes-comun`,
-sv2/sv3/sv6 dan `ImportError` (sus venvs cargan el `ruesma_comun` del árbol principal): entorno del worktree, no código.
 
 ## 8. D8 = (a) del humano (T2b, 2026-12-13)
 
@@ -195,19 +191,23 @@ Con el código actual, la misma orden en el worktree: `12 passed, 88 deselected 
 de 51 líneas`; `PUERTA TAMAÑO` dentro; `PUERTA CARRIL: N/A`; `CAPA E2E: N/A`; único aviso, RUTAS SENSIBLES [evals]
 (T11/T12, de pago).
 
-## 10. T11b: acotar el prompt (2026-12-15, `fe5cf02f` estado, `7aa1a322` prompt+test)
+## 10. T11b y T11c: acotar el prompt (`7aa1a322` y `dcdbab9d`, 2026-12-15/16)
 
-GEN-003: con la rama, IA1 leía como precio el número manuscrito (decisión del humano: no lo es; F-140). Una viñeta tras
-R4, sin tocar ninguna frase fijada por la spec (R4/R5 piden contenido, no prohíben más texto; spec sin cambios):
-`+ - Esta regla solo decide cabecera.obra_codigo y codigo_imputacion: no cambia cómo se leen el precio, el importe, la cantidad ni los descuentos.`
-Test `test_f137_r4_la_regla_se_acota_a_obra_e_imputacion_justo_tras_su_vineta` (una vez, justo tras R4, sin
-«precio(s) manuscrito(s)»); la frase entra en `FRASES_SECCION`, así R7 la exige en fase 1 y en los 4 de fase 2. RED
-(`cd services/albaranes-api && pytest tests/test_f137_prompt_obras_contenedor.py -q`, antes del prompt): `6 failed, 20
-passed`, `E assert 0 == 1` (`seccion.count(FRASE_ACOTA_R4)`). VERDE con f051/f064/f048_r16: `83 passed in 10.01s`.
-**`init.sh` (HEAD `7aa1a322`): EXIT 1**, dos KO ajenos al cambio: sv1 `test_f048_r38_la_ruta_por_defecto_la_confirma_git`
-(`evals/inputs` del worktree es un enlace al árbol principal, creado el 14-12; `Path.resolve()` sale del repo y
-`git check-ignore` da False) y sv3 `test_f073_r14_paso2_..._3543_proveedores` (tope de 10 s: 10,7 s con carga; solo,
-`77 passed in 11.82s` el fichero). Resto: raíz 3751, sv2 630, sv4 2562, sv5 149, sv6 731, sv9 1219, comun 1593; COBERTURA 100 %.
+**T11b**: viñeta de acotación tras R4 (RED `6 failed, 20 passed`); no bastó: GEN-003 (Pavimarsa) leía las cifras a mano
+de PRECIO/NETO en 3 de 3 pasadas (5 críticos; dev, 0). **T11c**: R4 empujaba a leer lo manuscrito de la línea. ANTES: `- En una obra contenedor su código va a TODAS las líneas del albarán,
+también a las que traen un código manuscrito propio y a los complementos: manda sobre cualquier otro código.` + la viñeta
+de T11b. DESPUÉS: `- En una obra contenedor su código es el codigo_imputacion de TODAS las líneas del albarán y de sus
+complementos: en ese campo sustituye al código manuscrito que traiga una línea.` y `- Esta regla solo decide
+cabecera.obra_codigo y codigo_imputacion. Las cifras escritas a mano en las columnas de precio, neto o importe no son
+precio ni importe del albarán: esos campos se rellenan con las reglas generales de este prompt.` Nada más del prompt;
+«Código de imputación manuscrito» (manuscrito = imputación) no se contradice. Test: FRASE_R4/FRASE_ACOTA_R4 nuevas y
+`test_f137_t11c_r4_ya_no_arrastra_lo_manuscrito_de_la_linea` (frases retiradas ausentes). RED (`cd services/albaranes-api
+&& pytest tests/test_f137_prompt_obras_contenedor.py -q`): `8 failed, 19 passed`, `E AssertionError: también a las que
+traen un código manuscrito propio`, `E assert 0 == 1`. VERDE con f051/f064/f048_r16: `140 passed in 11.09s`. Spec y
+ARCHITECTURE:1095 dicen lo mismo de la imputación: sin tocar. **`init.sh` (HEAD
+`dcdbab9d`, PYTHONPATH a comun del worktree; sin `evals/inputs`): EXIT 0**; raíz `3751 passed, 46 skipped` (3254 s, máquina
+cargada), sv2 `631 passed`, sv1/sv3/sv4/sv5/sv6/sv9/comun en verde por caché; COBERTURA 100 % (51/51); TAMAÑO dentro; CARRIL
+N/A; E2E N/A; aviso RUTAS SENSIBLES [evals] (evals de pago: las lanza el líder). Sin evals de pago.
 
 ## Evidencias
 
