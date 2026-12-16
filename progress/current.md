@@ -1,7 +1,19 @@
 <!-- progress/current.md -->
 # Trabajo en curso
 
-**F-143 · `in_progress` (implementer, 2026-12-15).** Spec aprobada (D1–D7 = a, P2 = sí; P1 fuera). Excepción a «una feature activa», autorizada por el humano: en esta rama F-136 figura `blocked` solo para que init.sh admita F-143 (como en la de F-133, `3ff4f080`); en `dev` sigue en `human_review`. Tarea en curso: ver `specs/F-143-lineas-incompletas-no-bloquean/tasks.md`; informe en `progress/impl_F-143.md`.
+**F-143 · `in_progress` (implementer, 2026-12-15).** Spec aprobada (D1–D7 = a, P2 = sí; P1 fuera). Excepción a «una feature activa», autorizada por el humano: en esta rama F-136 figura `blocked` solo para que init.sh admita F-143 (como en la de F-133, `3ff4f080`); en `dev` sigue en `human_review`. **Implementación terminada (2026-12-16)**: T1–T11 y T15 hechas, `done -> progress/impl_F-143.md`. Cobertura 95,8 %. Fallos de init.sh, ninguno de código:
+- sv9: KO de entorno del worktree en `f069_t15`, mismo precedente que F-106.
+- raíz: un TIMEOUT por carga; lanzado aparte, en verde.
+
+Desviaciones:
+- `falta_de_linea` en comun.
+- Tests de F-075 R9 de sv4/sv6 adaptados a R3.
+
+Pendiente:
+- T12 (mutación en la pasada de campaña).
+- T13/T14 (MANUAL).
+- `spec_aprobada` en features.json (lo anota el líder).
+- Push de `azure-apps` `b21f5ac` (humano).
 
 **F-143 · spec escrita (2026-12-15), `spec_ready`, prioridad 0 (fallo en producción, albarán 60720).** Spec en `specs/F-143-lineas-incompletas-no-bloquean/` (rama y worktree `../albaranes-F-143`), informe `progress/spec_F-143.md`. Una fila sin cantidad o sin importe ya no bloquea aprobar: se avisa (ficha, listado, confirmación y `avisos_json` del alta) y sv9 la deja fuera de la petición. Servicios: comun, sv4, sv9; despliegue sv9 ⇒ sv4. **Decisiones abiertas D1–D7** (design §12, todas con (a) recomendada). Las que más pesan: D2 (todas incompletas ⇒ sigue sin aprobarse), D5 (F-118 absorbida sin tocar sv6) y D6 (reabre D3/R28 de F-133, ya aprobada). **P1, hallazgo H1**: en 3 albaranes (60720 incluido) la valoración se rehízo segundos DESPUÉS de aprobar; se propone feature aparte. Worktree con *junctions* `.venv` (raíz y 6 servicios): quitarlas con `cmd /c rmdir` antes de `git worktree remove`.
 
