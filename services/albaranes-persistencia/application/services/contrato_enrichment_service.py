@@ -232,25 +232,52 @@ class ContratoEnrichmentService:
                     _LOG_PREFIX, merge_document_id,
                 )
 
-        # (F-142 · R5) Alias del leído: se leen UNA vez y solo si el leído
-        # no da contratos en un paso (R6: con contratos del leído, ni se
-        # consultan). ``None`` = aún sin leer.
-        cifs_alias: list[str] | None = None
+        # (F-142 · R5, orden corregido tras review 1: humano 2026-12-16,
+        # opción a) El leído siempre gana: caché(leído) → Sigrid(leído) →
+        # caché(alias) → Sigrid(alias). Los alias se leen UNA vez y solo si
+        # el leído no da contratos en ninguno de sus dos pasos (R6).
+        usar_cache = self._cache is not None and not force_refetch
         cif_efectivo = cif_clean
-        alias_aplicado = False
 
         # ----------------------------------------------------------------
-        # Paso A — Cache lookup (si la caché está disponible y no se
-        # fuerza refetch). F-142: A(leído) y, si falla, A(alias).
+        # Paso A — caché con el leído (si hay caché y no se fuerza).
         # ----------------------------------------------------------------
-        if self._cache is not None and not force_refetch:
+        if usar_cache:
             cached = self._try_cache_hit(
                 merge_document_id=merge_document_id,
                 codigo_obra=obra_norm,
                 cif_proveedor=cif_clean,
             )
-            if cached is None and self._alias is not None:
-                cifs_alias = self._cifs_alias(merge_document_id, cif_clean)
+            if cached is not None:
+                return self._cerrar_hit_cache(
+                    merge_document_id, cached, cif_clean, obra_norm,
+                )
+
+        # ----------------------------------------------------------------
+        # Paso B — Sigrid con el leído (flujo original).
+        # ----------------------------------------------------------------
+        try:
+            contratos = self._client.fetch_contratos(
+                cif_proveedor=cif_clean,
+                codigo_obra_normalizado=obra_norm,
+            )
+        except Exception:
+            # Incluye SigridRespuestaTruncada (R13): sin todas las lineas
+            # no se guarda nada y el rastro dice que la busqueda fallo.
+            logger.exception("%s ERROR llamando a Sigrid.", _LOG_PREFIX)
+            self._sellar_busqueda_safely(
+                merge_document_id, cif_clean, obra_norm, BUSQUEDA_ERROR,
+            )
+            return 0
+
+        alias_sigrid: str | None = None
+        if not contratos and self._alias is not None:
+            cifs_alias = self._cifs_alias(merge_document_id, cif_clean)
+
+            # ------------------------------------------------------------
+            # Paso A' — caché con cada alias.
+            # ------------------------------------------------------------
+            if usar_cache and cifs_alias:
                 try:
                     alias_hit, cached_alias = self._resolver_paso(
                         _PASO_CACHE,
@@ -284,78 +311,53 @@ class ContratoEnrichmentService:
                         merge_document_id=merge_document_id,
                         cached=cached_alias,
                     )
-            if cached is not None:
-                # Hit válido: el contrato ya está en albaran_contratos_merge.
-                # Auto-select si lo recuperado es exactamente uno (siempre
-                # lo es en cache hit: solo elegimos uno).
+                    if cached is not None:
+                        return self._cerrar_hit_cache(
+                            merge_document_id, cached, cif_efectivo, obra_norm,
+                        )
+                    # El merge ya pasó al alias pero no se pudo copiar el
+                    # contrato cacheado: Sigrid con el alias, que ya es el
+                    # CIF del merge (y no se prueba ningún otro alias).
+                    cif_clean = cif_efectivo
+                    cifs_alias = []
+                    try:
+                        contratos = self._client.fetch_contratos(
+                            cif_proveedor=cif_clean,
+                            codigo_obra_normalizado=obra_norm,
+                        )
+                    except Exception:
+                        logger.exception("%s ERROR llamando a Sigrid.", _LOG_PREFIX)
+                        self._sellar_busqueda_safely(
+                            merge_document_id, cif_clean, obra_norm, BUSQUEDA_ERROR,
+                        )
+                        return 0
+
+            # ------------------------------------------------------------
+            # Paso B' — Sigrid con cada alias.
+            # ------------------------------------------------------------
+            if not contratos and cifs_alias:
                 try:
-                    self._repository.set_selected_contrato(
-                        document_id=merge_document_id,
-                        codigo_contrato=cached.codigo_contrato,
+                    alias_sigrid, contratos_alias = self._resolver_paso(
+                        _PASO_SIGRID,
+                        cifs_alias,
+                        lambda cif: self._client.fetch_contratos(
+                            cif_proveedor=cif,
+                            codigo_obra_normalizado=obra_norm,
+                        ) or None,
+                    )
+                except _AliasAmbiguo as ambiguo:
+                    return self._cerrar_alias_ambiguo(
+                        merge_document_id, cif_clean, obra_norm, ambiguo,
                     )
                 except Exception:
-                    logger.exception(
-                        "%s ERROR auto-seleccionando contrato cacheado.",
-                        _LOG_PREFIX,
+                    # F-142 · R13: si falla con un alias, sello con el leído.
+                    logger.exception("%s ERROR llamando a Sigrid.", _LOG_PREFIX)
+                    self._sellar_busqueda_safely(
+                        merge_document_id, cif_clean, obra_norm, BUSQUEDA_ERROR,
                     )
-                # Canonización del nombre del proveedor TAMBIÉN en hit de
-                # caché (jun 2026). Antes el nombre canónico solo llegaba
-                # en el camino Sigrid; los hits de caché del pipeline
-                # automático dejaban la cabecera con el nombre leído por
-                # la IA (limitación conocida, ahora cerrada).
-                self._canonize_proveedor_nombre_safely(
-                    merge_document_id=merge_document_id,
-                    nombre_proveedor=cached.nombre_proveedor,
-                )
-                self._sellar_busqueda_safely(
-                    merge_document_id, cif_efectivo, obra_norm,
-                    BUSQUEDA_ENCONTRADOS,
-                )
-                return 1
-            if cif_efectivo != cif_clean:
-                # (F-142) El merge ya pasó al alias pero no se pudo copiar
-                # el contrato cacheado: se sigue a Sigrid con el alias, que
-                # ya es el CIF del merge (y no se vuelve a probar alias).
-                cif_clean = cif_efectivo
-                alias_aplicado = True
-            # Cache miss → continúa al flujo original (Sigrid).
-
-        # ----------------------------------------------------------------
-        # Paso B — Llamada a Sigrid (flujo original).
-        # ----------------------------------------------------------------
-        # F-142: B(leído) y, si no da contratos, B(alias).
-        try:
-            contratos = self._client.fetch_contratos(
-                cif_proveedor=cif_clean,
-                codigo_obra_normalizado=obra_norm,
-            )
-            alias_sigrid: str | None = None
-            if not contratos and self._alias is not None and not alias_aplicado:
-                if cifs_alias is None:
-                    cifs_alias = self._cifs_alias(merge_document_id, cif_clean)
-                alias_sigrid, contratos_alias = self._resolver_paso(
-                    _PASO_SIGRID,
-                    cifs_alias,
-                    lambda cif: self._client.fetch_contratos(
-                        cif_proveedor=cif,
-                        codigo_obra_normalizado=obra_norm,
-                    ) or None,
-                )
+                    return 0
                 if alias_sigrid is not None:
                     contratos = contratos_alias
-        except _AliasAmbiguo as ambiguo:
-            return self._cerrar_alias_ambiguo(
-                merge_document_id, cif_clean, obra_norm, ambiguo,
-            )
-        except Exception:
-            # Incluye SigridRespuestaTruncada (R13): sin todas las lineas
-            # no se guarda nada y el rastro dice que la busqueda fallo.
-            # F-142 · R13: también si falla con un alias (sello con el leído).
-            logger.exception("%s ERROR llamando a Sigrid.", _LOG_PREFIX)
-            self._sellar_busqueda_safely(
-                merge_document_id, cif_clean, obra_norm, BUSQUEDA_ERROR,
-            )
-            return 0
 
         if alias_sigrid is not None:
             # (F-142 · R7) El merge pasa al alias ANTES de persistir sus
@@ -692,6 +694,38 @@ class ContratoEnrichmentService:
     # ------------------------------------------------------------------ #
     # Alias de proveedor (F-142 · R5–R14)
     # ------------------------------------------------------------------ #
+    def _cerrar_hit_cache(
+        self,
+        merge_document_id: str,
+        cached: ContratoEnrichmentResult,
+        cif: str,
+        obra: str,
+    ) -> int:
+        """Hit válido de la caché (del leído o del alias): el contrato ya
+        está en albaran_contratos_merge. Lo autoselecciona (un hit es
+        siempre uno), canoniza el nombre del proveedor y sella con ``cif``
+        (el efectivo: R7)."""
+        try:
+            self._repository.set_selected_contrato(
+                document_id=merge_document_id,
+                codigo_contrato=cached.codigo_contrato,
+            )
+        except Exception:
+            logger.exception(
+                "%s ERROR auto-seleccionando contrato cacheado.",
+                _LOG_PREFIX,
+            )
+        # Canonización del nombre del proveedor TAMBIÉN en hit de caché
+        # (jun 2026): antes el nombre canónico solo llegaba por Sigrid.
+        self._canonize_proveedor_nombre_safely(
+            merge_document_id=merge_document_id,
+            nombre_proveedor=cached.nombre_proveedor,
+        )
+        self._sellar_busqueda_safely(
+            merge_document_id, cif, obra, BUSQUEDA_ENCONTRADOS,
+        )
+        return 1
+
     def _cifs_alias(self, merge_document_id: str, cif_leido: str) -> list[str]:
         """Alias directos del leído; ``[]`` sin puerto o si falla (R12)."""
         if self._alias is None:
