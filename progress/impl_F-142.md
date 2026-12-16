@@ -217,4 +217,4 @@ push del humano (rama y `azure-apps` `dfac06eb`, `d0a9878`).
 - No se repitió la campaña con `--incremental`: el delta borra líneas de tests (orden de imports de ruff), así que
   la herramienta exige una campaña completa (otras ~2 h 15 min con la máquina cargada). Las 13 muertes están
   reproducidas a mano. Fila nueva en `progress/inventario_mutacion_F-039.md` (la pide `test_f039_r2`).
-- init.sh: INIT_CAMPANA
+- init.sh (HEAD `279c28de`): exit 1 solo por el artefacto `f052_t19` de sv3 y la cobertura que arrastra. Raíz **`3751 passed, 46 skipped`** (sin rojos); resto de servicios en verde; sv3 sin el artefacto bajo coverage `1689 passed, 1 deselected`; cobertura rehecha **`95.8% (482/503)`**; `PUERTA TAMAÑO` OK; `CAPA E2E` N/A.
