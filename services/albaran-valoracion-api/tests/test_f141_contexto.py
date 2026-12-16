@@ -145,3 +145,13 @@ def test_f141_r22_las_lineas_de_baja_no_llegan_a_la_ia(tmp_path):
     _linea(url, 13, 1, pos=3)
     raw = _cargar(url)
     assert [ln.contrato_line_id for ln in raw.lineas_contrato] == [11, 13]
+
+
+def test_f141_r21_el_contrato_del_documento_con_id_0_no_cae_al_respaldo(tmp_path):
+    # (T16) El 0 es un id como otro: el respaldo por CIF y obra es solo para
+    # cuando el documento no tiene contrato de ese código.
+    url = _bbdd(tmp_path)
+    _contrato(url, 0, vinculo=DOC, nombre="EL DEL ALBARAN")
+    _contrato(url, 5, nombre="OTRA COPIA DEL MISMO PROVEEDOR Y OBRA")
+    _linea(url, 11, 0)
+    assert _cargar(url).contrato.nombre_contrato == "EL DEL ALBARAN"

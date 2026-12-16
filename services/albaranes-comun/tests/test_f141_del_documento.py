@@ -129,3 +129,11 @@ def test_f141_version_0_15_0():
     import ruesma_comun
 
     assert ruesma_comun.__version__ == "0.15.0"
+
+
+def test_f141_r10_un_contrato_con_id_0_tambien_es_del_documento(sesion):
+    # (T16) El 0 es un id como otro: solo ``None`` es «no tiene».
+    from ruesma_comun.contratos import contrato_del_documento
+
+    _contrato(sesion, 0, CODIGO, document_id=DOC)
+    assert contrato_del_documento(sesion, DOC, CODIGO) == 0
