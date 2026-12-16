@@ -43,9 +43,9 @@ R2. La misma sección debe decir lo siguiente:
 R3. La viñeta `obra_codigo` debe conservar su frase actual, «código de 4 números que empieza por 0». Debe añadir la
 excepción de las obras contenedor, remitiendo a la sección de R1. (capa: unit)
 
-R4. (D3 = b) La sección de R1 debe decir que el código de la obra contenedor va a **todas** las líneas del albarán.
-Eso incluye las que traen un código manuscrito propio y los complementos: en una obra contenedor manda sobre cualquier
-otro código. (capa: unit)
+R4. (D3 = b) La sección de R1 debe decir que el código de la obra contenedor es el `codigo_imputacion` de **todas** las
+líneas y de sus complementos: sustituye al manuscrito de la línea solo en ese campo. La regla solo decide `obra_codigo`
+e imputación; las cifras a mano de precio, neto o importe no son precio ni importe (humano 2026-12-15, design §10). (capa: unit)
 
 R5. La sección `## Código de imputación manuscrito` debe conservar todas sus viñetas y añadir una sola frase, que
 remita a R4 para las obras contenedor. Siguen en verde, sin tocarlos, `tests/test_f051_prompt_partida.py` y

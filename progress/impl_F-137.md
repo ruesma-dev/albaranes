@@ -207,7 +207,7 @@ traen un código manuscrito propio`, `E assert 0 == 1`. VERDE con f051/f064/f048
 ARCHITECTURE:1095 dicen lo mismo de la imputación: sin tocar. **`init.sh` (HEAD
 `dcdbab9d`, PYTHONPATH a comun del worktree; sin `evals/inputs`): EXIT 0**; raíz `3751 passed, 46 skipped` (3254 s, máquina
 cargada), sv2 `631 passed`, sv1/sv3/sv4/sv5/sv6/sv9/comun en verde por caché; COBERTURA 100 % (51/51); TAMAÑO dentro; CARRIL
-N/A; E2E N/A; aviso RUTAS SENSIBLES [evals] (evals de pago: las lanza el líder). Sin evals de pago.
+N/A; E2E N/A; aviso RUTAS SENSIBLES [evals] (las lanza el líder). Condición 2 de la review 4: T11b/T11c en tasks, R4 alineada, design §5 y §10 (tamaño en verde).
 
 ## Evidencias
 

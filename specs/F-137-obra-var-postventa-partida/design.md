@@ -121,8 +121,8 @@ encuentra, van a revisión (`partida_fuera_de_lista`), nunca a almacén.
   «POSTV2 0593-B»), o «postventa» con ese código: la obra es POSTV2 (cabecera.obra_codigo = "POSTV2") y el código de
   la obra reparada es el codigo_imputacion, con 4 cifras y el 0 inicial («489» ⇒ «0489») y la letra final como esté
   escrita. Un número de obra sin mención de postventa es esa obra, no POSTV2.
-- En una obra contenedor ese código va a TODAS las líneas, también a las que tienen un código manuscrito propio y a
-  los complementos: manda sobre cualquier otro.
+- En una obra contenedor su código es el codigo_imputacion de TODAS las líneas y de sus complementos: en ese campo
+  sustituye al código manuscrito que traiga una línea. (Redacción final de T11c en §10.)
 ```
 
 El bloque del correo dice lo mismo para el correo (R6): en `obra_codigos` solo `VAR`/`POSTV2`, y el código del correo
@@ -197,6 +197,14 @@ anota en la regla 30 para quien retome F-049.
 - **P1.** ¿Llegan albaranes de postventa al buzón? En Sigrid hay 932 en 2026; en sv4, ninguno. **Contestada (2026-12-12): sí llegan.** Hoy se imputan a mano (VAR y POSTV2 ya se eligen en la ficha, F-070); el primero real que llegue se añade al banco como segundo caso.
 - **P2.** ¿La partida de POSTV2 es siempre la de la obra reparada? En el 95 % de las líneas de Sigrid, sí.
 - **P3.** Un albarán de postventa que va a CI/CP: con D3 = b, el código de obra manda igualmente. **Aceptada (2026-12-12).**
+
+**R4, redacción final (T11b/T11c, 2026-12-15/16).** Decisión del humano del 2026-12-15: un precio manuscrito NO es
+precio del albarán (valorarlo queda para F-140). GEN-003 mostró que «también a las que traen un código manuscrito
+propio… manda sobre cualquier otro» llevaba a IA1 a leer las cifras a mano de PRECIO/NETO. El prompt dice ahora:
+«En una obra contenedor su código es el codigo_imputacion de TODAS las líneas del albarán y de sus complementos: en ese
+campo sustituye al código manuscrito que traiga una línea.» y «Esta regla solo decide cabecera.obra_codigo y
+codigo_imputacion. Las cifras escritas a mano en las columnas de precio, neto o importe no son precio ni importe del
+albarán: esos campos se rellenan con las reglas generales de este prompt.» D3 = b no cambia para la imputación.
 
 **Correcciones de texto** (aceptadas por escrito por el humano el 2026-12-14; sin cambio de comportamiento, el
 código ya hacía esto; motivo en la review pasada 1, puntos 1 y 2):
