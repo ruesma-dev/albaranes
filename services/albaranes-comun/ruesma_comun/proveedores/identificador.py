@@ -104,3 +104,25 @@ def identificador_fiscal_valido(valor: str | None) -> bool:
     if _RE_NIE.fullmatch(ident):
         return _letra_nif_valida(_VALOR_PREFIJO_NIE[ident[0]] + ident[1:8], ident[8])
     return bool(_RE_NIF_ESPECIAL.fullmatch(ident))
+
+
+def distancia_edicion(a: str, b: str) -> int:
+    """Distancia de Levenshtein (inserciones, borrados y sustituciones).
+
+    F-142 · R27: sube aquí desde sv3 (``similitud_proveedor``, que la
+    reexporta) para no copiarla en sv4. sv3 desempata por CIF en el
+    candidato claro (F-062 · R4) y aproxima palabras de la razón social
+    (F-073 · R5); sv4 descarta de las sugerencias de alias los CIF parecidos
+    (lectura errónea de un CIF, F-142 · D13).
+    """
+    anterior = list(range(len(b) + 1))
+    for i, ca in enumerate(a, start=1):
+        actual = [i]
+        for j, cb in enumerate(b, start=1):
+            actual.append(min(
+                anterior[j] + 1,
+                actual[j - 1] + 1,
+                anterior[j - 1] + (ca != cb),
+            ))
+        anterior = actual
+    return anterior[-1]

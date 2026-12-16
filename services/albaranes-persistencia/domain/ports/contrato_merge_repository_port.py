@@ -32,6 +32,23 @@ class ContratoMergeRepository(Protocol):
         """Devuelve (proveedor_cif, obra_codigo) del merge, o (None, None)."""
         ...
 
+    def aplicar_alias_proveedor(
+        self,
+        *,
+        document_id: str,
+        cif: str,
+        nombre: str,
+        motivo: str,
+        nota: str,
+    ) -> None:
+        """(F-142 · R8) Pasa el merge al alias en UNA transaccion: CIF y
+        razon social de Sigrid, origen ``alias``, motivos de proveedor
+        caducados fuera, ``motivo`` sin duplicar y la nota ``[ALIAS]
+        Proveedor`` sustituyendo a la anterior. No toca ``review_required``
+        ni la fila cruda. Lanza ``KeyError`` si el documento no existe.
+        """
+        ...
+
     def get_existing_pdf_paths(
         self,
         *,

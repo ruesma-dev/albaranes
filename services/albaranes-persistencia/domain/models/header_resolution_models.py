@@ -30,6 +30,17 @@ NOTA_CIF_PROPIO_PREFIJO = "[AVISO] CIF del cliente"
 #: proveedores con contrato en la obra y la familia no los separa (F-073 ·
 #: R11). Sin sufijo (no lleva CIF); ``depurar_motivos_proveedor`` no lo toca.
 MOTIVO_PROVEEDOR_NOMBRE_AMBIGUO = "proveedor_nombre_ambiguo"
+#: Motivo de revision INFORMATIVO (F-142 · R8, D6): el contrato salio por el
+#: alias del proveedor leido y sv3 paso el merge al alias. Sella
+#: ``<leido>><alias>``; ``depurar_motivos_proveedor`` lo trata como la
+#: correccion (CIF tras el ULTIMO ``>``) y lo retira si el CIF cambia (R15).
+MOTIVO_PROVEEDOR_ALIAS = "proveedor_alias:"
+#: Prefijo PROPIO de su nota (F-142 · R8): ni la red de cabecera ni la
+#: correccion de F-062 la borran al repasar.
+NOTA_PROVEEDOR_ALIAS_PREFIJO = "[ALIAS] Proveedor"
+#: Prefijo de la nota cuando VARIOS alias tienen contrato en el mismo paso y
+#: no se aplica ninguno (F-142 · R11, D5).
+NOTA_ALIAS_AMBIGUO_PREFIJO = "[AVISO] Alias"
 
 
 @dataclass(frozen=True)

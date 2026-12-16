@@ -142,6 +142,13 @@ class Settings(BaseSettings):
     partidas_obra_fallo_ttl_s: float = Field(60.0, alias="PARTIDAS_OBRA_FALLO_TTL_S")
 
     # ------------------------------------------------------------ #
+    # F-142 · Pestaña «Alias» (D12): un cambio de proveedor hecho a mano
+    # que se repite en este número de albaranes distintos se sugiere como
+    # alias (nunca se crea solo: lo confirma una persona).
+    # ------------------------------------------------------------ #
+    alias_sugerencia_min: int = Field(3, alias="ALIAS_SUGERENCIA_MIN", ge=2)
+
+    # ------------------------------------------------------------ #
     # F-053 · Alta en Sigrid (design §7). MISMO valor que en sv9 (el
     # script de despliegue las pone desde una sola variable):
     #   - ALTA_SIGRID_DESDE_UTC: vacía = feature apagada (R3): sv4 no

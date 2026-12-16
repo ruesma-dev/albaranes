@@ -27,9 +27,11 @@ from domain.models.extraction_models import (
     ProviderExtractionEnvelope,
 )
 from domain.models.header_resolution_models import (
+    MOTIVO_PROVEEDOR_ALIAS,
     MOTIVO_PROVEEDOR_CORREGIDO,
     MOTIVO_PROVEEDOR_NO_CASA,
     NOTA_CIF_PROPIO_PREFIJO,
+    NOTA_PROVEEDOR_ALIAS_PREFIJO,
     NOTA_PROVEEDOR_CORREGIDO_PREFIJO,
     MergeHeaderForResolution,
 )
@@ -241,21 +243,40 @@ def depurar_motivos_proveedor(
     (F-062 · R15, R16) Quita ``proveedor_cif_no_casa:<x>`` y
     ``proveedor_cif_corregido:<leido>><aplicado>`` cuyo CIF (``x`` o el
     aplicado, tras el ULTIMO ``>``) normalizado no es ``cif_actual``
-    normalizado. Los demas motivos no se tocan.
+    normalizado. Desde F-142 (R15) quita igual ``proveedor_alias:<leido>>
+    <alias>``. Los demas motivos no se tocan.
 
     Devuelve ``(json, retiro_correccion)``. Sin nada que quitar devuelve
     el JSON tal cual llego (el llamador no escribe); si no queda ningun
-    motivo, ``None`` (como ``quitar_motivos_con_prefijo``).
+    motivo, ``None`` (como ``quitar_motivos_con_prefijo``). Quien necesite
+    saber si cayo un alias usa ``depurar_motivos_proveedor_con_alias``.
+    """
+    json_vivos, retiro_correccion, _ = depurar_motivos_proveedor_con_alias(
+        reasons_json, cif_actual,
+    )
+    return json_vivos, retiro_correccion
+
+
+def depurar_motivos_proveedor_con_alias(
+    reasons_json: str | None, cif_actual: str | None,
+) -> tuple[str | None, bool, bool]:
+    """Como ``depurar_motivos_proveedor`` y, ademas, si cayo un alias.
+
+    (F-142 · R15) Devuelve ``(json, retiro_correccion, retiro_alias)``: la
+    tercera marca dice al llamador que quite la nota ``[ALIAS] Proveedor``.
     """
     actual = normalizar_cif(cif_actual)
     motivos = _motivos_de_json(reasons_json)
     vivos: list[str] = []
     retiro_correccion = False
+    retiro_alias = False
     for motivo in motivos:
         if motivo.startswith(MOTIVO_PROVEEDOR_NO_CASA):
             cif = motivo[len(MOTIVO_PROVEEDOR_NO_CASA):]
         elif motivo.startswith(MOTIVO_PROVEEDOR_CORREGIDO):
             cif = motivo[len(MOTIVO_PROVEEDOR_CORREGIDO):].rpartition(">")[2]
+        elif motivo.startswith(MOTIVO_PROVEEDOR_ALIAS):
+            cif = motivo[len(MOTIVO_PROVEEDOR_ALIAS):].rpartition(">")[2]
         else:
             vivos.append(motivo)
             continue
@@ -264,11 +285,17 @@ def depurar_motivos_proveedor(
             continue
         if motivo.startswith(MOTIVO_PROVEEDOR_CORREGIDO):
             retiro_correccion = True
+        elif motivo.startswith(MOTIVO_PROVEEDOR_ALIAS):
+            retiro_alias = True
     if len(vivos) == len(motivos):
-        return reasons_json, False
+        return reasons_json, False, False
     if not vivos:
-        return None, retiro_correccion
-    return json.dumps(vivos, ensure_ascii=False, indent=2), retiro_correccion
+        return None, retiro_correccion, retiro_alias
+    return (
+        json.dumps(vivos, ensure_ascii=False, indent=2),
+        retiro_correccion,
+        retiro_alias,
+    )
 
 
 def sustituir_nota_por_prefijo(
@@ -2112,6 +2139,71 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
                 document_id, motivo,
             )
 
+    def aplicar_alias_proveedor(
+        self,
+        *,
+        document_id: str,
+        cif: str,
+        nombre: str,
+        motivo: str,
+        nota: str,
+    ) -> None:
+        """Pasa el merge al alias con contrato en la obra (F-142 · R8, D1).
+
+        En UNA transaccion: ``proveedor_cif`` = alias, ``proveedor_nombre`` =
+        su razon social de Sigrid, origen ``alias`` (D9), motivos de
+        proveedor caducados fuera (y, si cae una correccion de F-062, su
+        nota), ``motivo`` anadido sin duplicar y la nota ``[ALIAS] Proveedor``
+        sustituyendo a la anterior. ``review_required`` NO cambia (D6: el
+        alias lo dio de alta una persona) y la fila cruda no se toca: lo
+        leido queda en el motivo, la nota y ``albaran_documents``.
+        """
+        self.initialize()
+        with self._session_factory.create_session() as session:
+            fila = session.execute(
+                text(
+                    "SELECT review_reasons_json FROM albaran_documents_merge "
+                    "WHERE id = :doc_id"
+                ),
+                {"doc_id": document_id},
+            ).first()
+            if fila is None:
+                raise KeyError(f"Documento merge no encontrado: {document_id}")
+            depurados, retiro_correccion, _ = depurar_motivos_proveedor_con_alias(
+                fila[0], cif,
+            )
+            session.execute(
+                text(
+                    "UPDATE albaran_documents_merge SET proveedor_cif = :cif, "
+                    "proveedor_nombre = :nombre, proveedor_cif_origen = 'alias', "
+                    "review_reasons_json = :motivos WHERE id = :doc_id"
+                ),
+                {
+                    "cif": cif,
+                    "nombre": nombre,
+                    "motivos": anadir_motivo_revision(depurados, motivo),
+                    "doc_id": document_id,
+                },
+            )
+            if retiro_correccion:
+                self._sustituir_nota(
+                    session=session,
+                    document_id=document_id,
+                    prefijo=NOTA_PROVEEDOR_CORREGIDO_PREFIJO,
+                    nota=None,
+                )
+            self._sustituir_nota(
+                session=session,
+                document_id=document_id,
+                prefijo=NOTA_PROVEEDOR_ALIAS_PREFIJO,
+                nota=nota,
+            )
+            session.commit()
+            logger.warning(
+                "[revision][repo] doc=%s proveedor por ALIAS motivo=%s",
+                document_id, motivo,
+            )
+
     def descartar_cif_propio(
         self, *, document_id: str, motivo: str, nota: str,
     ) -> None:
@@ -2152,7 +2244,8 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
     ) -> None:
         """Retira los motivos de proveedor que ya no valen para el CIF
         actual (F-062 · R15, R16) y, si cae una correccion, su nota
-        ``[CORREGIDO] Proveedor``.
+        ``[CORREGIDO] Proveedor``; si cae un alias (F-142 · R15), la nota
+        ``[ALIAS] Proveedor``.
 
         ``review_required`` NO baja: puede haber otros motivos vivos y
         cerrarlos es del revisor (D7 de F-002).
@@ -2162,8 +2255,10 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
             document = session.get(AlbaranDocumentMergeOrm, document_id)
             if document is None:
                 return
-            nuevos, retiro_correccion = depurar_motivos_proveedor(
-                document.review_reasons_json, cif_actual,
+            nuevos, retiro_correccion, retiro_alias = (
+                depurar_motivos_proveedor_con_alias(
+                    document.review_reasons_json, cif_actual,
+                )
             )
             if nuevos != document.review_reasons_json:
                 document.review_reasons_json = nuevos
@@ -2173,6 +2268,15 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
                     session=session,
                     document_id=document_id,
                     prefijo=NOTA_PROVEEDOR_CORREGIDO_PREFIJO,
+                    nota=None,
+                )
+            # (F-142 · R15) El revisor eligio otro proveedor: el alias ya no
+            # es el del merge y su nota no debe contradecir lo que ve.
+            if retiro_alias:
+                self._sustituir_nota(
+                    session=session,
+                    document_id=document_id,
+                    prefijo=NOTA_PROVEEDOR_ALIAS_PREFIJO,
                     nota=None,
                 )
             session.commit()

@@ -1081,13 +1081,52 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
     `{stem del primero}__correo_{desde}-{hasta}_of_{T}.pdf` con `union_adjuntos`
     en el `meta`. Si la unidad no se puede segmentar, cada fichero va por el
     bloque A. Lo prueba `python -m scripts.probar_segmentacion --correo`.
+30. **Alias de proveedor: si el leído no tiene contrato en la obra, se busca
+    con su alias** (F-142, dic 2026; petición del humano: «sino se encuentra
+    contrato del proveedor en la obra que busque su alias»). Spec:
+    `specs/F-142-alias-proveedor/`. Caso real: en la 0711 la IA lee «HORMIGONES
+    Y ARIDOS CORREDOR» (B83814855) y el contrato CTSU26/0085 es de «HORMIGONES
+    DEL CORREDOR» (B84200617), la empresa del grupo que factura.
+    - **Dónde viven**: tabla `proveedor_alias` de la BBDD `albaranes` (sv3 la
+      crea en `phase2_ddl`; par canónico `cif` < `cif_alias`). Al crearla, y
+      solo entonces, se siembra el par de Corredor: quitarlo no lo resucita.
+      sv4 los gestiona en la pestaña «Alias» (`/alias`): alta con los dos CIF
+      vivos en Sigrid (búsqueda de F-114), edición, baja y **sugerencias** de
+      los cambios de proveedor hechos a mano (instantánea del «Guardar» en
+      `undo_log` frente al merge) que se repiten en `ALIAS_SUGERENCIA_MIN`
+      (3) albaranes; sin CIF propios ni CIF parecidos (distancia ≤ 2: es una
+      lectura errónea, regla 17). Nada se crea sin que lo confirme una persona.
+    - **Regla pura** en comun (`ruesma_comun.proveedores.alias`): simétrico
+      y solo directo (A~B y B~C no dan A~C); nunca un CIF propio (regla 18).
+    - **Orden de la búsqueda** (`ContratoEnrichmentService`, las tres rutas
+      del pipeline y el «Volver a buscar»): caché con el leído → Sigrid con
+      el leído → caché con cada alias → Sigrid con cada alias; se para en el
+      primero que da contratos (`force_refetch` se salta la caché). **El
+      leído siempre gana** (orden corregido tras la review 1, humano
+      2026-12-16): una caché del leído sin PDF o fuera de vigencia va a
+      Sigrid con el leído, nunca al alias. Con
+      contratos del leído, los alias ni se consultan: cada empresa conserva
+      sus contratos en las otras obras. Varios alias con contrato en el mismo
+      paso ⇒ ninguno, nota `[AVISO] Alias` con los candidatos y sello
+      `ninguno`. Si Sigrid falla, sello `error` con el leído y sin alias.
+    - **El albarán pasa al alias** (D1): en una transacción, antes de guardar
+      los contratos, `proveedor_cif` y `proveedor_nombre` son los del alias,
+      `proveedor_cif_origen = 'alias'` (sv4 lo puntúa como dato fiable), el
+      motivo informativo `proveedor_alias:<leído>><alias>` y la nota `[ALIAS]
+      Proveedor`; `review_required` no cambia. Es el CIF que sv9 manda a
+      Sigrid con el contrato, y el sello lleva el alias (el «Guardar» de sv4
+      no relanza la búsqueda). Lo leído queda en motivo, nota y fila cruda.
+      Si el revisor elige otro proveedor, la siguiente pasada retira motivo y
+      nota; si el nuevo sigue sin contrato y tiene alias, se vuelve a aplicar.
+    - Sin alias en la resolución sin CIF (por nombre, reglas 17 y 24) ni en
+      el combo de la ficha.
 
 ## Acceso a datos y sistemas externos
 
 - **PostgreSQL `albaranes`** (Azure Flexible Server compartido
   `psql-albaranes-rs9k2`): sv3 dueño del schema (también del DDL de
-  `albaran_altas_sigrid`, F-053); sv4 lectura+escritura de revisión (lee el
-  alta, nunca la escribe); sv5 SOLO lectura; sv6 dueño de las 3 tablas de
+  `albaran_altas_sigrid`, F-053, y de `proveedor_alias`, F-142, que sv4 lee y
+  escribe); sv4 lectura+escritura de revisión (lee el alta, nunca la escribe); sv5 SOLO lectura; sv6 dueño de las 3 tablas de
   valoración (columnas `producto_sigrid` y, desde F-106, `edicion_manual_json`,
   que escribe sv4) y lee `obra_codigo`
   del merge (F-076, regla 23); sv9 lee merge y
