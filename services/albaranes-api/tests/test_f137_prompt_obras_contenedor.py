@@ -66,16 +66,24 @@ FRASES_R2 = (
     "Un número de obra sin ninguna mención de postventa es esa obra, no POSTV2.",
 )
 #: R4 · D3 = b: el código de la obra contenedor manda en todas las líneas.
+#: T11c: el código manuscrito de una línea solo se sustituye en codigo_imputacion.
 FRASE_R4 = (
-    "En una obra contenedor su código va a TODAS las líneas del albarán, también a las "
-    "que traen un código manuscrito propio y a los complementos: manda sobre cualquier "
-    "otro código."
+    "En una obra contenedor su código es el codigo_imputacion de TODAS las líneas del "
+    "albarán y de sus complementos: en ese campo sustituye al código manuscrito que traiga "
+    "una línea."
 )
-#: Acotación (T11, decisión del humano 2026-12-15): la regla de R4 solo decide la obra y la
-#: imputación; no cambia cómo IA1 lee precio, importe, cantidad ni descuentos (GEN-003).
+#: Acotación (T11/T11c, decisión del humano 2026-12-15): la regla de R4 solo decide la obra y
+#: la imputación; las cifras a mano de precio, neto o importe no son del albarán (GEN-003).
 FRASE_ACOTA_R4 = (
-    "Esta regla solo decide cabecera.obra_codigo y codigo_imputacion: no cambia cómo se "
-    "leen el precio, el importe, la cantidad ni los descuentos."
+    "Esta regla solo decide cabecera.obra_codigo y codigo_imputacion. Las cifras escritas a "
+    "mano en las columnas de precio, neto o importe no son precio ni importe del albarán: "
+    "esos campos se rellenan con las reglas generales de este prompt."
+)
+#: Redacciones anteriores de R4 que empujaban a IA1 a leer lo manuscrito de la línea (T11c).
+FRASES_R4_RETIRADAS = (
+    "también a las que traen un código manuscrito propio",
+    "manda sobre cualquier otro código",
+    "no cambia cómo se leen el precio, el importe, la cantidad ni los descuentos",
 )
 #: R3 · la frase de siempre y la excepción.
 FRASE_OBRA_DE_SIEMPRE = "obra_codigo: código de 4 números que empieza por 0."
@@ -221,8 +229,15 @@ def test_f137_r4_la_regla_se_acota_a_obra_e_imputacion_justo_tras_su_vineta():
     assert seccion.count(FRASE_ACOTA_R4) == 1
     fin_r4 = seccion.index(FRASE_R4) + len(FRASE_R4)
     assert seccion[fin_r4:seccion.index(FRASE_ACOTA_R4)].strip() in ("", "-")
-    # Sin regla nueva sobre precios manuscritos (eso es F-140).
+    # Sin regla nueva que valore precios manuscritos (eso es F-140).
     assert "precio manuscrito" not in seccion and "precios manuscritos" not in seccion
+
+
+def test_f137_t11c_r4_ya_no_arrastra_lo_manuscrito_de_la_linea():
+    """T11c · GEN-003: fuera las frases que extendían R4 a todo lo manuscrito de la línea."""
+    task = _task()
+    for frase in FRASES_R4_RETIRADAS:
+        assert frase not in task, frase
 
 
 # ------------------------------------------------------------------ #

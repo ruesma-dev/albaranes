@@ -95,12 +95,13 @@ albaran_factura_es:
       («0593-B», «0593B»).
     - Un número de obra sin ninguna mención de postventa es esa obra, no
       POSTV2.
-    - En una obra contenedor su código va a TODAS las líneas del albarán,
-      también a las que traen un código manuscrito propio y a los
-      complementos: manda sobre cualquier otro código.
-    - Esta regla solo decide cabecera.obra_codigo y codigo_imputacion: no
-      cambia cómo se leen el precio, el importe, la cantidad ni los
-      descuentos.
+    - En una obra contenedor su código es el codigo_imputacion de TODAS
+      las líneas del albarán y de sus complementos: en ese campo
+      sustituye al código manuscrito que traiga una línea.
+    - Esta regla solo decide cabecera.obra_codigo y codigo_imputacion.
+      Las cifras escritas a mano en las columnas de precio, neto o
+      importe no son precio ni importe del albarán: esos campos se
+      rellenan con las reglas generales de este prompt.
 
     ## Obras entre las que elegir
 
