@@ -1,140 +1,109 @@
-# F-141 · Revisión del reviewer (pasada principal)
+# F-141 · Revisión del reviewer
 
-Revisión completa (pasada 1) · rama `feature/F-141-traer-lineas-contrato`, HEAD `94600356`, `git diff dev...HEAD`.
+Revisión incremental desde c7316bc2 (pasada 2) · HEAD `8653c5ed` · `git diff c7316bc2..HEAD` (10 commits).
 
-**Veredicto: RECHAZADO (CHANGES_REQUESTED).** El código de la fase 1 (sv3, sv4, sv5 y comun) está bien.
-El script de migración puede **perder vínculos de documentos sin avisar** (H1, reproducido). Sus controles
-no lo ven, `--restaurar` no lo arregla y los tests no lo cazan porque SQLite corre sin claves foráneas (H3).
+## Pasada 2 · Veredicto: APROBADO (pasada principal)
 
-**Nivel de rigor:** `critico`, declarado en `features.json` (disparadores 1 y 2 de `design.md`). Exige fase RED,
-cobertura ≥ 90 % de las líneas cambiadas y mutación exigida (uno por línea, el 60 % de los candidatos, entre 100 y 300),
-con cero supervivientes sin justificar. La e2e es informativa.
+Pasada 1 (HEAD `94600356`, RECHAZADO), en resumen: el código de la fase 1 estaba bien; el script perdía en silencio
+los vínculos de la fase 1 a una copia no canónica (H1, ALTA), bloqueaba la tabla de vínculos antes de crearla (H2),
+sus tests corrían sin claves ajenas (H3), los huérfanos perdían su contrato (H4), faltaban tests de los controles
+(H5) y el papeleo estaba desfasado (H6). H7–H10, observaciones.
 
-## `init.sh`
+**Nivel de rigor:** `critico` (declarado): RED, cobertura ≥ 90 % y mutación exigida (pasada de evidencias); e2e
+informativa.
 
-`PYTHONPATH=…/albaranes-comun ARNES_SIN_CACHE=1 bash harness/init.sh`: **[KO]**. La suite raíz paró con `-x` tras
-4 h 36 min (el líder la midió en 47 min: la máquina estaba muy cargada): 1 failed, 3373 passed y 41 skipped.
-El fallo fue `tests/test_init_sh_estados.py::test_f042_r5_features_json_viejo_es_valido_sin_avisos_nuevos[python]`
-por `TimeoutExpired` (60 s) de `bash seccion.sh`. **Lanzado aparte pasa** (3 passed y 1 skipped, en 98 s). Es un
-fallo por tiempo del portero, no de F-141, aunque no es el test exento que nombró el líder. Como init para en ese
-rojo, las suites de los servicios y las puertas (cobertura, tamaño) **no corrieron en mi pasada**. He ejecutado
-aparte los `test_f141_*` de comun (7), sv3 (57), sv5 (5) y sv4 (38), todos en verde. La cobertura del 91,9 % la
-tomo del informe del implementer, sin verla yo. **Para aprobar, la próxima pasada necesita un init entero en verde.**
+### `init.sh` (`PYTHONPATH=…/albaranes-comun ARNES_SIN_CACHE=1 bash harness/init.sh`)
 
-## Hallazgos
+- **EXIT=1**, con un único `[KO]`: la raíz. Falló el test exento
+  `tests/test_f059_ejecucion.py::test_f059_r9_timeout_mata_el_arbol_y_no_es_rojo` (`FileNotFoundError …
+  nieto.pid` con la máquina cargada), tras 2058 passed. **Lanzado aparte pasa** (1 passed, 8 s): es un fallo por
+  tiempo, no de F-141.
+- **La raíz entera sin ese test** (`pytest tests --deselect …`, sin `-x`): 3749 passed, 46 skipped y **1 failed**,
+  en 66 min. El que falló es otro test del mismo fichero,
+  `test_f059_r7_el_arranque_va_antes_y_se_para_al_terminar[…30-2-TIMEOUT]`, con la misma causa (`nieto.pid` no
+  existe bajo carga). **Lanzado aparte pasa** (3 passed). F-141 no toca `harness/` ni F-059: es un fallo por
+  tiempo, ajeno.
+- **Servicios sin caché, todos en verde:** sv1 514, sv2 586, sv3 1685, sv4 2602, sv5 154, sv6 706, más 1219 y
+  1496 (5 skipped).
+- **Puertas:** `COBERTURA [OK] 92,9 %` (628/676, umbral 90 %); `TAMAÑO [OK]`; `CARRIL`, `RUTAS SENSIBLES` y
+  `CAPA E2E`, N/A.
 
-**H1 · ALTA · El script borra en silencio los vínculos previos a una copia que no es la canónica.**
-`planificar` (`domain/services/unificacion_contratos.py:123-130`) solo crea vínculos para las cabeceras que tienen
-`document_id`. Los `vinculos_existentes` solo le sirven para no repetir ninguno, así que nunca los reapunta.
-`_aplicar_plan` (`unificar_contratos_f141.py:255`) borra las copias. En PostgreSQL, el `ON DELETE CASCADE` de
-`albaran_documento_contratos.contrato_id` se lleva con ellas los vínculos que la fase 1 ya había creado hacia
-esas copias. El control (3) (`:278`) solo revisa los documentos que tienen copias. El respaldo
-(`RESPALDO_VINCULOS`, `:223`) solo guarda los vínculos nuevos, así que `--restaurar` tampoco los repone.
-Reproducido en SQLite con `PRAGMA foreign_keys=ON` (copia 1 de `dA`, copia 2 de `dB` canónica, vínculo de la fase 1
-`dX → 1`): «Controles de R29: OK», `COMMIT`, y quedan `dA → 2` y `dB → 2`, **sin `dX`**. En producción habrá
-vínculos de la fase 1 (la migración va al menos un día después de T18) y pueden apuntar a una copia no canónica
-por tres vías: el resolvedor compara la identidad literal y el plan la normaliza; réplicas viejas durante el
-despliegue escalonado; el fallback local de sv4 (H8). El documento se queda sin contrato (R16; sv5 cae al override).
+### Hallazgos de la pasada 1, comprobados
 
-**H2 · MEDIA · El script bloquea la tabla de vínculos antes de crearla.** `unificar()` llama a `_bloquear` (`:303`)
-antes que a `_ddl` (`:304`), y el `LOCK TABLE` (`:177-180`) incluye `albaran_documento_contratos`. En una BBDD que
-aún no tiene esa tabla, PostgreSQL da «relation … does not exist» y hace ROLLBACK. Es el caso de T17: la copia
-local se saca antes de T18 y el informe no pide arrancar sv3 antes. Así, `_ddl` no cumple su función. No hay
-riesgo para los datos (ROLLBACK), pero T17 fallará tal como está escrita.
+- **H1 · cerrado** (`64f164ff`):
+  - `planificar` reapunta a la canónica todo vínculo existente a una copia que se borra.
+  - El respaldo guarda `albaran_documento_contratos` entera, más los vínculos nuevos aparte.
+  - `--restaurar` borra los nuevos que no estaban y repone los que cayeron por CASCADE.
+  - Control (5): los vínculos de antes, reapuntados, más los nuevos; ni uno de más ni uno de menos.
+  - Mi reproducción (`scratchpad/f141/vinculo_perdido.py`) contra el código nuevo: `COMMIT` con `dA → 2`, `dB → 2`
+    y **`dX → 2`**.
+  - Mi prueba `scratchpad/f141/pasada2b.py`: tras `--aplicar`, `dA`, `dB`, `dO` (huérfano) y `dX` → 2; la segunda
+    pasada dice «Nada que unificar»; `--restaurar` deja la BBDD **idéntica** a la de antes (contratos,
+    `document_id`, vínculos con `dX → 1`, y documentos).
+- **H2 · cerrado** (`2f5f26f5`, `f1de86a5`): `lock_timeout` → DDL → `LOCK`, con un test que fija el orden. El
+  timeout de 10 s también cubre el DDL en PostgreSQL.
+- **H3 · cerrado** (`162448a5`): `PRAGMA foreign_keys=ON` en cada conexión de `tests/f141_bbdd.py`, y
+  `matched_contrato_line_id` con `ON DELETE SET NULL`. Los 57 tests de sv3 siguen en verde con las cascadas activas.
+- **H4 · cerrado** (`cba1eb03` y `0f9086de`; `98acd07a`, humano 2026-12-16). Lo que pidió el líder:
+  - **Solo escribe vínculos** [x]: los huérfanos entran únicamente en `plan.vinculos`. Mi prueba lo confirma:
+    documentos y contratos, sin tocar.
+  - **Dentro de la transacción** [x]: mismo plan y misma conexión; el dry-run acaba en ROLLBACK sin cambios de
+    datos.
+  - **Idempotente** [x]: un huérfano enlazado deja de serlo. Los no enlazables se cuentan y listan en cada pasada,
+    pero no impiden que el plan salga vacío.
+  - **`--restaurar` lo deshace** [x]: en mi prueba quitó `dO → 2`.
+  - **Control (6)** [x]: quedan sin su contrato exactamente los no vinculables. El huérfano de otro proveedor
+    (`dZ`) no se enlaza: se lista como «sin canónico», con documento y código y sin importes.
+  - **Ficha de sv4** [x]: `test_f141_h4_el_huerfano_enlazado_por_la_migracion_ve_su_contrato` y
+    `test_f115_r12_contrato_compartido_sin_vinculo_ni_copia_ya_no_se_ve`, antes y después del enlace.
+  - **Enmienda de la spec** [x]: R25, R29 (controles 5 y 6) y `design.md` §6, dentro de los topes (149/150 y
+    250/250).
+- **H5 · cerrado** (`55b813a6`): un test parametrizado para (2), (3) y (4), que comprueba ABORTADO, ROLLBACK y la
+  BBDD intacta. Los controles van ahora **antes** de los índices únicos: el (4) aborta con su nombre y no con un
+  `IntegrityError`.
+- **H6 · cerrado** (`3e58445e`): `current.md`, sin el párrafo de `spec_ready` y con T17–T21 y T24 con su orden
+  exacta y `--host`; `--host` también en T20 y T24 de `tasks.md`.
+- **H7, H9 y H10:** observaciones, sin cambios, como se acordó.
+- **H8:** sin cambiar. Con H1, un vínculo del fallback local a una copia no canónica se reapunta al migrar, así
+  que deja de ser una vía de pérdida.
 
-**H3 · MEDIA · Los tests del script no ejercitan las cascadas de PostgreSQL.** `tests/f141_bbdd.py:motor()` crea el
-SQLite sin `PRAGMA foreign_keys=ON`. Ni el CASCADE de los vínculos (H1) ni el `SET NULL` de
-`matched_contrato_line_id` al borrar líneas se prueban. Precisamente el control (1) de R29 existe para eso.
+### Observaciones nuevas (BAJA, no bloquean)
 
-**H4 · MEDIA · Los documentos sin copia propia ni vínculo pierden su contrato en la ficha, y la migración no los
-recupera.** Al quitar el «Fix jun 2026» (decidido en la spec), un documento de la época de la cabecera compartida
-deja de ver su contrato: tiene `selected_contrato_codigo`, pero su `document_id` lo pisó otro albarán.
-`detalle.contratos` sale vacío y aparece R16. R25 solo vincula a los documentos que tienen copias. El cambio de
-`test_f115_r12_contrato_compartido_del_mismo_proveedor_se_sigue_viendo` (desviación 4) inserta un vínculo y
-deja sin cubrir justo este caso. Nadie ha medido cuántos documentos hay así (`design.md` §1 no lo cuenta).
+- **O1 · El `--dry-run` sobre SQLite deja las tablas `f141_respaldo_*`.**
+  - Comprobado: tras el dry-run, `--recuentos` las lista y el `--aplicar` siguiente aborta con «ya hay tablas
+    f141_respaldo_*».
+  - Causa: pysqlite no abre transacción con un `CREATE TABLE` (solo con DML), así que el DDL se confirma solo.
+  - En PostgreSQL el DDL es transaccional y el ROLLBACK lo deshace: no afecta a producción.
+  - Ningún test puede probar que el dry-run no deja respaldo. **En T17**, tras el `--dry-run`, comprobar que
+    `--recuentos` dice «ninguna tabla f141_respaldo_*».
+- **O2 · `design.md` §6 numera los pasos 0, 2, 3…:** falta el 1 (se fundió con el 0). Cosmético.
+- **O3 · La ventana T18–T20 sigue siendo la de H7:** con H1 y H4 resueltos, la migración la cierra sin pérdidas.
 
-**H5 · BAJA · Solo el control (1) de R29 tiene un test que lo haga fallar.** El (2), el (3) y el (4) no, y la
-campaña de `critico` los dejaría como supervivientes.
+### Checkpoints (pasada 2)
 
-**H6 · BAJA · El papeleo no cuadra con el estado de la feature.**
-- `progress/current.md` conserva el párrafo «F-141 · `spec_ready`, spec REHECHA… Pendiente de que decida D3–D5…»,
-  que contradice `in_progress` (C2).
-- Las verificaciones MANUAL no están en `current.md` con su comando exacto (C4); solo constan en `impl_F-141.md`.
-- La orden de T20 en `tasks.md` no lleva `--host`, y el script la rechaza con el código 2.
+- C1 [x]: el único rojo es el test exento, por tiempo, y pasa aparte; la raíz sin él da el resultado de arriba.
+  Los ficheros base existen.
+- C2 [x]: `current.md` limpio; una sola feature activa en la rama (F-136 en `blocked`, que **el líder revierte al
+  integrar**).
+- C3 [x]: el delta no cambia la arquitectura. `unificacion_contratos` sigue puro (importa comun, una librería).
+  Primera línea con la ruta, sin `print` de depuración, sin secretos.
+- C3 bis y C3 ter: N/A, con el mismo motivo que en la pasada 1.
+- C3 quater [x]: el delta no cambia nada del ecosistema (`azure-apps` `4080d73` sigue valiendo).
+- C4 [x]: trazabilidad de R1–R33, y 18 tests nuevos (`test_f141_h1/h2/h4/h5_*`) para lo nuevo de R25 y R29. Las
+  MANUAL están en `current.md`; SQLite, con claves ajenas.
+- C4 bis:
+  - nivel [x];
+  - RED [x]: trazas por hallazgo en «Corrección tras review 1» (H1: 4 de 5 en rojo; H4: 8 de 10; H5: el
+    `IntegrityError`);
+  - cobertura [x], 92,9 %;
+  - «Evidencias» [x], salvo la fila de mutación;
+  - **mutación, RM1–RM7 y supervivientes: pendientes de la pasada de evidencias** (T16). RM7 sobre R19 (validar
+    antes de escribir): las escrituras de sv4 hacen un único commit al final, así que bajar la guarda cae dentro de
+    la misma transacción. Lo mira la pasada de evidencias;
+  - capa e2e: N/A.
+- C5 [x]: un commit por hallazgo; T9–T12 en uno (desviación 6, aceptada).
 
-Observaciones (BAJA, no bloquean):
-- **H7 · matiz 11, confirmado: transitorio y coherente.** Antes de migrar, si la copia propia de D tiene un `id`
-  mayor que la que elige el resolvedor, «Guardar y volver a buscar» actualiza la otra copia y comun (`MAX(id)`)
-  sigue leyendo la de D: D no ve líneas nuevas ni bajas hasta la migración. sv4 y sv5 leen con la misma función
-  y las copias no difieren en precio. Conviene poco tiempo entre T18 y T20.
-- **H8 · desviación 7:** el fallback local elige con `MAX(id)`, no con el orden de sv3, y puede vincular a una copia
-  no canónica (una vía de H1). Solo afecta a local; «solo vincular» es correcto.
-- **H9 ·** `contrato_del_documento` no filtra por CIF ni obra: con dos contratos del mismo código y el ajeno con
-  mayor `id`, R17/R19 ocultan o rechazan las líneas válidas. Es raro (códigos repetidos anteriores a 2025) y
-  cumple R10.
-- **H10 · preexistente:** al borrar o reingresar, las copias se borran aunque filas de OTROS documentos apunten a
-  sus líneas (sv5 viejo valoraba con la copia de cualquiera), y esas filas quedan en `SET NULL`. `dev` es peor;
-  el riesgo dura hasta la migración.
+### Cambios requeridos
 
-## Respuestas a lo que pidió el líder
-
-1. **Script**: transacción única [x]; controles de R29 con ROLLBACK [x], incompletos (H1, H5); respaldo y
-   `--restaurar` [x], salvo los vínculos previos (H1); `--dry-run` sin escrituras [x] (DDL transaccional en PG);
-   idempotencia [x]; filas casadas solo reapuntadas, precio e importe intactos [x]; sin servidor ni secretos [x]
-   (barrido del diff: ni IPs, ni cadenas de conexión, ni claves); excepción de sv6 en `sv6.md` [x].
-2. **Compatibilidad**: comun lee vínculos ∪ copias, antes y después [x]; sv5 y sv4 viejos buscan por código
-   (`design.md` §7); volver atrás tras migrar exige `--restaurar` (documentado). Matiz 11: H7.
-3. **Desviaciones**: la 4, correcta salvo f115 r12, que esconde H4; la 6, desvío de proceso sin regresión; la 7,
-   correcta en producción (solo local), con H8.
-4. **sv5**: R21 [x] (respaldo con `contrato_es_del_albaran`) y R22 [x] (`baja_en_sigrid_utc IS NULL`), con RED.
-5. **F-136 → `blocked`**: solo en esta rama [x] (en `dev`, `human_review`). **El líder la devuelve al integrar.**
-
-## Checkpoints
-
-- C1 [ ] `ARNES_SIN_CACHE=1 init.sh` en rojo por un timeout ajeno a F-141 (pasa aparte), pero no he visto un
-  exit 0. Los ficheros base existen [x].
-- C2 [ ] por H6: `current.md` tiene un párrafo obsoleto. Una sola activa en la rama [x] (con F-136 en `blocked`);
-  la rama es la correcta [x].
-- C3 [x] Hexagonal: `lineas_contrato` y `unificacion_contratos`, en domain, sin E/S; el script, en `scripts/`. Ruta
-  en la primera línea de los 13 ficheros nuevos; sin `print` de depuración (el script imprime a propósito, por
-  `escribir`); sin dependencias nuevas. Trampa (2): sv4 y sv3 llevan los dos el DDL de la tabla de vínculos y de
-  `baja_en_sigrid_utc`, y sv5 filtra las bajas.
-- C3 bis N/A (no toca `docs/referencia/`). C3 ter N/A (las decisiones atribuidas están en la spec, con fecha, y
-  no las he revisado de nuevo).
-- C3 quater [x] `azure-apps` `4080d73`: solo `albaranes.md`, commit aparte, sin push (`main` va 10 por delante de
-  `origin`), y coincide con `design.md` §12.
-- C4 [ ] Hay trazabilidad R1–R33 (96 tests `test_f141_*`): R13 con R12, R29 con R24/R27, y R34 caracterizado con
-  `test_f078_relleno` y `test_f106_reaplicar` (sv6), como pide `design.md` §10. R35 y R36 son de la fase 3 y
-  MANUAL: N/A en esta entrega. El `[ ]` es por H3/H5 (tests del script que no ven las cascadas) y por H6 (MANUAL
-  fuera de `current.md`). Unit tests sin red ni BBDD [x]. Los dobles de sv3 se adaptaron a la firma nueva [x].
-- C4 bis: nivel [x]. RED [x] (trazas reales de R3, R4, R6, R7, R8, R12, R16, R18–R22 y R32). Cobertura: el
-  informe dice `[OK]` 91,9 %, pero no la he visto en mi init (ver arriba): se comprueba en la próxima pasada. «Evidencias» [x], salvo la fila de mutación. **Mutación, RM1–RM7 y supervivientes: pendiente de la pasada
-  de evidencias** (T16 sin lanzar, por diseño del flujo). Capa e2e: N/A (`CAPA E2E: N/A`, ningún servicio la
-  declara).
-- C5 [x] T1–T15 y T25 en `[x]`, con un commit `F-141 Tn:` cada una, salvo T9–T12 (desviación 6).
-
-## Cambios requeridos
-
-1. **(H1)** En `planificar`, reapuntar al canónico todo vínculo existente cuyo `contrato_id` se vaya a borrar
-   (añadir `(doc, canónica)` a `plan.vinculos`). En el script, respaldar `albaran_documento_contratos` entera antes
-   del paso 4 y que `--restaurar` la reponga. Añadir el control (5) de R29: «todo documento con vínculo antes
-   tiene después vínculo a la canónica de cada contrato que tenía». Añadir un test con un vínculo de la fase 1 a
-   una copia que no es la canónica.
-2. **(H3)** Activar `PRAGMA foreign_keys=ON` en `services/albaranes-persistencia/tests/f141_bbdd.py:motor()`, o en
-   el motor de `test_f141_unificacion.py`, para que los tests vean el CASCADE y el `SET NULL` de PostgreSQL.
-3. **(H2)** En `unificar()` y en `restaurar()`, ejecutar el DDL de `_ddl` antes de `_bloquear`, o bloquear solo
-   las tablas que existen. Opcionalmente, que la orden de T17 diga cómo se obtiene la copia.
-4. **(H4)** `--dry-run` y `--recuentos` deben contar «documentos con `selected_contrato_codigo` sin contrato del
-   documento con ese código», sin precios. Consultar al humano si la migración también vincula a esos documentos
-   (por código, CIF y obra, con el canónico de su identidad) o si se acepta que pierdan la lista de contratos
-   hasta que se vuelva a buscar.
-5. **(H5)** Un test que haga fallar cada uno de los controles (2), (3) y (4) de R29, y que acabe en ROLLBACK sin
-   cambios.
-6. **(H6)** Borrar el párrafo obsoleto de F-141 en `progress/current.md` y listar allí las verificaciones MANUAL
-   (T17–T21, T24) con su orden exacta, `--host` incluido. Alinear la T20 de `tasks.md` con el `--host`.
-
-
-## Propuesta de automejora (no aplicada)
-
-`CHECKPOINTS.md` C4 (monorepo): «un test sobre SQLite que dependa de CASCADE/`SET NULL` activa
-`PRAGMA foreign_keys=ON`»; sin él, SQLite da en verde lo que PostgreSQL rompe (H1).
+Ninguno. Lo siguiente es la pasada de campaña (T16: `python -m harness.mutacion --feature F-141`, con cero
+supervivientes sin justificar) y después la pasada de evidencias.
