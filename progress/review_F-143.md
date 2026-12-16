@@ -46,8 +46,7 @@ test. Lo que llegó a correr dentro de init.sh, y lo demás con el mismo comando
 - [x] **C3 bis** Frontera: `azure-apps` `b21f5ac` solo toca `albaranes.md` (+15), en un commit aparte y sin push.
   Sin cambio de contrato con sigrid-api.
 - [x] **C3 quater** ARCHITECTURE actualizado en sus 3 puntos.
-- [x] **C4** CONVENTIONS: ruta en la primera línea de los 5 tests nuevos; sin prints, `console.log` ni secretos; en
-  español.
+- [x] **C4** CONVENTIONS: ruta en la 1.ª línea de los 5 tests nuevos; sin prints, `console.log` ni secretos; en español.
 - [x] **C4 bis · RED:** trazas reales de T2–T9 en `impl_F-143.md`, con ImportError y AssertionError literales.
 - [x] **C4 bis · Cobertura:** 95.8 %, reproducida por mí.
 - **C4 bis · Mutación y RM1–RM7:** pendiente: pasada de evidencias. T12 no se ha lanzado.
@@ -126,8 +125,7 @@ test. Lo que llegó a correr dentro de init.sh, y lo demás con el mismo comando
    posición de la tabla. Es así por diseño (design §6), pero el número de línea del panel puede no coincidir con el de
    la ficha.
 
-H1–H3 se pueden resolver en esta rama antes de la pasada de evidencias o quedar anotados para después. No cambian el
-veredicto.
+H1–H3 se arreglan en esta rama antes de la pasada de evidencias, o se anotan. No cambian el veredicto.
 
 ## Para el líder (al integrar)
 
