@@ -22,24 +22,11 @@ completa:
 | Commit | Contenido |
 |---|---|
 | `5e779a0e` | F-143 a `in_progress`; F-136 a `blocked` **solo en la rama**, para que init.sh admita una sola activa (precedente de F-133, `3ff4f080`; en `dev` sigue `human_review`). Nota en `progress/current.md`. |
-| `c55d2bd2` | T1 · tests de caracterización del 60720 |
-| `6054b374` | T2 · comun: `es_linea_incompleta`, `va_a_sigrid`, `falta_de_linea` |
-| `3560b950` | T3 · comun: `esta_valorado` ignora los nulos |
-| `4468949b` | T4 · sv9: validador (omitir y avisar) |
-| `65aa7a4b` | T5 · sv9: avisos en todo resultado tras `leer_datos` |
-| `81b6e838` | T6 · sv4: guarda de aprobar |
-| `3c16d67d` | T7 · sv4: modelo y API de la ficha |
-| `eeb21e2c` | T8 · sv4: listado, mensaje al aprobar, texto del panel |
-| `2b321864` | T9 · sv4: plantilla de la ficha y `app.js` |
-| `1ec5e75f` | T10 · ARCHITECTURE |
-| `d3a37c70` | T11 · marca de la tarea |
+| `c55d2bd2` … `d3a37c70` | T1–T11, un commit por tarea (`git log 787637d9..`); T1 caracteriza el 60720 |
 | `315fb1b9` | T15 · tests de F-075 R9 adaptados a R3 |
 
-**Ecosistema:** `azure-apps` commit `b21f5ac` («F-143: albaranes.md…»), en
-`C:\Users\pgris\PycharmProjects\azure-apps\albaranes.md`. Va en un punto nuevo de
-§10 y en una nota de §12. Se hizo `pull --rebase` antes («up to date», sin
-conflicto). **Sin push**: `main` queda 7 commits por delante de `origin`; los otros
-6 no son míos.
+**Ecosistema:** `azure-apps` `b21f5ac` (`albaranes.md`: un punto nuevo en §10 y una nota en §12). Antes, `pull --rebase`
+sin conflicto. **Sin push** (de los 7 commits de `main` por delante de `origin`, 6 no son míos).
 
 ## Ficheros tocados (producción)
 
@@ -174,31 +161,41 @@ E       assert 'data-aviso-sin-sigrid=""' in '<!-- templates/document_detail.htm
 
 Todas pasan a verde tras su tarea; los resultados están en «Evidencias».
 
-## Salida de `bash harness/init.sh`
+## Salida de `bash harness/init.sh` (worktree, con `PYTHONPATH` a la comun de la rama)
 
-Comando: `PYTHONPATH=…\albaranes-F-143\services\albaranes-comun bash harness/init.sh` (worktree; la máquina
-iba muy cargada: la suite raíz tardó 4 h 43 min).
+- **Pasada de implementación** (HEAD `315fb1b9`):
+  - sv1–sv6 y comun en verde (sv4 2617, sv6 706).
+  - Raíz: 1 TIMEOUT por carga (`test_mutacion_prueba_de_verdad::test_C_…`). Lanzado aparte: `1 passed in 16.84s`.
+  - Cobertura 95,8 %.
+- **Pasada de campaña (final)**: INIT_FINAL
+- **KO de entorno conocido, en todas las pasadas**: `sv9 test_f069_t15_supervivientes.py::test_f069_t15_script_arranca_fuera_de_sv9…`.
+  - Error: «ImportError: cannot import name 'falta_de_linea' from 'ruesma_comun.alta_sigrid' (…\albaranes\services\albaranes-comun\…)».
+  - Causa: el subproceso, con el env vacío, carga la comun del árbol principal.
+  - Mismo precedente que F-106, F-053 y F-062.
+  - sv9 con ese test deseleccionado: **1240 passed**.
+- **Aviso**: F-143 no tiene `spec_aprobada` en features.json. Lo anota el líder (la aprobación es del 2026-12-15).
 
-**Pasada 1** (tras T11):
-- Raíz verde: 3751 passed, 46 skipped.
-- sv4 y sv6 en rojo por los tests de F-075 R9 (Desviaciones 8). Corregidos en el último commit.
+## Pasada de campaña (tras el APPROVED, 2026-12-16)
 
-**Pasada 2** (final, HEAD `315fb1b9`):
-- `[OK]` sv1–sv6 y comun:
-  - sv4: 2617 passed;
-  - sv6: 706 passed;
-  - comun: verde.
-- `[KO]` raíz. Con `-x` se paró en `tests/test_mutacion_prueba_de_verdad.py::test_C_regresion_el_escenario_del_bytecode_aguanta_la_variable_puesta`: «TIMEOUT tras 258 s… No es un rojo: no llegó a dar veredicto» (el pytest anidado tardó 24 min). Lanzado aparte: `1 passed in 16.84s`. En la pasada 1, la raíz entera estaba en verde y entre medias solo cambiaron tests de sv4 y sv6.
-- `[KO]` sv9: `test_f069_t15_supervivientes.py::test_f069_t15_script_arranca_fuera_de_sv9…`, «ImportError: cannot import name 'falta_de_linea' from 'ruesma_comun.alta_sigrid' (C:\…\albaranes\services\albaranes-comun\…)». Es un KO del entorno del worktree: el subproceso con env vacío carga el comun del repo principal. Mismo precedente aceptado en F-106, F-053 y F-062. sv9 completo con ese test deseleccionado: **1240 passed** (tras T7; T8 y T9 no tocan sv9). Con el comun de la rama instalado, desaparece.
-- `PUERTA COBERTURA`: 95.8 % de 120 líneas cambiadas cubiertas (115/120, umbral 90 %, nivel `critico`).
-- `PUERTA CARRIL`: N/A (nivel `critico`).
-- `CAPA E2E`: N/A (ningún servicio declara el bloque e2e).
-- `PUERTA TAMAÑO`: OK.
-- Aviso: F-143 sin `spec_aprobada` en features.json. Lo anota el líder (la aprobó el humano el 2026-12-15).
+- **H1** (`0289fc2a`): docstring de `valoracion_directa.py` de sv6 alineado con R3. Solo texto.
+- **H2** (`83e76070`): renombrados `…_sin_ningun_importe_no_se_aprueba` (sv4) y `…_no_contract_parcial_queda_valorada` (sv6).
+  También `…_r9_completa_y_parcial_valoradas_sin_importes_no` (sv6), que tenía el mismo problema.
+- **H3** (`ab5ee1be`): ruff vuelve a **1532**.
+  - Los +8 venían solo de los 5 tests nuevos de F-143: imports, `replace` sin usar, variable sin usar y 4 concatenaciones `ISC004`.
+  - Un `ruff --fix` sobre todos los ficheros de la rama **quitaba reexportaciones (F401) de `review_models`** y rompía 12 tests. Se descartó y se limitó a los avisos nuevos.
+- **T12** (`progress/mutacion_F-143.md`), con 1 worker y el precedente F-106 (detalle en el informe):
+  - **Campaña 1**: 32 muertos, 2 supervivientes y 3 timeouts. A mano, 2 timeouts mueren en segundos y 1 es equivalente.
+  - **Superviviente `exc_info=True`**: lo mata un test nuevo (`test_f143_r11_si_falla_el_orden_el_listado_sale_sin_marca_y_lo_registra`).
+    - Ese test **destapó un fallo real**, sin mutar nada: tras `session.rollback()`, el listado caía con `DetachedInstanceError`.
+    - **Cambio en producción** (`5a3c8f7e`): la lectura del orden va dentro de `session.begin_nested()` y el `except` ya no hace `rollback`. sv4 da 2618 passed.
+  - **Campaña 2** (`--incremental`; la herramienta midió entera porque el delta tocaba producción): **37 evaluados, 35 muertos, 2 supervivientes equivalentes justificados, 0 timeouts.**
+- **Para el líder y el humano** (fuera de alcance):
+  - Los 4 `except` anteriores de `list_documents` (~723–833) tienen el mismo `rollback` latente. Es anterior a F-143.
+  - `PUERTA RUTAS SENSIBLES [evals]` avisa (no bloquea) porque H1 tocó el docstring de `valoracion_directa.py`, que es ruta sensible de sv6. Las evals de pago (`--con-llm`) no se han lanzado: el cambio es solo de texto. Decide el líder.
+  - Inventario de F-039: añadida la fila de `mutacion_F-143.md`, que exige `test_f039_r2`.
 
 ## Pendiente (MANUAL y fuera de alcance)
 
-- **T12 · Mutación `critico`**: queda para la pasada de campaña (tras el APPROVED; la relanza el líder).
 - **T13 · MANUAL 1** (líder, local con Azurite, design §10): aviso, confirmación, aprobado y alta `simulado` con el aviso. **No ejecutado.**
 - **T14 · MANUAL 2** (humano, tras desplegar sv9 ⇒ sv4, solo lectura en producción). **No ejecutado.**
 - **Despliegue**: sv9 → sv4. comun entra en las dos imágenes.
@@ -212,9 +209,9 @@ iba muy cargada: la suite raíz tardó 4 h 43 min).
 
 | Evidencia | Valor real |
 |---|---|
-| Tests F-143 | 107 passed: comun 31, sv9 22, sv4 54 (incluye 8 con node) |
-| Suites por servicio | sv4 2617 passed (375 s, en solitario) · sv6 706 · sv9 1240 + 1 KO de entorno · raíz 3751 + 46 skipped (pasada 1) |
-| Cobertura de líneas cambiadas | **95.8 %** (115/120), `PUERTA COBERTURA` |
-| Mutación | **No lanzada**: pasada de campaña tras el APPROVED (T12) |
+| Tests F-143 | 108 passed: comun 31, sv9 22, sv4 55 (incluye 8 con node) |
+| Suites por servicio | sv4 2618 passed · sv6 706 · sv9 1240 + 1 KO de entorno · raíz 3751 + 46 skipped (pasada 1) |
+| Cobertura de líneas cambiadas | COB_FINAL |
+| Mutación | 64 generados, 37 evaluados: **35 muertos, 2 supervivientes (equivalentes, justificados), 0 timeouts** (9156 s, 1 worker) |
 | Tiempo de la suite | raíz 16995 s con la máquina sobresuscrita; sv4 375,65 s; sv9 80 s; sv6 25,8 s |
 | Capa e2e | `CAPA E2E: N/A` |
