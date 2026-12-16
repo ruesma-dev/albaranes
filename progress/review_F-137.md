@@ -1,112 +1,139 @@
 <!-- progress/review_F-137.md -->
-Revisión incremental desde b0753bbe (pasada 3). Pasada 1 (completa, `7d64c443...82b2d74e`) y pasada 2 (incremental
-desde `3c7de42a`, D8): APPROVED con condiciones; su detalle está en el historial de este fichero (`b0753bbe`).
+Revisión incremental desde db88a983 (pasada 4). Delta `db88a983..4d42cb9f` (12 commits). Pasadas 1 (completa), 2 y 3
+(incrementales): APPROVED con condiciones; su detalle, en el historial de este fichero (`db88a983`).
 
 # F-137 · Review: obras VAR y de postventa
 
-- **Veredicto: APPROVED** (el código; `done` y despliegue siguen condicionados, ver «Condiciones»).
+- **Veredicto: APPROVED** (el código y el prompt; `done` y despliegue siguen condicionados, ver «Condiciones»).
 - **Nivel de rigor:** `critico`, declarado en `features.json`: fase RED, cobertura ≥ 90 % de lo cambiado, mutación con
   cero supervivientes salvo justificación aceptada por el humano, RM1–RM7. Capa e2e: N/A (sin bloque e2e).
-- **Alcance de esta pasada (acotada por el líder):** las condiciones 1 y 2 de la pasada 2. Delta `b0753bbe..36d45a60`:
-  `6f1283bd`, `50cece62` (C1), `2a88ecaa` (C2), `29babe7e` (traza en `impl_F-137.md` §9), `36d45a60` (in_review).
-  **Sin código de producción:** solo `test_f137_postventa.py`, `test_f137_t8_equivalentes.py` (comun),
-  `test_f137_normalizador_postventa.py` (sv6) y `progress/`. Nada invalida lo aprobado: ninguna firma, fichero
-  movido ni cambio del alcance de la campaña.
-- **`rigor.local.json`:** el diff no lo toca.
+- **Producción en el delta: solo `services/albaranes-api/config/prompts.yaml`**, un único bloque (la viñeta R4 de
+  «Obras contenedor» reescrita + una viñeta de acotación). El resto: 2 tests, el fixture nuevo FER-005 (T9), el
+  `sha256_libro` de los 60 fixtures de IA1 (una línea cada uno, comprobado), spec (texto de R9 paso 4, R10, D1),
+  `progress/`, `features.json`, `BACKLOG.md`. `rigor.local.json`: no se toca.
 
 ## C1 — Arnés y suites en verde
-- [x] Suites que tocan el delta, en el worktree con `PYTHONPATH` al comun de la rama y el `.venv` de la rama, sin caché:
-  comun **`1593 passed, 5 skipped`** (140 s); sv6 **`731 passed`** (14 s). 0 failed.
-- [x] `init.sh` completo: no lo repetí. Motivo: el delta son solo tests de comun y sv6 (ejecutados arriba) y
-  `progress/`; el implementer lo da en EXIT 0 en `2a88ecaa` (§9) y de ahí a HEAD solo cambian `progress/`,
-  `features.json` y `BACKLOG.md`. Mi última ejecución completa sin caché es la de la pasada 2 (exit 0).
+- [x] `ARNES_SIN_CACHE=1 bash harness/init.sh` entero, sin caché, en el worktree con `PYTHONPATH` al comun de la rama:
+  **EXIT 1 solo por `tests/test_f059_ejecucion.py::test_f059_r9_timeout_mata_el_arbol_y_no_es_rojo`**
+  (`FileNotFoundError` de `nieto.pid`: el proceso nieto no llegó a escribir su pid antes del timeout, máquina
+  cargada; test del arnés, fuera del delta). Con `-x`, la raíz se cortó en `2058 passed`. Lanzado aparte: el fichero,
+  `98 passed`; **la raíz entera sin `-x`, `3751 passed, 46 skipped`, 0 failed**. Servicios sin caché, todos en verde:
+  sv1 514, sv2 631, sv3 1621, sv4 2562, sv5 149, sv6 731, sv9 1219, comun 1593 (5 skipped).
+- [x] Fase RED de T11c **reproducida**: copia de sv2 en mi scratchpad, `test_f137_prompt_obras_contenedor.py` con el
+  prompt de `db88a983` y con el de `9a9b9ba8` (T11b) da `8 failed, 19 passed` (lo mismo que dice §10 del informe);
+  con el de `4d42cb9f`, `27 passed`.
 
 ## C2 — Estado coherente
-- [x] Una sola activa (F-137 `in_review`), rama `feature/F-137-obra-var-postventa-partida`, árbol limpio al empezar.
+- [x] Una sola feature activa. En la rama F-137 figura `in_progress` (`fe5cf02f`); el paso a `in_review` lo hace el
+  líder. Árbol limpio al empezar y al terminar.
 
 ## C3 — Arquitectura y convenciones
-- [x] Solo tests: primeras líneas con ruta intactas, sin prints ni secretos. El test de sv6 importa el DTO de dominio
-  (`domain.models.valuation_envelope`) y `pydantic`: correcto para fijar el contrato de entrada.
+- [x] Sin Python de producción. Tests con primera línea de ruta, sin prints ni secretos; FER-005 sin credenciales.
 
-## C4 — Condición 2 de la pasada 2 (límite inferior de D8): CUMPLIDA
-- [x] Nuevo caso `"obra 071"` con lectura `0071` en `test_f137_r9_paso_3_sin_limite_o_con_otra_clave_no_casa`.
-- [x] **Demostración del implementer reproducida, y es cierta.** En una copia de comun en mi scratchpad, con la regex
-  mutada a `0[0-9]{2,3}` (línea 47), `_claves_en_texto("OBRA 071")` da `{'0071'}` y
-  `test_f137_postventa.py` da **`1 failed, 99 passed`**: cae exactamente
-  `test_f137_r9_paso_3_sin_limite_o_con_otra_clave_no_casa[obra 071]` (`'normalizada' == 'fuera_de_lista'`). Con la
-  regex real, el fichero entero en verde. El límite inferior de D8 queda fijado por un test.
+## Punto 1 del líder — la viñeta nueva acota sin contradecir: CUMPLIDO
+- [x] El diff del prompt es **un solo bloque** (líneas 98–104): nada más del prompt cambia. Frente a `dev` siguen siendo
+  las 36 líneas añadidas por F-137.
+- [x] La viñeta R4 nueva limita la sustitución al campo `codigo_imputacion` («en ese campo sustituye al código
+  manuscrito que traiga una línea») y la de acotación lo dice expresamente: «solo decide `cabecera.obra_codigo` y
+  `codigo_imputacion`». No contradice «Código de imputación manuscrito»: esa sección sigue intacta (R5, f051 en verde)
+  y su última viñeta remite a la de contenedores como excepción, que es justo D3 = b. R4 sigue cumplido en sustancia:
+  todas las líneas y sus complementos llevan el código de la obra contenedor, también las que traen uno a mano.
+- [x] FER-005 (Discoin, VAR) sale **VERDE 0/0** en el banco sobre `4d42cb9f`: la redacción nueva no rompe R16.
+- Observación O7: la frase «las cifras escritas a mano en las columnas de precio, neto o importe no son precio ni
+  importe del albarán» está en la sección de contenedores pero su texto no se limita a ellos. Es coherente con la
+  decisión vigente del humano (F-140: «un precio manuscrito no es precio del albarán»), y en el banco no cambia ni un
+  campo de precio o importe fuera de GEN-003 (diff por campo de FALLO/AVISO de IA1, rama frente a dev). Si F-140
+  decide leerlos, esta frase es la que hay que tocar.
 
-## C4 bis — Condición 1 de la pasada 2 (equivalente `postventa.py:71`): CUMPLIDA, con una consecuencia
-- [x] Justificación corregida al dominio `str | None` en `mutacion_F-137.md`, en el docstring (punto 3) de
-  `test_f137_t8_equivalentes.py` y en `impl_F-137.md` §9. El test antiguo se sustituye por
-  `test_f137_t8_en_str_o_none_lo_falso_ya_da_none_sin_la_guarda` (`""`, `None`) y la frontera queda escrita en
-  `test_f137_t8_frontera_fuera_del_dominio_no_es_equivalente` (`Decimal("0.00")`/`("0.000")` ⇒ `"0000"`).
-- [x] sv6 fija el dominio: `test_f137_t8_el_modelo_rechaza_un_numero_en_la_partida` (`0`, `0.0`, `Decimal("0.00")`,
-  `711`, `False` ⇒ `ValidationError` en `AlbaranLineContextDto.codigo_partida_albaran`) y
-  `..._admite_str_o_none_...` (`""`, `None`, `"0711"`). En verde en mi ejecución de sv6.
-- [x] **El test de frontera mata el mutante: comprobado.** Copia de comun en mi scratchpad (confirmé que el import
-  resuelve a la copia), línea 71 `if texto is None:` ⇒ `if not texto:`; `test_f137_t8_equivalentes + f137_postventa
-  + f117_equivalentes_partida + f076_partidas` dan **`1 failed, 307 passed`**, cae
-  `test_f137_t8_frontera_fuera_del_dominio_no_es_equivalente` (`assert None == '0000'`). Control con la guarda
-  original: verde.
-- [x] **Respuesta a la pregunta del líder: el mutante de la línea 71 deja de necesitar la aceptación humana como
-  equivalente.** Motivo: ya no es superviviente. La unidad mutada es `clave_obra_reparada(texto: Any)`; para
-  `Decimal("0.00")` su comportamiento observable cambia, y hay un test de la suite que lo ve. No es un equivalente en
-  el sentido de RM3 (no puede haber test que lo cace), sino un mutante muerto por un caso de frontera. El argumento del
-  dominio `str | None` sigue siendo útil como contexto (por qué en producción no se notaría), no como equivalencia.
-- [ ] → **condición nueva 1 (solo documentación).** `mutacion_F-137.md` (superviviente 1, «Decisión: equivalente en
-  el dominio `str | None` … pendiente de la aceptación escrita del humano»), la fila «Mutantes» de «Evidencias» de
-  `impl_F-137.md` («1 superviviente equivalente») y el punto 3 del docstring de `test_f137_t8_equivalentes.py`
-  siguen clasificándolo como equivalente pendiente de aceptación, a la vez que dicen que un test lo mata. Es
-  contradictorio y, si se repite la campaña, RM3 leería «equivalente que sale MUERTO» e invalidaría la campaña
-  entera. Hay que reclasificarlo como **muerto por `test_f137_t8_frontera_fuera_del_dominio_no_es_equivalente`**
-  (verificado a mano: implementer §9 y esta pasada), con los totales efectivos de la campaña de D8 en
-  **13 evaluados, 13 muertos, 0 supervivientes** y la tabla original de `ea4e0365` como histórico.
-- [x] **No hace falta repetir la campaña.** RM1: de `ea4e0365` (SHA medido) a HEAD **no cambia ningún fichero de
-  producción** (`git diff --name-only`: solo tests, `progress/`, `features.json`, `BACKLOG.md`); tests nuevos solo
-  pueden matar más. La verificación del único superviviente se hizo por RM4 (subconjunto sobre copia).
-- [x] Los otros dos equivalentes (`:75 encaje`, `:124 clave`, campaña del 12-12) no cambian y siguen con sus
-  demostraciones en verde. RM3: ninguno sale muerto. RM6: ninguna guarda quitada. RM7: N/A, como en la pasada 1
-  (orden de pasos dentro de una función pura, sin colaboradores). Cobertura: sin cambio de producción, sigue el
-  100,0 % (51/51) de la pasada 2 y de `init.sh` en `2a88ecaa`.
+## Punto 2 — los empeoramientos de IA1: ruido, con una salvedad de método
+Diff por campo de IA1 entre `progress/evals_F-137.md` (rama, 2026-12-16) y `evals_F-137-dev.md` (dev, 2026-12-15):
+- **RES-003** (`numero_albaran`, un dígito): **ruido demostrado**. `dev` da el mismo fallo, con el mismo valor, en
+  r2 y r3 del 15-12 (0/1/1, `manual_F-137.md`).
+- **RES-013** (`fecha`, mes leído distinto): campo de cabecera que F-137 no menciona; el `numero_albaran` falla igual
+  en dev. Sin mecanismo que lo una al cambio.
+- **FER-002** (`fecha` nula): igual, sin mecanismo. Pero es la única de las tres sin repetición que muestre el mismo
+  fallo en dev, y FER-001 (mismo proveedor) también sale con fecha nula en la rama, donde dev leía una fecha
+  (equivocada). La lectura de fechas de Feymaco es inestable en dev (FER-001 falla la fecha en dev), así que lo más
+  probable es ruido; **no puedo descartarlo sin repetir**.
+- Ningún cambio en `obra_codigo`, precio ni importe. `codigo_imputacion`: un aviso nuevo (GEN-008, un dígito) y uno
+  que desaparece (MOR-002): ruido de lectura de manuscrito, ninguno a VAR/POSTV2.
+- **Cuenta exacta:** los «38 frente a 38» no comparan los mismos casos. La rama suma 38 **sin** GEN-003 (ERROR) y
+  **con** FER-005 (0); dev suma 38 **con** GEN-003 (1). Sobre los 60 casos comunes, con GEN-003 = 1 de la repetición:
+  **39 frente a 38** (+3 en FER-002, RES-003, RES-013; −2 en FER-001, FER-004).
+- **Método de R17:** pide pasadas «del mismo día»; dev es del 15-12 (02:04Z) y la rama del 16-12 (19:45Z).
 
-## C4 ter — Rutas sensibles (`aviso`)
-- [x] Sigue el aviso de evals (T11/T12 de pago, sin `progress/evals_F-137.md`). Condición de despliegue.
+## Punto 3 — el ERROR de GEN-003: no viene de una salida mal formada
+- [x] `evals/procesos/errores.py::describir_error` da «sin detalle» solo cuando la excepción no es de pydantic, ni
+  `JSONDecodeError`, ni HTTP. Una respuesta mal formada del modelo no llega como `AttributeError`: el cliente de
+  Gemini de comun (`_parse_response`) comprueba el tipo de `parsed`, `text` y `candidates` con `isinstance` y acaba en
+  `ValidationError`, `JSONDecodeError` («JSON inválido en línea…») o `ValueError`; `sanear_para_modelo` y los
+  validadores de `lectura_correo.py` también filtran por tipo. El `AttributeError` tiene que venir de fuera de ese
+  camino (lo más probable, el SDK `google-genai` 3.0.0 al construir la respuesta), y el prompt no lo gobierna.
+- [x] **Transitorio:** de las 5 pasadas de GEN-003 con `dcdbab9d`, solo esa falla; la repetición sale normal (1
+  crítico, el CIF, igual que dev y que las 3 de T11c). Sin traza guardada no se puede ir más lejos (ver Automejora).
+
+## Punto 4 — rutas sensibles
+- [x] `progress/evals_F-137.md` existe, es de `4d42cb9f` (HEAD), modo completo, fases IA1–E2E, y git lo ignora
+  (`.gitignore:46`).
+- [ ] **`init.sh` no lo acepta:** sigue `[AVISO] PUERTA RUTAS SENSIBLES [evals]` (prompts.yaml y
+  normalizador_partidas.py), «Sin cumplir: VEREDICTO: VERDE». El informe dice `VEREDICTO: ROJO`, igual que el de dev
+  (`evals_F-137-dev.md:311`): el banco da críticos también en dev, así que la puerta, tal como está, no se puede
+  cumplir. Es `aviso`, no bloquea; lo que decide es la comparación de R17 (condición 1). No lo cuento contra la
+  feature; ver Automejora.
+
+## C4 bis — Mutación (punto 5): la campaña sigue valiendo
+- [x] RM1: de `ea4e0365` (SHA medido) a HEAD el único fichero de producción cambiado es `prompts.yaml`. Recalculé el
+  alcance con `harness.alcance.alcance_de_feature("F-137")`: 6 ficheros `.py`, 187 líneas, sin el YAML (el mutador
+  solo muta Python). Ningún fichero del alcance cambia desde `ea4e0365`. No hay que repetir la campaña.
+- [x] La documentación de la condición 1 de la pasada 3 está hecha (`463993e5`): `:71` figura como **muerto por el
+  test de frontera** en `mutacion_F-137.md`, en «Evidencias» y en el docstring; RM3 ya no lo lee como equivalente.
+- [x] Los equivalentes `:75` y `:124` constan aceptados por escrito por el humano (2026-12-14, `6c6b003f`). RM5 y RM6
+  sin cambio desde la pasada 3. RM7: N/A (sin colaboradores en el delta).
+- [x] Cobertura: `PUERTA COBERTURA: 100.0% de 51 líneas` (51/51, umbral 90 %), en esta ejecución.
 
 ## C5 — Cierre
-- [x] Commits `F-137 T8:` y `F-137 T2b:` del delta. Sigue la observación O6 (T2b sin tarea propia en `tasks.md`).
-- [x] T9, T11–T14 siguen abiertas y son MANUAL: bloquean `done` y despliegue, no la review del código.
-- [x] Árbol limpio tras mi pasada (las copias mutadas viven solo en el scratchpad).
+- [x] Commits `F-137 T9/T11/T11b/T11c/T12:` del delta.
+- [ ] → condición 2 (documentación): `tasks.md` no tiene T11b ni T11c (como O6 con T2b), y la spec no recoge la
+  acotación: `requirements.md` R4 y el borrador de `design.md` §5 conservan «manda sobre cualquier otro código», la
+  frase que `test_f137_t11c_r4_ya_no_arrastra_lo_manuscrito_de_la_linea` prohíbe ahora en el prompt. §10 del
+  informe dice «Spec … sin tocar»; para la imputación vale, pero la acotación de precios es conducta nueva escrita.
 
-## Cobertura requisito → test (cambios de la pasada 3 en negrita)
+## Cobertura requisito → test (cambios de la pasada 4 en negrita)
 | Req. | Test(s) |
 |---|---|
-| R1–R7 | `albaranes-api/tests/test_f137_prompt_obras_contenedor.py` |
-| R8 | `albaranes-comun/tests/test_f137_postventa.py::test_f137_r8_*`; **frontera `Decimal("0.00")` en `test_f137_t8_equivalentes.py`** |
-| R9 | `…::test_f137_r9_*`; paso 3 / D8: `…_d8_solo_cuenta_la_forma_0nnn`, `…_sin_limite_o_con_otra_clave_no_casa[obra 711, obra 7110, **obra 071**]`, `…_con_letra` |
-| R10 | `…::test_f137_r10_lista_sintetica_de_postv2` |
-| R11–R13 | `albaran-valoracion-persist/tests/test_f137_normalizador_postventa.py` (**+ dominio `str | None` de la partida**) |
+| R1–R7 | `albaranes-api/tests/test_f137_prompt_obras_contenedor.py` (**R4 nueva, `…_se_acota_a_obra_e_imputacion_…`, `test_f137_t11c_…`**) |
+| R8–R10 | `albaranes-comun/tests/test_f137_postventa.py`, `test_f137_t8_equivalentes.py` |
+| R11–R13 | `albaran-valoracion-persist/tests/test_f137_normalizador_postventa.py` |
 | R14, R15 | `test_f137_origen_datos_var.py`, `test_f137_postventa.py::test_f137_r15_*`, `test_f137_codigo_imputacion.py` |
-| R16, R17 | MANUAL T9 + T11/T12 (pendientes) |
-| R18 | MANUAL T10, en verde tras D8 (`manual_F-137.md`) |
+| R16 | **MANUAL T9 hecha (FER-005); VERDE 0/0 en el banco sobre `4d42cb9f`** |
+| R17 | MANUAL T11/T12: ver condición 1 |
+| R18 | MANUAL T10, en verde (`manual_F-137.md`) |
 | R19, R20 | Condición de despliegue; regla 30 de `ARCHITECTURE.md` |
 
 ## Condiciones antes de `done` y del despliegue (R19)
-Cerradas en esta pasada: las condiciones 1 (justificación de `:71`) y 2 (`0NN`) de la pasada 2.
+1. **R17 (decide el humano).** (a) FER-002 y RES-013: 2 repeticiones solo de IA1 sobre `4d42cb9f` (4 llamadas), con
+   el mismo criterio que las del 15-12; si la fecha nula de FER-002 se repite y en dev no, es efecto del prompt.
+   (b) Las pasadas no son del mismo día: o se acepta por escrito o se repite dev. (c) **T12 se midió con el prompt
+   anterior** (`f7b13248`, antes de T11b): en el banco de IA1 `obra_codigo` solo se compara en FER-005
+   (`@@NO_COMPARAR@@` en los otros 60), así que la pasada de hoy **no** comprueba que ningún caso pase a VAR/POSTV2.
+   Las viñetas de detección no cambiaron, así que el riesgo es bajo: repetir `evals.comparar_obra` sobre `4d42cb9f` o
+   aceptarlo por escrito.
+2. **Documentación:** T11b y T11c en `tasks.md`; nota en `design.md` §10 con la redacción final de R4 y la
+   acotación (decisión del humano del 2026-12-15, enlazada a F-140); R4 de `requirements.md` alineada con esa
+   redacción.
+3. Siguen: T13 en local, T14 (despliegue comun ⇒ sv6 ⇒ sv2), observaciones O1, O2, O6 y O7 al cerrar.
 
-Siguen abiertas:
-1. **Nueva (documentación, sin código ni campaña).** Reclasificar el mutante `postventa.py:71` como muerto por el test
-   de frontera en `progress/mutacion_F-137.md`, en «Evidencias» de `progress/impl_F-137.md` y en el punto 3 del
-   docstring de `services/albaranes-comun/tests/test_f137_t8_equivalentes.py` (ver C4 bis). La puede comprobar el
-   líder.
-2. Aceptación escrita del humano de los **2** equivalentes que quedan (`postventa.py:75` y `:124`, campaña del 12-12).
-   El de la línea 71 ya no la necesita.
-3. OK del humano a las desviaciones de R9 paso 4 y R10 (pasada 1, `3c7de42a`), y texto de la spec corregido.
-4. T9 (caso Discoin), T11/T12 en verde (`progress/evals_F-137.md` fresco y `comparar_obra_F-137.md`) y T13 en local.
-5. Observaciones O1, O2 (pasada 1) y O6 (`tasks.md` sin T2b) al cerrar.
+Cerradas desde la pasada 3: condición 1 (`:71` reclasificado, `463993e5`), 2 (equivalentes aceptados, `6c6b003f`),
+3 (desviaciones de R9 paso 4 y R10 aceptadas y texto corregido, `1c942c85`) y T9 (`f7b13248`).
 
-## Automejora (propuesta, no aplicada)
-- `reviewer.md`, RM5: añadir que un «equivalente» cuya demostración deja escrita una frontera fuera del dominio debe
-  comprobarse contra RM3 (si el test de frontera mata el mutante, ya no es equivalente y sale de la lista de
-  aceptación). Lo ocurrido aquí: el implementer documentó a la vez «equivalente pendiente de aceptación» y «un test
-  lo mata».
+## Automejora (propuestas, no aplicadas)
+- `evals/procesos/errores.py`: para una excepción sin forma conocida, añadir el módulo y la línea del marco más
+  interno (`traceback.extract_tb(error.__traceback__)[-1]`), que no llevan valores del albarán. Con eso, el ERROR de
+  GEN-003 se habría podido situar sin otra llamada de pago. Vale para cualquier proyecto con el runner: `arnes-base`
+  no lo lleva (es de `evals/`), se queda aquí.
+- `reviewer.md` (vale para `arnes-base`): cuando el delta cambia un prompt después de una medición MANUAL de pago,
+  comprobar qué mediciones se hicieron con el prompt anterior (aquí, T12) y qué campos compara de verdad el banco.
+- `harness/rutas_sensibles.json` (específico de este repo): la verificación `evals` exige `VEREDICTO: VERDE`
+  absoluto y el banco es ROJO también en dev. Propuesta: «sin críticos nuevos frente a una pasada de dev del mismo
+  día», que es lo que piden las specs (R17 aquí).
+- Pasada 3: la propuesta sobre RM5/RM3 sigue pendiente del humano.
