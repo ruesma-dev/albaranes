@@ -1,117 +1,110 @@
 <!-- progress/review_F-142.md -->
 # F-142 · Review (pasada principal)
 
-Revisión completa (pasada 1), `git diff dev...HEAD` con HEAD `552c7f39`.
+Revisión incremental desde df150508 (pasada 2), delta `git diff df150508..HEAD`, HEAD `670fb976`.
 
-**Veredicto: RECHAZADO (CHANGES_REQUESTED).** Un hallazgo ALTO (H1) que pide decisión del humano sobre la
-spec; el resto es menor. El código hace lo que dice R5, pero R5 contradice la protección en la que se apoya D4.
+## Pasada 2 · veredicto: APROBADO (APPROVED)
 
-**Nivel de rigor:** `critico` (declarado en `features.json`). Exige fase RED, cobertura ≥ 90 % de lo cambiado,
-mutación exigida con cero supervivientes sin justificar en la muestra y MANUAL listadas.
+La pasada 1 (completa, sobre `552c7f39`) fue **RECHAZADA** por H1 (ALTA) más H2 y H3 (BAJA); su detalle se
+resume abajo. El delta los cierra todos. Lo aprobado en la pasada 1 queda dado por bueno. El delta solo toca la
+parte de búsqueda que ya revisé (pasos A/B de `enrich_merge_document`) y `quitar` en sv4: ninguna firma pública
+ni fichero movido, así que no invalida nada de lo ya aprobado.
 
-## Hallazgos
+**Nivel de rigor:** `critico` (declarado). Mutación, RM1–RM7 y supervivientes: **pendiente: pasada de
+evidencias** (T12).
 
-**H1 · ALTA · «el leído siempre gana» no se cumple: la caché del alias va antes que Sigrid con el leído.**
-`contrato_enrichment_service.py:229-269`: si la caché no da contrato del leído, se prueba la caché del alias
-ANTES de preguntar a Sigrid por el leído. Un fallo de caché no significa que el leído no tenga contrato en la obra.
-Pasa en tres casos: la primera vez que el leído aparece en esa obra, cuando su contrato cacheado no tiene PDF
-(`_leer_cache` lo trata como fallo, l. 1123-1139) y cuando su vigencia cacheada no cubre la fecha. En los tres, si
-el alias tiene caché en la obra, el merge pasa al alias sin consultar Sigrid con el leído, y ese CIF es el que
-sv9 manda a Sigrid. Comprobado:
-- El propio test `test_f142_r5_para_en_la_cache_del_alias_sin_ir_a_sigrid` (`test_f142_alias_busqueda.py`)
-  fija esta conducta: el leído tiene `CTX/1` en Sigrid, y aun así el merge acaba en el alias.
-- Prueba mía en el scratchpad, con los dobles de `f142_dobles`: el leído tiene contrato en caché sin PDF y en
-  Sigrid, y el alias tiene caché ⇒ `cif = B20000002`, `seleccion = CA` y **ninguna** llamada a Sigrid.
+| Hallazgo | Corrección | Comprobación |
+|---|---|---|
+| H1 ALTA, el leído no siempre ganaba | `8bb49a98` (código) y `df670e9d` (R5, design §2 y §5, D4 y regla 30); humano 2026-12-16, opción (a) | Orden A(leído) → B(leído) → A'(alias) → B'(alias). Hay un `return` tras cada acierto y los alias solo se leen si `fetch_contratos` del leído viene vacío |
+| H2 BAJA, `[AVISO] Alias` rancio | `7bcdf650` | Se retira en toda búsqueda con CIF y obra (con puerto) y vuelve a ponerse solo si hay ambigüedad |
+| H3 BAJA, MANUAL fuera de `current.md` | `290a28f6` | T13, T14, T15, T16 y T0 están en `current.md` con su comando exacto |
+| O6, «Quitar» sin autor | `8f2b1454` | `quitar(…, quitado_por)` con `_reviewer_from_request` y 2 tests |
 
-Esto contradice el motivo de D4 («global, protegido por "primero el leído"»), la regla 30 de `ARCHITECTURE.md`
-(«Con contratos del leído, los alias ni se consultan: cada empresa conserva sus contratos en las otras obras») y
-`azure-apps/albaranes.md` §18. Las rutas del pipeline (documento nuevo y duplicado) van sin `force_refetch`, así
-que es el camino normal. Solo se da si las dos empresas tienen contrato en la misma obra; con Corredor, hoy no
-(design §1).
-**Cambio requerido (necesita decisión del humano; enmienda de spec):**
-- (a) Recomendado: orden A(leído) → B(leído) → A(alias) → B(alias), es decir, solo se mira el alias cuando
-  Sigrid confirma que el leído no tiene contrato. No cuesta llamadas nuevas: Sigrid con el leído ya se consulta
-  hoy en cada fallo de caché. Habría que ajustar R5, el test anterior, la regla 30 y el §18 de azure-apps.
-- (b) Que el humano acepte el orden actual sabiendo esto: se anota como D15, se corrige la frase de la regla 30
-  y del §18, y no hay que tocar código.
+**H1, en detalle:**
+- **Mis dos reproducciones de la pasada 1**, relanzadas sobre el código nuevo (scratchpad, dobles `f142_dobles`):
+  - el contrato del leído en caché sin PDF ahora va a Sigrid con el leído (`cif = B10000001`, `seleccion = CL`,
+    llamadas `[cache B10000001, sigrid B10000001]`, sin consultar el alias);
+  - el aviso de alias se retira (`notas = None`).
+  Las dos aserciones del defecto fallan ahora, que era lo esperado.
+- **Tests:** el invertido es `test_f142_r5_el_leido_en_sigrid_gana_al_alias_en_cache`. Hay tests nuevos de la
+  caché sin PDF (con `pdf_storage` presente, para que la caché se degrade de verdad) y fuera de vigencia, y uno
+  de la caché del alias antes que Sigrid con el alias. El resto de órdenes de r5, r6, r7, r11 y desviación 8 está
+  ajustado al orden nuevo.
+- **Llamadas a Sigrid:** el camino normal no añade ninguna. Sin alias, o con contrato del leído, se hace lo mismo
+  que en `dev` (A y B). Con un alias en caché se ahorra B'.
+- **R13:** se mantiene. Un error de Sigrid con el leído sella `error` sin leer alias; uno con un alias, `error`
+  con el leído.
+- **Desviación 8** (alias aplicado desde la caché sin poder copiar): conserva su conducta con el orden nuevo (test).
+- **Coherencia de la documentación:**
+  - regla 30 de `ARCHITECTURE.md`: dice «el leído siempre gana» y el orden nuevo;
+  - R5 y D4: llevan la enmienda con fecha y origen («humano 2026-12-16, opción a»), lo que cumple C3 ter;
+  - `azure-apps` `d0a9878`: solo cambia `albaranes.md` §18, con el mismo orden. Commit aparte y sin push
+    (`main` ahead 11), lo que cumple C3 quater.
+- **H2, observación menor:** la retirada del aviso es un `remove_review_note_prefix` más por búsqueda (best-effort,
+  con try). Es aceptable.
 
-**H2 · BAJA · el aviso `[AVISO] Alias` se queda aunque ya no haya ambigüedad.** `_cifs_alias` lo retira solo
-cuando vuelve a leer alias, y eso solo ocurre si el leído falla. Si el revisor elige uno de los candidatos, la
-búsqueda lo encuentra con el leído y la nota «No se ha aplicado ninguno» sigue en un merge que ya tiene contrato.
-Lo reproduje en el scratchpad (sellos `ninguno` → `encontrados`, nota presente). Cambio: retirar el aviso en
-cada búsqueda que llegue a validar CIF y obra, no solo en `_cifs_alias`. Lo mismo vale cuando falla el puerto (R12).
+### init.sh (pasada 2)
 
-**H3 · BAJA · las MANUAL no están en `progress/current.md` con su comando exacto** (C4). La entrada de F-142
-solo remite a impl §6. T14 (`.\infra\deploy.ps1 -Only sv3`, `check_deploy.ps1`, `-Only sv4`) y T15 (la SQL de
-solo lectura de `tasks.md`) tienen que estar allí, como pide el checkpoint.
+`ARNES_SIN_CACHE=1 PYTHONPATH=<comun del worktree> bash harness/init.sh` ⇒ **exit 1, 3 fallos, todos ajenos y
+ya verificados; ningún rojo nuevo**:
+1. Raíz: `1 failed, 2069 passed, 18 skipped`. El rojo es
+   `test_f059_r7_el_arranque_va_antes_y_se_para_al_terminar[…30-2-TIMEOUT]`, un caso de tiempo con la máquina
+   cargada (el mismo que documentó el implementer). Aislado: `tests/test_f059_ejecucion.py` ⇒ `98 passed`.
+2. sv3: `1 failed, 394 passed` en `test_f052_t19_script_arranca_como_script_desde_otra_carpeta`. Es la junction
+   del `.venv` con la comun de `dev`, verificada en la pasada 1.
+3. `PUERTA COBERTURA` 68,2 %: consecuencia del 2. Rehecho el `coverage.json` de sv3 sin ese test (`1686 passed,
+   1 deselected`) ⇒ **`PUERTA COBERTURA: 94.4% de 503 líneas cambiadas cubiertas (475/503, umbral 90%)`**.
+Resto en verde: sv1 514, sv2 586, sv4 2620, sv5 149, sv6 706, sv9 1219, comun 1516 (+5 skipped).
+`PUERTA TAMAÑO` [OK], `CAPA E2E` N/A.
 
-### Observaciones (no bloquean)
+### Checkpoints tras la pasada 2
 
-- **O1 · El alias vuelve a pisar la corrección manual del revisor.** Es así por la spec (R15, design §9: riesgo
+- **C1** `init.sh` exit 1 solo por rojos ajenos y ya verificados (arriba); [x] ficheros base.
+- **C2** [x] (F-136 a `blocked` en la rama: O7). **C3** [x]. **C3 bis** N/A (no toca `docs/referencia/`).
+  **C3 ter** [x]. **C3 quater** [x] (`dfac06e` y `d0a9878`).
+- **C4** [x] trazabilidad (tabla abajo) · [x] unit sin red ni BBDD · [x] MANUAL en `current.md` (H3 cerrado) ·
+  [x] dobles cruzados por script en la pasada 1; el delta no añade métodos a los dobles (`_PdfSinUso` no imita
+  a ninguna clase: falla ante cualquier llamada).
+- **C4 bis** [x] rigor · [x] fase RED (impl §5) · [x] cobertura (ver init.sh) · mutación: pendiente de la pasada
+  de evidencias · [x] «Evidencias» · capa e2e N/A (`CAPA E2E: N/A`).
+- **RM7 (para la pasada de evidencias):** el requisito central es un orden doble. Hay que mutar a mano en una
+  copia:
+  - bajar `_aplicar_alias_safely` por debajo de `replace_contratos` (R7);
+  - subir la caché del alias por encima de `fetch_contratos(leído)`, que es justo H1. Debe caer
+    `test_f142_r5_el_leido_en_sigrid_gana_al_alias_en_cache` o el de la caché sin PDF.
+
+## Resumen de la pasada 1 (RECHAZADA, sobre `552c7f39`)
+
+H1, H2 y H3 descritos en la tabla de arriba, ya cerrados. Observaciones que siguen vigentes (no bloquean):
+- **O1:** el alias vuelve a pisar la corrección del revisor. Es así por la spec (R15, design §9: riesgo
   aceptado). Si el revisor vuelve a poner el leído sin contrato, el «Guardar» (refetch con `force`) aplica otra
-  vez el alias. A diferencia de F-062 y F-063, `aplicar_alias_proveedor` no respeta `proveedor_cif_origen =
-  'manual'`. Hoy nadie escribe `manual`, así que no tiene efecto. El único remedio es quitar el alias, y eso
-  vale para todas las obras. Que el líder se lo recuerde al humano.
-- **O2 · Desviación 8 (alias aplicado desde la caché sin poder copiar el contrato).** Aceptable y con test. Si
-  después Sigrid falla con el alias, el sello `error` lleva el alias y no el leído, como dice R13. Es coherente
-  porque el merge ya está en el alias. Si Sigrid da 0, el merge queda en el alias, con la nota `[ALIAS]` y sin
-  contrato; la siguiente búsqueda lo arregla con la caché. La desviación 6 está bien salvo el hueco de H2.
-- **O4 · sv4 sin CSRF.** Igual que todos los formularios de sv4 (no hay token en ninguno; Easy Auth). El
-  escapado lo hace Jinja (autoescape); el `confirm('…{{ par.cif }}…')` es seguro porque los CIF guardados pasan
-  por `normalizar_cif` (`[A-Z0-9]`). Las sugerencias no escriben nada (R26 con 3 tests) y no hay precios.
-- **O5** Cada `GET /alias` carga todos los `payload` `guardar` de `undo_log` (vigilarlo si crece). **O6**
-  «Quitar» no registra quién quita, y la edición sí: haría falta para auditar la tabla.
-- **O7 · `features.json` de la rama pasa F-136 a `blocked`** para dejar una sola activa. Al fusionar, el líder
-  tiene que devolver F-136 a su estado real (`human_review` en `dev`).
+  vez el alias. A diferencia de F-062 y F-063, no respeta `proveedor_cif_origen = 'manual'`, aunque hoy nadie
+  escribe `manual`. El único remedio es quitar el alias, que vale para todas las obras. Que el líder se lo
+  recuerde al humano.
+- **O2:** desviación 8. Si Sigrid falla con el alias ya aplicado, el sello `error` lleva el alias, coherente con
+  el merge. Si Sigrid da 0, el merge queda en el alias, con la nota y sin contrato; la siguiente búsqueda lo
+  arregla con la caché.
+- **O4:** sv4 no tiene CSRF en ningún formulario, así que en eso la pestaña es igual que el resto. Jinja escapa
+  (lo prueba un test) y el `confirm('…{{ par.cif }}…')` es seguro porque los CIF guardados solo tienen
+  `[A-Z0-9]`. Las sugerencias no escriben nada (R26) y no hay precios.
+- **O5:** cada `GET /alias` carga todos los `payload` `guardar` de `undo_log`; vigilarlo si crece.
+- **O7:** `features.json` de la rama pasa F-136 a `blocked`. Al fusionar hay que devolverla a su estado en `dev`
+  (`human_review`).
+- **Semilla:** `has_table` antes del CREATE, `ON CONFLICT DO NOTHING` y sin certeza no siembra; quitada, no
+  vuelve (r18). Va en la transacción de todo el DDL de fase 2: si fallara, se desharía entero (tolerado y
+  registrado).
+- **D1:** UNA transacción (misma sesión y un solo commit); nota y origen `alias`; `review_required` intacto;
+  varios alias ⇒ nada aplicado. Varios contratos de UN alias van al selector de siempre (R7).
 
-## Choques con otras ramas (para el líder; no son motivo de rechazo)
+**Choques con otras ramas (para el líder, no son motivo de rechazo):**
+- comun **0.15.0**, también en F-137 y F-141: quien fusione segundo sube a 0.16.0.
+- La **regla 30** de `ARCHITECTURE.md`, también en F-137 y F-141: hay que renumerar.
+- `contrato_enrichment_service.py` con F-141: el diff de F-142 son los pasos A/B/A'/B', `_leer_cache`,
+  `_copiar_cache_al_merge`, `_cerrar_hit_cache`, `cif_efectivo` y los métodos de alias.
+- El §18 de `azure-apps`: revisar la numeración antes del push.
 
-- comun **0.15.0** (F-137 y F-141 también suben a esa versión): quien fusione segundo sube a 0.16.0. La
-  **regla 30** de `ARCHITECTURE.md` (F-137 y F-141): hay que renumerar. `contrato_enrichment_service.py` (F-141):
-  el diff de F-142 son los pasos A/B, `_leer_cache`, `_copiar_cache_al_merge`, `cif_efectivo` y los métodos de
-  alias. El §18 de `azure-apps`: revisar la numeración antes del push (`main` va 10 commits por delante).
-
-## init.sh
-
-`ARNES_SIN_CACHE=1 PYTHONPATH=<comun del worktree> bash harness/init.sh` ⇒ **exit 1, 4 fallos, ninguno de F-142**:
-1. Raíz: `1 failed, 1271 passed` (-x, 4 h 24 min, máquina suspendida por la noche). El test es
-   `test_f040_r17_punta_a_punta…` con `TimeoutExpired … after -1338.6 seconds`: el plazo ya había vencido al
-   reanudar. Aislado: `1 passed in 11.70s`. Raíz entera sin `-x`, relanzada por mí: **`3751 passed, 46 skipped in 2106.44s`**.
-2. sv3: `1 failed, 394 passed`, en `test_f052_t19_script_arranca_como_script_desde_otra_carpeta`.
-   **Explicación verificada:** `.venv` es una junction al árbol principal y su `ruesma_comun` es el de `dev`
-   (`0.14.0`, sin `distancia_edicion`). El test quita `PYTHONPATH`, así que lo carga. Aislado: el mismo
-   `ImportError`. Sin ese test, bajo coverage: **`1680 passed, 1 deselected`**.
-3. `PUERTA COBERTURA` 69,9 %: consecuencia del 2. Rehecho el `coverage.json` de sv3 con la suite completa
-   (punto 2) ⇒ **`PUERTA COBERTURA: 95.4% de 482 líneas cambiadas cubiertas (460/482, umbral 90%)`**.
-4. `PUERTA TAMAÑO`: un borrador de este informe a medias, con 145 líneas; esta versión cabe en el tope.
-Resto en verde: sv1 514, sv2 586, sv4 2618, sv5 149, sv6 706, sv9 1219, comun 1516 (+5 skipped).
-**Condición para el líder:** repetir `init.sh` en `dev` tras la fusión (comun 0.15.0 en el árbol principal).
-
-## Checkpoints
-
-- **C1** [ ] `init.sh` exit 1, aunque los 4 fallos están explicados y verificados (§ init.sh) · [x] ficheros base.
-- **C2** [x] una sola activa (F-136 a `blocked`, O7) · [x] prioridad · [x] rama · [x] `current.md` · [x] history.
-- **C3** [x] hexagonal: el puerto en `domain/ports`, el repositorio en `infrastructure`, el servicio de sv4 solo
-  importa `domain` y comun, y la composición en `interface_adapters` · [x] primera línea con la ruta en los 14
-  ficheros nuevos · [x] sin `print`, sin secretos (la semilla son dos CIF públicos de proveedor, design §7) ·
-  [x] trampas: (1) sobre merge [x]; (2) tabla nueva con sus lectores listados (sv3 y sv4; sv5 y sv6 no) y el
-  valor `alias` de `proveedor_cif_origen` (VARCHAR(24)) [x]; (3) sin importes [x].
-- **C3 bis** N/A: no toca `docs/referencia/`. **C3 ter** [x]: la petición del humano va literal y con fecha, y D1–D14 con «humano 2026-12-15».
-- **C3 quater** [x]: `azure-apps` `dfac06e` solo toca `albaranes.md` (§2 y §18), en commit aparte, sin push
-  (`main` ahead 10) y coherente con la Frontera de la spec. Su §18 repite la frase de H1.
-- **C4** [x] trazabilidad (tabla abajo; todos pasan) · [x] unit sin red ni BBDD (SQLite en fichero temporal y
-  dobles) · [ ] MANUAL en `current.md` (H3) · [x] dobles cruzados con el original **por script**
-  (`f142_dobles.RepoMem/Cache/Cliente/Alias` contra `SqlAlchemyAlbaranRepository`,
-  `SqlAlchemyContratoCacheRepository`, `SigridApiContratoClient` y `SqlAlchemyProveedorAliasRepository`): sin
-  métodos inventados ni kwargs de más, y todo lo que invoca el servicio existe. sv4 usa los modelos reales
-  `BusquedaProveedores` y `ProveedorOption`.
-- **C4 bis** [x] rigor declarado · [x] fase RED: trazas reales de T2–T9 en impl §5 (T6 sin RED propia, cubierta
-  por la de T5; aceptable) · [x] cobertura 95,4 % (rehecha, § init.sh 3) · Mutación, RM1–RM7 y supervivientes: **pendiente: pasada de
-  evidencias** (T12) · [x] «Evidencias» con los cuatro números y la fila e2e · capa e2e N/A (`CAPA E2E: N/A`,
-  ningún servicio declara el bloque e2e).
-- **RM7** (para la pasada de evidencias): el requisito central es un orden («el merge pasa al alias ANTES de
-  persistir los contratos», R7). Hay que bajar `_aplicar_alias_safely` por debajo de `replace_contratos` y
-  exigir rojo de un test de F-142.
+**Condición para el líder:** repetir `init.sh` en `dev` tras la fusión. Con la comun 0.15.0 en el árbol
+principal desaparece el rojo de `f052_t19` y la cobertura sale sin rehacerla.
 
 ## Cobertura requisito → test (todos en verde)
 
@@ -119,22 +112,11 @@ Resto en verde: sv1 514, sv2 586, sv4 2618, sv5 149, sv6 706, sv9 1219, comun 15
 |---|---|
 | R1–R3, R27 | comun `test_f142_alias.py`: r1 ×3, r2 ×5, r3 ×7, r27 ×2 |
 | R4 a–f | sv3 `test_f142_caracterizacion.py` (r4a…r4f) |
-| R5, R6 | `test_f142_alias_busqueda.py` r5 ×5, r6 ×3 (orden de llamadas registrado) |
-| R7, R9 | r7 ×10 (sello con el CIF efectivo y la caché con `cif_efectivo`) |
-| R8, R15 | `test_f142_repositorio.py` r8 ×8 y r15 ×7, sobre SQLite con el SQL real |
+| R5, R6 | `test_f142_alias_busqueda.py`: r5 ×8 (orden nuevo, caché sin PDF, fuera de vigencia), r6 ×3 |
+| R7, R9 | r7 ×10 (sello y caché con el CIF efectivo; desviación 8) |
+| R8, R15 | `test_f142_repositorio.py`: r8 ×8, r15 ×7, sobre SQLite con el SQL real |
 | R10 | r10 ×2 (repositorio real, con y sin `force_refetch`) |
-| R11–R14 | r11 ×4, r12 ×2, r13 ×2 (+parametrizado), r14 (con y sin `force`) |
-| R16, R17 | r16 ×3, r17 ×2 (el r17 de composición lee el fuente: las 12 líneas de arranque sin cubrir) |
+| R11–R14 | r11 ×4, h2 ×3, r12 ×2, r13 ×2 (+parametrizado), r14 (con y sin `force`) |
+| R16, R17 | r16 ×3, r17 ×2 (el r17 de composición lee el fuente) |
 | R18, R19 | r18 ×9 (dos arranques, la semilla no vuelve y el fallo de `has_table` no siembra), r19 ×4 |
-| R20–R26, R28 | sv4 `test_f142_alias_pagina.py`: r20 ×5, r21 ×5, r22 ×7, r23 ×4, r24 ×4, r25 ×12, r26 ×3, r28 ×6 |
-
-## Lo que pidió el líder
-
-1. **D1:** una transacción (misma sesión y un solo commit) [x]; nota y origen `alias` [x]; `review_required`
-   intacto [x]; varios alias ⇒ nada aplicado, nota y sello `ninguno` [x]. Varios contratos de UN alias van al
-   selector de siempre (R7). La corrección del revisor: O1.
-2. **Orden:** si falla el puerto o falta la tabla, se busca solo con el leído (r12) [x]. «El leído siempre
-   gana»: **no** (H1).
-3. **Semilla:** `has_table` antes del CREATE, `ON CONFLICT DO NOTHING` y sin certeza no siembra; quitada, no
-   vuelve (r18) [x]. Va en la transacción de todo el DDL de fase 2: si fallara, se desharía entero (tolerado).
-4. **sv4:** O4 [x]. **Desviaciones 1–11:** aceptadas (la 6 y la 8 en O2 y H2).
+| R20–R26, R28 | sv4 `test_f142_alias_pagina.py`: r20 ×5, r21 ×5, r22 ×7, r23 ×4 (+o6 ×2), r24 ×4, r25 ×12, r26 ×3, r28 ×6 |
