@@ -889,10 +889,13 @@ def build_app(settings: Settings) -> FastAPI:
 
     @app.post("/alias/quitar", include_in_schema=False)
     def alias_quitar(
+        request: Request,
         cif: str = Form(default=""),
         cif_alias: str = Form(default=""),
     ) -> RedirectResponse:
-        return _volver_a_alias(_servicio_alias().quitar(cif, cif_alias))
+        return _volver_a_alias(
+            _servicio_alias().quitar(cif, cif_alias, _reviewer_from_request(request))
+        )
 
     @app.post("/documents/{document_id}/approve", include_in_schema=False)
     def approve_from_list(

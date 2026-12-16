@@ -171,8 +171,13 @@ class ProveedorAliasService:
         )
         return MENSAJE_GUARDADO
 
-    def quitar(self, cif_a: str | None, cif_b: str | None) -> str:
-        """(R23) Borra el par; los albaranes ya resueltos no se tocan."""
+    def quitar(
+        self, cif_a: str | None, cif_b: str | None, quitado_por: str | None = None,
+    ) -> str:
+        """(R23) Borra el par; los albaranes ya resueltos no se tocan.
+
+        Quién lo quita queda en el log (review 1, O6): la fila se borra.
+        """
         a, b = par_canonico(cif_a, cif_b)
         try:
             quitado = self._repo.quitar(a, b)
@@ -180,7 +185,7 @@ class ProveedorAliasService:
             return AVISO_TABLA_ALIAS
         if not quitado:
             return MENSAJE_NO_EXISTIA
-        logger.info("%s baja %s ~ %s", _LOG, a, b)
+        logger.info("%s baja %s ~ %s por %s", _LOG, a, b, quitado_por)
         return MENSAJE_QUITADO
 
     def _preparar(

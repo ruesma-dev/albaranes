@@ -16,6 +16,8 @@ T9 (rutas y plantilla, con ``TestClient``): R20, R23, R28 y el menú.
 """
 from __future__ import annotations
 
+import logging
+
 import pytest
 from f142_bbdd import alias, bbdd, guardar, merge, pares
 
@@ -572,3 +574,30 @@ def test_f142_t9_la_plantilla_escapa_los_nombres(monkeypatch, bd):
     alias(engine, ARIDOS, CORREDOR, nombre="<script>x</script>")
     html = _app(monkeypatch, fabrica).get("/alias").text
     assert "<script>x</script>" not in html and "&lt;script&gt;" in html
+
+
+# ------------------------------------------------------------------ #
+# Review 1 · O6: «Quitar» deja quién quitó el alias (el par se borra,
+# así que queda en el log, como el alta y la edición).
+# ------------------------------------------------------------------ #
+def test_f142_o6_quitar_registra_quien_quita(bd, caplog):
+    engine, fabrica = bd
+    alias(engine, ARIDOS, CORREDOR)
+    with caplog.at_level(logging.INFO):
+        assert _servicio(fabrica).quitar(CORREDOR, ARIDOS, quitado_por="ana@ruesma.es") == "Alias quitado"
+    assert any(
+        "baja" in r.getMessage() and ARIDOS in r.getMessage() and "ana@ruesma.es" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def test_f142_o6_post_quitar_pasa_el_revisor(monkeypatch, bd, caplog):
+    engine, fabrica = bd
+    alias(engine, ARIDOS, CORREDOR)
+    with caplog.at_level(logging.INFO):
+        r = _app(monkeypatch, fabrica).post(
+            "/alias/quitar", data={"cif": ARIDOS, "cif_alias": CORREDOR},
+            headers={CABECERA: "luis@ruesma.es"},
+        )
+    assert _mensaje(r) == "Alias quitado"
+    assert any("baja" in x.getMessage() and "luis@ruesma.es" in x.getMessage() for x in caplog.records)
