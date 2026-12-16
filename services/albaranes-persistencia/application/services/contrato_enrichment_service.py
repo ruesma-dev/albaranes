@@ -215,6 +215,23 @@ class ContratoEnrichmentService:
                 "%s no se pudo retirar el aviso obsoleto.", _LOG_PREFIX
             )
 
+        # (F-142 · R11, review 1 H2) El aviso de alias ambiguo de una
+        # búsqueda anterior se retira en TODA búsqueda con CIF y obra: si
+        # sigue habiendo ambigüedad, ``_cerrar_alias_ambiguo`` lo vuelve a
+        # poner; si el leído ya tiene contrato (el revisor eligió a uno de
+        # los candidatos) o el puerto falla, no debe quedarse.
+        if self._alias is not None:
+            try:
+                self._repository.remove_review_note_prefix(
+                    document_id=merge_document_id,
+                    prefijo=NOTA_ALIAS_AMBIGUO_PREFIJO,
+                )
+            except Exception:  # noqa: BLE001 - best-effort
+                logger.exception(
+                    "%s no se pudo retirar el aviso de alias anterior. doc=%s",
+                    _LOG_PREFIX, merge_document_id,
+                )
+
         # (F-142 · R5) Alias del leído: se leen UNA vez y solo si el leído
         # no da contratos en un paso (R6: con contratos del leído, ni se
         # consultan). ``None`` = aún sin leer.
@@ -676,12 +693,7 @@ class ContratoEnrichmentService:
     # Alias de proveedor (F-142 · R5–R14)
     # ------------------------------------------------------------------ #
     def _cifs_alias(self, merge_document_id: str, cif_leido: str) -> list[str]:
-        """Alias directos del leído; ``[]`` sin puerto o si falla (R12).
-
-        Retira además el aviso ``[AVISO] Alias`` de una búsqueda anterior:
-        lo vuelve a poner ``_cerrar_alias_ambiguo`` si sigue habiendo
-        ambigüedad (R11).
-        """
+        """Alias directos del leído; ``[]`` sin puerto o si falla (R12)."""
         if self._alias is None:
             return []
         try:
@@ -692,16 +704,6 @@ class ContratoEnrichmentService:
                 "el leído. doc=%s", _LOG_PREFIX, cif_leido, merge_document_id,
             )
             return []
-        try:
-            self._repository.remove_review_note_prefix(
-                document_id=merge_document_id,
-                prefijo=NOTA_ALIAS_AMBIGUO_PREFIJO,
-            )
-        except Exception:  # noqa: BLE001 - best-effort
-            logger.exception(
-                "%s no se pudo retirar el aviso de alias anterior. doc=%s",
-                _LOG_PREFIX, merge_document_id,
-            )
         return cifs
 
     @staticmethod

@@ -525,3 +525,34 @@ def test_f142_r17_los_dos_puntos_de_composicion_inyectan_el_puerto(modulo):
     assert "alias=SqlAlchemyProveedorAliasRepository(session_factory)" in bloque.split(
         "enabled=True", 1
     )[0]
+
+
+# ------------------------------------------------------------------ #
+# Review 1 · H2: el aviso de alias ambiguo no sobrevive a una búsqueda
+# que ya no lo justifica (el revisor eligió a uno de los candidatos y
+# ahora el leído tiene contrato, o el puerto falla).
+# ------------------------------------------------------------------ #
+@pytest.mark.parametrize("en_cache", [True, False])
+def test_f142_h2_el_aviso_se_retira_si_el_leido_ya_tiene_contrato(en_cache):
+    repo = RepoMem(cif=ALIAS)
+    repo.notas = "[AVISO] Alias: no se ha aplicado ninguno\n[OTRA] se queda"
+    cache_hits = {(OBRA, ALIAS): _c_alias()} if en_cache else None
+    sigrid = () if en_cache else [_c_alias()]
+    repo, cache, cliente, puerto, llamadas = _montar(
+        repo=repo, cache_hits=cache_hits, sigrid=sigrid,
+        alias=Alias({ALIAS: [LEIDO, OTRO_ALIAS]}),
+    )
+
+    assert _buscar(repo, cliente, cache, puerto) == 1
+
+    if en_cache:  # R6: con contrato del leído en la caché, ni se consultan
+        assert puerto.consultas == []
+    assert "[AVISO] Alias" not in (repo.notas or "")
+    assert "[OTRA] se queda" in repo.notas
+
+
+def test_f142_h2_el_aviso_se_retira_si_falla_el_puerto():
+    repo, cache, cliente, _, _ = _montar()
+    repo.notas = "[AVISO] Alias: no se ha aplicado ninguno"
+    assert _buscar(repo, cliente, cache, Alias(error=True)) == 0
+    assert "[AVISO] Alias" not in (repo.notas or "")
