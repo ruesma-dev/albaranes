@@ -16,6 +16,7 @@ SQLite en un fichero temporal: el SQL es el real del repositorio.
 from __future__ import annotations
 
 import json
+import logging
 
 import pytest
 from sqlalchemy import create_engine, inspect, text
@@ -148,17 +149,15 @@ def test_f142_r18_con_la_tabla_ya_creada_no_siembra(fabrica_alias):
 
 
 def test_f142_r18_el_check_impide_un_par_consigo_mismo(fabrica_alias):
+    from infrastructure.database.phase2_ddl import apply_phase2_ddl
     from sqlalchemy.exc import IntegrityError
 
-    from infrastructure.database.phase2_ddl import apply_phase2_ddl
-
     apply_phase2_ddl(fabrica_alias)
-    with pytest.raises(IntegrityError):
-        with fabrica_alias.engine.begin() as con:
-            con.execute(text(
-                "INSERT INTO proveedor_alias (cif, cif_alias, creado_at_utc) "
-                "VALUES ('B1', 'B1', 'x')"
-            ))
+    with pytest.raises(IntegrityError), fabrica_alias.engine.begin() as con:
+        con.execute(text(
+            "INSERT INTO proveedor_alias (cif, cif_alias, creado_at_utc) "
+            "VALUES ('B1', 'B1', 'x')"
+        ))
 
 
 def test_f142_r18_schema_contribution_documenta_la_tabla():
@@ -231,9 +230,10 @@ NOTA_ALIAS = (
 
 @pytest.fixture()
 def repo_merge(tmp_path):
-    from infrastructure.database.sqlalchemy_albaran_repository import SqlAlchemyAlbaranRepository
-
     from infrastructure.database.orm_models import AlbaranDocumentMergeOrm
+    from infrastructure.database.sqlalchemy_albaran_repository import (
+        SqlAlchemyAlbaranRepository,
+    )
 
     engine = create_engine(f"sqlite:///{tmp_path / 'merge.db'}")
     # La tabla del ORM (``retirar_motivos_proveedor`` lee el merge por ORM)
@@ -444,3 +444,20 @@ def test_f142_r15_aplicar_alias_retira_la_correccion_caducada_y_su_nota(repo_mer
     _, _, _, _, motivos, notas = _fila(engine)
     assert json.loads(motivos) == [MOTIVO_ALIAS]
     assert notas == NOTA_ALIAS
+
+
+def test_f142_mutacion_si_no_se_sabe_si_existe_la_tabla_no_se_siembra(fabrica_alias, monkeypatch, caplog):
+    """(Pasada de campaña, superviviente phase2_ddl.py:234, rama sin
+    ejecutar) Si ``has_table`` falla, sin certeza no se siembra: la tabla se
+    crea igual y queda vacía, con el error en el log."""
+    import infrastructure.database.phase2_ddl as ddl
+
+    class _InspectorRoto:
+        def has_table(self, _nombre):
+            raise RuntimeError("catálogo no disponible")
+
+    monkeypatch.setattr(ddl, "inspect", lambda _engine: _InspectorRoto())
+    with caplog.at_level(logging.ERROR):
+        ddl.apply_phase2_ddl(fabrica_alias)
+    assert _pares(fabrica_alias.engine) == []
+    assert any("no se siembra" in r.getMessage() and r.exc_info for r in caplog.records)

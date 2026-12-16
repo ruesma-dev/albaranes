@@ -12,7 +12,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 import ruesma_comun
 from ruesma_comun.proveedores import cifs_propios, distancia_edicion
 from ruesma_comun.proveedores.alias import alias_de, par_canonico, validar_par
@@ -142,3 +141,12 @@ def test_f142_version_sube_y_pyproject_coincide():
         encoding="utf-8"
     )
     assert f'version = "{ruesma_comun.__version__}"' in pyproject
+
+
+def test_f142_mutacion_lista_de_propios_vacia_es_ninguno_y_no_la_de_por_defecto():
+    """(Pasada de campaña, superviviente alias.py:29) Una lista explícita
+    VACÍA de CIF propios significa «ninguno»; solo ``None`` usa la de por
+    defecto. Con la vacía, el CIF de Ruesma no se rechaza ni se filtra."""
+    assert validar_par(RUESMA, "B84200617", cifs_propios=frozenset()) is None
+    assert alias_de(RUESMA, [(RUESMA, "B84200617")], cifs_propios=frozenset()) == ["B84200617"]
+    assert validar_par(RUESMA, "B84200617") == "cif_propio"

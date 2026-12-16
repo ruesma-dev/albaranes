@@ -19,9 +19,8 @@ from __future__ import annotations
 import logging
 
 import pytest
-from f142_bbdd import alias, bbdd, guardar, merge, pares
-
 from domain.models.review_models import BusquedaProveedores, ProveedorOption
+from f142_bbdd import alias, bbdd, guardar, merge, pares
 
 ARIDOS, CORREDOR = "B83814855", "B84200617"
 N_ARIDOS, N_CORREDOR = "HORMIGONES Y ARIDOS CORREDOR, S.L.", "HORMIGONES DEL CORREDOR, S.L."
@@ -58,7 +57,9 @@ class _Sigrid:
 
 def _servicio(fabrica, sigrid=None, n_min=3):
     from application.services.proveedor_alias_service import ProveedorAliasService
-    from infrastructure.database.proveedor_alias_repository import ProveedorAliasRepository
+    from infrastructure.database.proveedor_alias_repository import (
+        ProveedorAliasRepository,
+    )
 
     return ProveedorAliasService(
         ProveedorAliasRepository(fabrica),
@@ -139,7 +140,9 @@ def test_f142_r22_sigrid_caido(bd):
 
 def test_f142_r22_sin_cliente_de_sigrid(bd):
     from application.services.proveedor_alias_service import ProveedorAliasService
-    from infrastructure.database.proveedor_alias_repository import ProveedorAliasRepository
+    from infrastructure.database.proveedor_alias_repository import (
+        ProveedorAliasRepository,
+    )
 
     engine, fabrica = bd
     servicio = ProveedorAliasService(ProveedorAliasRepository(fabrica), None, n_min=3)
@@ -224,7 +227,9 @@ def test_f142_r28_editar_un_par_que_ya_no_existe(bd):
 def test_f142_r28_editar_es_una_transaccion(bd, monkeypatch):
     """Si el INSERT del par nuevo choca (PK) tras el DELETE del viejo, nada
     cambia: se fuerza saltándose la comprobación previa de «ya existe»."""
-    from infrastructure.database.proveedor_alias_repository import ProveedorAliasRepository
+    from infrastructure.database.proveedor_alias_repository import (
+        ProveedorAliasRepository,
+    )
 
     engine, fabrica = bd
     alias(engine, ARIDOS, "B90000009", creado_por="antes")
@@ -264,9 +269,10 @@ def test_f142_r24_sin_tabla_las_escrituras_avisan(tmp_path, accion):
 
 
 def test_f142_r24_otro_error_de_bbdd_no_se_disfraza(bd, monkeypatch):
+    from infrastructure.database.proveedor_alias_repository import (
+        ProveedorAliasRepository,
+    )
     from sqlalchemy.exc import OperationalError
-
-    from infrastructure.database.proveedor_alias_repository import ProveedorAliasRepository
 
     _, fabrica = bd
 
@@ -390,9 +396,8 @@ def test_f142_r25_sin_undo_log_lista_vacia(tmp_path):
 
 
 def test_f142_r25_el_minimo_se_lee_de_la_configuracion():
-    from pydantic import ValidationError
-
     from config.settings import Settings
+    from pydantic import ValidationError
 
     assert Settings.model_fields["alias_sugerencia_min"].alias == "ALIAS_SUGERENCIA_MIN"
     assert Settings.model_fields["alias_sugerencia_min"].default == 3
@@ -439,9 +444,8 @@ CABECERA = "X-MS-CLIENT-PRINCIPAL-NAME"
 
 
 def _app(monkeypatch, fabrica, sigrid=None):
-    from fastapi.testclient import TestClient
-
     from config.settings import Settings
+    from fastapi.testclient import TestClient
     from interface_adapters.web import app as modulo_app
 
     class _Revision:
@@ -601,3 +605,67 @@ def test_f142_o6_post_quitar_pasa_el_revisor(monkeypatch, bd, caplog):
         )
     assert _mensaje(r) == "Alias quitado"
     assert any("baja" in x.getMessage() and "luis@ruesma.es" in x.getMessage() for x in caplog.records)
+
+
+def test_f142_mutacion_n_min_explicito_manda_aunque_sea_cero(bd):
+    """(Pasada de campaña, superviviente proveedor_alias_service.py:97) Solo
+    ``None`` usa el mínimo del servicio; un ``n_min`` explícito, aunque sea
+    0, manda (el de la configuración nunca es 0: ``ge=2``)."""
+    engine, fabrica = bd
+    _cambios(engine, 1, ARIDOS, CORREDOR)
+    servicio = _servicio(fabrica, n_min=3)
+    assert servicio.sugerencias() == []
+    assert len(servicio.sugerencias(n_min=0)) == 1
+
+
+def test_f142_mutacion_propios_vacio_es_ninguno_y_no_los_de_por_defecto(bd):
+    """(Pasada de campaña, superviviente proveedor_alias_service.py:73) Un
+    conjunto explícito VACÍO de CIF propios significa «ninguno»: solo
+    ``None`` usa los de por defecto (que excluyen a Ruesma)."""
+    from application.services.proveedor_alias_service import ProveedorAliasService
+    from infrastructure.database.proveedor_alias_repository import (
+        ProveedorAliasRepository,
+    )
+
+    engine, fabrica = bd
+    _cambios(engine, 3, RUESMA, CORREDOR)
+    assert _servicio(fabrica).sugerencias() == []
+    sin_propios = ProveedorAliasService(
+        ProveedorAliasRepository(fabrica), _Sigrid(), n_min=3, propios=frozenset(),
+    )
+    assert [(s.cif_leido, s.cif_final) for s in sin_propios.sugerencias()] == [(RUESMA, CORREDOR)]
+
+
+@pytest.mark.parametrize("modelo", ["ParAlias", "SugerenciaAlias", "ListadoAlias"])
+def test_f142_mutacion_los_modelos_de_alias_son_inmutables(modelo):
+    """(Pasada de campaña, superviviente alias_models.py:40) Los modelos de
+    la pestaña son valores: nadie (la plantilla tampoco) los modifica."""
+    import dataclasses
+
+    from domain.models import alias_models
+
+    clase = getattr(alias_models, modelo)
+    assert dataclasses.is_dataclass(clase) and clase.__dataclass_params__.frozen
+
+
+def test_f142_mutacion_los_post_de_formulario_no_salen_en_el_esquema(monkeypatch, bd):
+    """(Pasada de campaña, superviviente app.py:865) Como el resto de POST
+    de formulario de sv4, los de alias no son API: fuera del OpenAPI."""
+    _, fabrica = bd
+    rutas = _app(monkeypatch, fabrica).app.openapi()["paths"]
+    assert not {"/alias/crear", "/alias/editar", "/alias/quitar"} & set(rutas)
+
+
+def test_f142_mutacion_el_minimo_por_defecto_del_servicio_es_tres(bd):
+    """(Pasada de campaña, superviviente proveedor_alias_service.py:67) Sin
+    ``n_min``, el servicio usa 3 (D12), el mismo defecto que
+    ``ALIAS_SUGERENCIA_MIN``."""
+    from application.services.proveedor_alias_service import ProveedorAliasService
+    from infrastructure.database.proveedor_alias_repository import (
+        ProveedorAliasRepository,
+    )
+
+    engine, fabrica = bd
+    _cambios(engine, 3, ARIDOS, CORREDOR)
+    servicio = ProveedorAliasService(ProveedorAliasRepository(fabrica), _Sigrid())
+    assert len(servicio.sugerencias()) == 1

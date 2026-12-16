@@ -429,16 +429,17 @@ def test_f142_r7_alias_aplicado_desde_cache_sin_poder_copiar_sigue_a_sigrid_con_
 @pytest.fixture()
 def bbdd_r10(tmp_path):
     """Merge, contratos y ``proveedor_alias`` reales (ORM + DDL de sv3)."""
-    from sqlalchemy import create_engine, text
-    from sqlalchemy.orm import Session
-
+    import infrastructure.database.orm_contrato_models  # noqa: F401 - registra las tablas
     from infrastructure.database.orm_models import Base
     from infrastructure.database.phase2_ddl import _PHASE2_DDL
-    from infrastructure.database.sqlalchemy_albaran_repository import SqlAlchemyAlbaranRepository
+    from infrastructure.database.sqlalchemy_albaran_repository import (
+        SqlAlchemyAlbaranRepository,
+    )
     from infrastructure.database.sqlalchemy_proveedor_alias_repository import (
         SqlAlchemyProveedorAliasRepository,
     )
-    import infrastructure.database.orm_contrato_models  # noqa: F401 - registra las tablas
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.orm import Session
 
     engine = create_engine(f"sqlite:///{tmp_path / 'r10.db'}")
     Base.metadata.create_all(engine)
@@ -614,3 +615,33 @@ def test_f142_h2_el_aviso_se_retira_si_falla_el_puerto():
     repo.notas = "[AVISO] Alias: no se ha aplicado ninguno"
     assert _buscar(repo, cliente, cache, Alias(error=True)) == 0
     assert "[AVISO] Alias" not in (repo.notas or "")
+
+
+def test_f142_mutacion_el_arranque_dice_si_hay_puerto_de_alias(caplog):
+    """(Pasada de campaña, superviviente contrato_enrichment_service.py:128)
+    La línea de arranque dice si el puerto de alias está cableado (R17): es
+    lo que se mira en el log tras desplegar."""
+    with caplog.at_level(logging.INFO):
+        servicio(RepoMem(), Cliente(), alias=Alias())
+        servicio(RepoMem(), Cliente())
+    lineas = [r.getMessage() for r in caplog.records if "INSTANCIADO" in r.getMessage()]
+    assert "alias=Alias)" in lineas[0] and "alias=None)" in lineas[1]
+
+
+def test_f142_mutacion_alias_de_cache_sin_copiar_y_sigrid_falla_sella_error_con_el_alias():
+    """(Pasada de campaña, superviviente :333, rama sin ejecutar) El merge ya
+    pasó al alias desde la caché, no se pudo copiar el contrato y Sigrid
+    falla con el alias: 0, sello ``error`` con el alias (ya es el CIF del
+    merge, O2 de la review) y sin contratos."""
+    repo, cache, cliente, puerto, llamadas = _montar(
+        cache_hits={(OBRA, ALIAS): _c_alias()}, error_con={ALIAS},
+    )
+
+    def _replace(*, document_id, contratos):
+        raise RuntimeError("fallo copiando la caché")
+
+    repo.replace_contratos = _replace
+    assert _buscar(repo, cliente, cache, puerto) == 0
+    assert llamadas == [("cache", LEIDO), ("sigrid", LEIDO), ("cache", ALIAS), ("sigrid", ALIAS)]
+    assert repo.sellos == [(ALIAS, OBRA, "error")]
+    assert repo.contratos == [] and repo.seleccion is None
