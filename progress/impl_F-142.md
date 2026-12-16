@@ -216,4 +216,4 @@ T0 (opcional), T13, T14, T15 y T16, con su comando exacto, en `progress/current.
   5 failed, 38 passed in 5.78s
   ```
   GREEN: `test_f142_*` 79 passed; sv3 `1686 passed, 1 deselected`. Regla 30, R5, design §2/§5 y D4 alineados.
-- init.sh: INIT_REVIEW1
+- init.sh (HEAD `6517160d`): exit 1 con los 3 rojos conocidos: raíz `f059_r7` por tiempo (aparte `98 passed`), sv3 `f052_t19` (artefacto; sv3 sin él bajo coverage `1686 passed, 1 deselected`) y, por eso, la cobertura; rehecha: **`PUERTA COBERTURA: 94.4% (475/503)`**. sv4 2620 passed; resto verde; `PUERTA TAMAÑO` OK; `CAPA E2E` N/A.
