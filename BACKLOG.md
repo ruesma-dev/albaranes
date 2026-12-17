@@ -3,11 +3,13 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **139 features**, 92 abiertas y 47 terminadas. Por columna: 0 en Review, 6 en Blocked, 1 en In progress, 10 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
+Resumen: **139 features**, 92 abiertas y 47 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 10 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
 
 ## Review
 
-_Nada esperando revisión._
+| # | Feature | La tiene | Prioridad | Rigor | Rama |
+|---|---|---|---|---|---|
+| F-143 | Una línea sin cantidad o sin importe no bloquea aprobar: se avisa (ficha, listado y alta) y sv9 registra el albarán sin ella | humano | 0 | critico | `feature/F-143-lineas-incompletas-no-bloquean` |
 
 ## Blocked
 
@@ -22,9 +24,7 @@ _Nada esperando revisión._
 
 ## In progress
 
-| # | Feature | La tiene | Prioridad | Rigor | Rama |
-|---|---|---|---|---|---|
-| F-143 | Una línea sin cantidad o sin importe no bloquea aprobar: se avisa (ficha, listado y alta) y sv9 registra el albarán sin ella | implementer | 0 | critico | `feature/F-143-lineas-incompletas-no-bloquean` |
+_Ninguna feature en implementación._
 
 ## Spec aprobada
 
@@ -181,7 +181,7 @@ _Nada comprometido._
 
 ### F-143 · Una línea sin cantidad o sin importe no bloquea aprobar: se avisa (ficha, listado y alta) y sv9 registra el albarán sin ella
 
-estado **en curso** · prioridad 0 · rigor `critico` · SDD sí · rama `feature/F-143-lineas-incompletas-no-bloquean`
+estado **en revisión humana** · spec aprobada el 2026-12-15 · prioridad 0 · rigor `critico` · SDD sí · rama `feature/F-143-lineas-incompletas-no-bloquean`
 
 INCIDENCIA DE PRODUCCIÓN (2026-12-15): albarán 60720 de HORMIGONES DEL CORREDOR, obra 0711, documento 41880aae-9df9-4630-9822-919f0ca4fc64. Al «Guardar y aprobar», sv4 responde «Error al guardar: Líneas sin cantidad o importe: 3» (F-065 R20). La línea 3 es la sintética «INCREMENTO POR EXCESO DE TIEMPO DE DESCARGA» (10 min, sin tarifa en el contrato, motivo modifier_identified_no_tariff, importe nulo), que el proveedor nunca factura. DECISIÓN DEL HUMANO: «eso no puede ser un error. simplemente debe avisar, y registrar sin llevar la linea a sigrid». SPEC (specs/F-143-lineas-incompletas-no-bloquean/, resumen en progress/spec_F-143.md): regla única en comun (es_linea_incompleta, va_a_sigrid; esta_valorado ignora nulos en manual/no_contract); sv4 aprueba con filas incompletas si queda alguna completa, con aviso y confirmación en la ficha y en el listado; sv9 las omite de la petición y lo apunta en avisos_json (linea_sin_cantidad_o_importe). Con todas incompletas, recomendado seguir sin aprobar (D2). Alinea F-133 (reabre su D3/R28) y absorbe el problema de F-118 sin tocar sv6 (D5, D6). Hallazgo H1: una revaloración reescribió las filas de albaranes ya aprobados (P1, fuera de alcance). Despliegue sv9 ⇒ sv4.
 
