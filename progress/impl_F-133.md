@@ -189,8 +189,11 @@ La pasada del 2026-12-15 (HEAD `3f059e11`) dio exit 1 solo por `test_f059_r9_…
   residuos con LER y 6 m³ ⇒ S12 con 1 contenedor; partida `02.14` en obra con `02.14n` ⇒ `02.14n` (directa y botón).
 - **T14 (humano)**: desde `infra/`: `.\deploy.ps1 -Only sv5`, `.\check_deploy.ps1`; luego `-Only sv6`, `-Only sv3` y
   `-Only sv4`, uno a uno (F-143 ya está en `dev`). Vuelta atrás: imágenes anteriores en orden inverso.
-- **Evals (humano, de pago)**: `python -m evals.runner --con-llm --feature F-133` ⇒ `progress/evals_F-133.md`
-  (aviso de rutas sensibles de `init.sh`; las reglas nuevas son deterministas, sin IA).
+- **Evals de pago (hechas, 2026-12-17, las lanzó el coordinador)** ⇒ `progress/evals_F-133.md` (sin versionar).
+  Frente al banco completo de F-137 (16-12, mismos modelos y casos, sin F-133): IA2, IA3, IA4 y extremo a extremo
+  **idénticos caso a caso** (críticos 0, 124, 27 y 253); IA1 38 frente a 38 (GEN-002 de 5 a 6, RES-012 de 1 a 0:
+  ruido de la extracción, que F-133 no toca). **Ningún crítico nuevo.** Veredicto ROJO, el mismo que da `dev` (la
+  puerta exige VERDE y `dev` no lo cumple), como se aceptó con F-137.
 - **T15 (humano, producción)**: «Valorar ahora» sin contrato en `70fe966a-…` y `25113baf-…`.
 
 ## 9. Evidencias
