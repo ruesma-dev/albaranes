@@ -193,7 +193,8 @@ def test_f142_r7_por_sigrid_aplica_el_alias_antes_de_persistir_y_usa_el_cif_efec
 
     assert _buscar(repo, cliente, cache, puerto) == 1
 
-    assert repo.eventos[:2] == ["aplicar_alias", "replace_contratos"]
+    assert repo.eventos[:2] == ["aplicar_alias", "upsert_contratos"]
+    assert repo.desde_cache == [False]  # (F-141 R6) respuesta completa: marca bajas
     assert repo.alias_aplicados == [{
         "cif": ALIAS, "nombre": NOMBRE_ALIAS, "motivo": MOTIVO,
         "nota": repo.alias_aplicados[0]["nota"],
@@ -211,7 +212,8 @@ def test_f142_r7_por_cache_aplica_el_alias_copia_selecciona_y_sella():
 
     assert _buscar(repo, cliente, cache, puerto) == 1
 
-    assert repo.eventos == ["aplicar_alias", "replace_contratos"]
+    assert repo.eventos == ["aplicar_alias", "upsert_contratos"]
+    assert repo.desde_cache == [True]  # (F-141 R7) la caché solo vincula
     assert repo.cif == ALIAS and repo.origen == "alias"
     assert repo.seleccion == "CTSU99/0001"
     assert repo.nombre == NOMBRE_ALIAS
@@ -408,18 +410,20 @@ def test_f142_r7_alias_aplicado_desde_cache_sin_poder_copiar_sigue_a_sigrid_con_
         cache_hits={(OBRA, ALIAS): _c_alias()}, sigrid=[_c_alias("CTSU99/0002")],
     )
     copias = {"n": 0}
-    original = repo.replace_contratos
+    original = repo.upsert_contratos
 
-    def _replace(*, document_id, contratos):
+    def _upsert(*, document_id, contratos, desde_cache=False):
         copias["n"] += 1
         if copias["n"] == 1:
+            assert desde_cache is True  # la copia de la caché
             raise RuntimeError("fallo copiando la caché")
-        original(document_id=document_id, contratos=contratos)
+        original(document_id=document_id, contratos=contratos, desde_cache=desde_cache)
 
-    repo.replace_contratos = _replace
+    repo.upsert_contratos = _upsert
     assert _buscar(repo, cliente, cache, puerto) == 1
     assert llamadas == [("cache", LEIDO), ("sigrid", LEIDO), ("cache", ALIAS), ("sigrid", ALIAS)]
     assert len(repo.alias_aplicados) == 1
+    assert repo.desde_cache == [False]  # el de Sigrid con el alias
     assert repo.sellos == [(ALIAS, OBRA, "encontrados")]
 
 
@@ -637,10 +641,10 @@ def test_f142_mutacion_alias_de_cache_sin_copiar_y_sigrid_falla_sella_error_con_
         cache_hits={(OBRA, ALIAS): _c_alias()}, error_con={ALIAS},
     )
 
-    def _replace(*, document_id, contratos):
+    def _upsert(*, document_id, contratos, desde_cache=False):
         raise RuntimeError("fallo copiando la caché")
 
-    repo.replace_contratos = _replace
+    repo.upsert_contratos = _upsert
     assert _buscar(repo, cliente, cache, puerto) == 0
     assert llamadas == [("cache", LEIDO), ("sigrid", LEIDO), ("cache", ALIAS), ("sigrid", ALIAS)]
     assert repo.sellos == [(ALIAS, OBRA, "error")]

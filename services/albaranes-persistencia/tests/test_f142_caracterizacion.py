@@ -38,6 +38,7 @@ def test_f142_r4a_hit_de_cache_copia_selecciona_canoniza_y_sella():
     assert n == 1
     assert llamadas == [("cache", LEIDO)]
     assert [c.codigo_contrato for c in repo.contratos] == ["CTSU99/0007"]
+    assert repo.desde_cache == [True]  # (F-141 R7) la caché solo vincula
     assert repo.seleccion == "CTSU99/0007"
     assert repo.nombre == "ARIDOS CANONICO, S.L."
     assert repo.sellos == [(LEIDO, OBRA, "encontrados")]
