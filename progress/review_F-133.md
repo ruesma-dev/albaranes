@@ -1,6 +1,4 @@
 <!-- progress/review_F-133.md -->
-# progress/review_F-133.md
-
 Revisión completa (pasada 1, principal) · `git diff dev...HEAD`, HEAD `8afdac3d` (merge-base `1517b460`)
 
 ## Veredicto: APROBADO
@@ -109,24 +107,17 @@ exigencia `aviso`, ver C4 ter).
 
 ## Hallazgos (no bloquean)
 
-- **H1 (bajo).** Hay tests reescritos cuyo nombre dice lo contrario de lo que comprueban.
-  - `test_f075_valoracion_directa.py::test_f075_r8_sin_ningun_importe_no_aplica` afirma `aplica(...) is True`.
-  - `test_f075_pipeline_r8_no_contract_sin_importes_persiste_la_cabecera_vacia`.
-  - sv3: `test_f075_disparo.py::test_f075_r4_sin_importes_no_publica` y
-    `test_f115_disparo_force.py::test_f115_r7_sin_force_sin_importes_sigue_el_skip_de_f075`.
-  - Propuesta: renombrarlos citando F-133, como se hizo en F-143 (H2). Solo cambia el nombre.
-- **H2 (bajo).** `review_repository.py:3125`: `partida_de` se llama dentro de la transacción.
-  - En ese momento ya se ha bloqueado el merge (`_exigir_editable`) e insertado la cabecera.
-  - Abre otra sesión (`get_merge_cif_and_obra`) y, con la caché fría, llama a sigrid-api.
-  - Lo prescribe el design (§4) y el puerto nunca lanza, pero en frío el bloqueo del merge dura lo que tarde la
-    llamada.
-  - Mejora futura: resolver la lista antes de abrir la sesión.
-- **H3 (bajo, para el líder).** `progress/current.md` está desactualizado en F-133.
-  - La primera entrada dice «Pendiente T8» y «la S12 hereda la unidad de su blanca». Lo segundo contradice la
-    decisión del 2026-12-16 (`UD`) y el código.
-  - Las MANUAL T13–T15 tienen su comando exacto en `impl_F-133.md` §8 y en `tasks.md`, pero no en `current.md` (C4).
-  - La rama reintroduce 641 líneas que `dev` vació en `bac36903`; ya lo avisó el implementer.
-  - Arreglarlo al cerrar.
+- **H1 (bajo).** Tests reescritos cuyo nombre dice lo contrario de lo que comprueban: sv6
+  `test_f075_r8_sin_ningun_importe_no_aplica` (afirma `is True`) y `test_f075_pipeline_r8_..._cabecera_vacia`; sv3
+  `test_f075_r4_sin_importes_no_publica` y `test_f115_r7_sin_force_sin_importes_sigue_el_skip_de_f075`. Renombrarlos
+  citando F-133, como en F-143 (H2).
+- **H2 (bajo).** `review_repository.py:3125`: `partida_de` corre dentro de la transacción, con el merge ya
+  bloqueado y la cabecera insertada; abre otra sesión y, en frío, llama a sigrid-api. Lo prescribe el design §4 y el
+  puerto nunca lanza, pero el bloqueo dura lo que la llamada. Mejora futura: resolver la lista antes de la sesión.
+- **H3 (bajo, para el líder).** `progress/current.md`: su primera entrada de F-133 dice «Pendiente T8» y «la S12
+  hereda la unidad de su blanca» (contradice la decisión del 2026-12-16, `UD`, y el código); las MANUAL T13–T15
+  tienen su comando en `impl_F-133.md` §8 y `tasks.md`, no en `current.md` (C4); y la rama reintroduce las 641
+  líneas que `dev` vació en `bac36903`. Arreglarlo al cerrar.
 - **H4 (info).** `normalizar_texto` convierte «Nº» en «NO». En la misma frase, eso anula S5 y S7: «ALBARÁN Nº 12 CON
   FIBRA» no da S5. Está dentro del riesgo aceptado (design §10, a 0); que entre en las evals.
 - **H5 (info).** Los mensajes de la red de código siguen diciendo «IA3 no lo emitió» y «el contrato no lo tarifa»
