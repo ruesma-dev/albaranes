@@ -218,3 +218,7 @@ cargada). Aparte: `tests/test_f059_ejecucion.py` **98 passed**; la raíz sin él
 
 Avisos de init (no bloquean, ajenos a F-141): features `blocked` (F-136 en esta rama), deuda de ruff (los ficheros
 de F-141 suman ~33 avisos de estilo), `infra` sin tests y marcas `[ADAPTAR]` de F-034/F-035.
+
+## Aceptación del humano: mutante equivalente nº 28 (nivel `critico`)
+
+2026-12-17. Pregunta del líder en el chat: «¿Integro en dev F-143, F-137 y F-141, en ese orden, y aceptas por escrito el mutante equivalente nº 28 de F-141?» (el 28: `sys.path.insert(0 → 1)` en el arranque de `unificar_contratos_f141.py`; `sys.path[0]` es `scripts/`, sin nada que tape a sv3; demostración en `progress/mutacion_F-141.md`). Respuesta del humano: «Ok». Queda aceptado.
