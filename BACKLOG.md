@@ -3,7 +3,7 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **138 features**, 91 abiertas y 47 terminadas. Por columna: 0 en Review, 6 en Blocked, 1 en In progress, 9 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
+Resumen: **143 features**, 92 abiertas y 51 terminadas. Por columna: 0 en Review, 6 en Blocked, 1 en In progress, 8 en Spec aprobada, 2 en To do, 75 en Backlog y 51 en Done.
 
 ## Review
 
@@ -31,7 +31,6 @@ _Nada esperando revisión._
 | # | Feature | Spec aprobada | Prioridad | Rigor | Rama |
 |---|---|---|---|---|---|
 | F-134 | Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5 | pendiente de tu aprobación | 1 | estandar | `feature/F-134-preproceso-impresion-palida` |
-| F-137 | Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa | 2026-12-12 | 1 | critico | `feature/F-137-obra-var-postventa-partida` |
 | F-132 | Proveedor sin CIF en sv3: buscar por nombre entre los proveedores con albaranes o facturas en la obra y luego en los últimos 2 años; la familia no elige contra un nombre leído | pendiente de tu aprobación | 2 | critico | `feature/F-132-proveedor-por-historial` |
 | F-092 | Gestión de almacén (fase A): ventana de lo que está en almacén por obra y previa del envío a partida | 2026-12-12 | 21 | estandar | `feature/F-092-gestion-almacen` |
 | F-047 | El banco de evals recorre el CICLO COMPLETO: cada IA se alimenta de la salida real de la anterior | pendiente de tu aprobación | 43 | critico |  |
@@ -42,7 +41,10 @@ _Nada esperando revisión._
 
 ## To do
 
-_Nada comprometido._
+| # | Feature | Prioridad | Rigor | Rama |
+|---|---|---|---|---|
+| F-144 | sv4: «Guardar» con la ficha desactualizada pisa cambios hechos después (caso 60720: dejó el contrato elegido a NULL) | 0 | critico | `feature/F-144-guardar-ficha-desactualizada` |
+| F-145 | Una revaloración reescribe las filas de un albarán ya aprobado (H1 de F-143: 60720, e818ce32, 0190284f) | 1 | critico | `feature/F-145-revaloracion-de-aprobados` |
 
 ## Backlog
 
@@ -128,6 +130,9 @@ _Nada comprometido._
 
 | # | Feature | Cierre | OK humano | Prioridad | Rigor |
 |---|---|---|---|---|---|
+| F-141 | Un contrato único por contrato de Sigrid (sin copias por albarán) y «Traer líneas contrato» con todas sus líneas | sin fecha | sin anotar | 0 | critico |
+| F-142 | Alias de proveedor: si el proveedor leído no tiene contrato en la obra, la búsqueda del contrato en sv3 repite cada paso con su alias (empresa del grupo que factura) y el albarán pasa al alias | sin fecha | sin anotar | 0 | critico |
+| F-143 | Una línea sin cantidad o sin importe no bloquea aprobar: se avisa (ficha, listado y alta) y sv9 registra el albarán sin ella | sin fecha | sin anotar | 0 | critico |
 | F-001 | Test de estructura del monorepo | sin fecha | sin anotar | 1 | estandar |
 | F-019 | Importe de línea: manda el unitario leído; el importe solo se despeja si faltan campos | sin fecha | sin anotar | 1 | critico |
 | F-034 | Arnés: la mutación no muta `is`/`is not`, y dos incoherencias que la puerta de evals arrastra | sin fecha | sin anotar | 1 | estandar |
@@ -149,6 +154,7 @@ _Nada comprometido._
 | F-114 | Elegir proveedor: check «Solo de la obra» (por defecto) o todos los proveedores de Sigrid | sin fecha | sin anotar | 1 | estandar |
 | F-115 | Al cambiar el proveedor: se reinicia la búsqueda de contrato y la valoración, sin regenerar las líneas | sin fecha | sin anotar | 1 | estandar |
 | F-116 | Guardado automático de la ficha al salir de cada campo, sin bloquear la línea | sin fecha | sin anotar | 1 | estandar |
+| F-137 | Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa | sin fecha | sin anotar | 1 | critico |
 | F-011 | Evals de IA con ground truth y puerta en el arnés | sin fecha | sin anotar | 2 | estandar |
 | F-027 | Error de ×1000 en el importe: la red KG→TN de UnitConverter es código muerto | sin fecha | sin anotar | 2 | critico |
 | F-035 | Arnés: el instalador en modo `actualizar` no puede pisar ficheros de estado del proyecto | sin fecha | sin anotar | 2 | estandar |
@@ -177,6 +183,12 @@ _Nada comprometido._
 | F-077 | Ficha: «Guardar y aprobar» guarda antes las filas con cambios, el panel del alta dice «Alta en curso…» hasta que responde sv9, tooltip del ⚠ de partida y motivos de línea visibles (sv4) | sin fecha | sin anotar | 35 | estandar |
 
 ## Detalle
+
+### F-144 · sv4: «Guardar» con la ficha desactualizada pisa cambios hechos después (caso 60720: dejó el contrato elegido a NULL)
+
+estado **to do (comprometida)** · prioridad 0 · rigor `critico` · SDD sí · rama `feature/F-144-guardar-ficha-desactualizada`
+
+Caso real (2026-12-15, obra 0711, albarán 60720 de Hormigones del Corredor, documento 41880aae…): sv3 auto-seleccionó el contrato CTSU26/0085 tras abrirse la ficha; a las 14:15:08 UTC un «Guardar» de sv4 con el formulario cargado antes envió la selección vacía y dejó selected_contrato_codigo a NULL (consta en undo_log). El albarán se aprobó sin contrato, la línea editada a mano conservó la partida leída 02.14 (en la obra es 02.14n) y el alta en sv9 salió no_admitido (partida_no_encontrada). La ficha guarda el formulario entero aunque el usuario no haya tocado un campo, y pisa lo que cambió en BBDD mientras estaba abierta. Arreglo a diseñar en la spec: guardar solo los campos modificados y/o control de concurrencia optimista (versión o last_modified del merge: si cambió desde que se abrió la ficha, avisar «la ficha ha cambiado, recarga» en vez de pisar). Revisar también qué otros campos puede pisar (proveedor, obra, contrato, notas). Detectado por el spec-author de F-142.
 
 ### F-121 · Importe de línea leído como precio neto unitario: la línea no cuadra; detectarlo, corregirlo y que «Recalcular importe» sea la opción por defecto
 
@@ -234,11 +246,11 @@ URGENCIA (2026-12-10, cierre de noviembre; decisión del humano: parche aparte d
 
 CRITERIOS DE ACEPTACIÓN. R1: la búsqueda de alta a mano solo casa albaranes de Sigrid cuya fecha (dca.fecdoc; si es 0 o nula, con.fec) cae en el MISMO AÑO natural que fecha_albaran de la petición; con fecha_albaran ausente o ilegible se busca como hoy, sin filtro de año. R2: un albarán de otro año con el mismo número ya no deja el alta en ya_en_sigrid: sigue a la previa. R3: uno del mismo año sigue en ya_en_sigrid, como hoy. R4: un mensaje de q-feedback (nueva aprobación) sobre un alta en ya_en_sigrid se PROCESA de nuevo (antes R7 lo ignoraba), sin tocar el resto de reglas de reclamacion.py ni ESTADOS_ALTA_REPETIBLES de comun. R5: solo cambia sv9 (no sv4 ni comun): se despliega sv9 sola. R6: tests unitarios de R1–R4 sin red ni BBDD; init.sh en verde. FUERA: la obra y el aviso con «confirmar» (F-135). Tras desplegar, Administración relanza los 30 con Desaprobar y Aprobar.
 
-### F-137 · Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa
+### F-145 · Una revaloración reescribe las filas de un albarán ya aprobado (H1 de F-143: 60720, e818ce32, 0190284f)
 
-estado **spec lista** · spec aprobada el 2026-12-12 · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-137-obra-var-postventa-partida`
+estado **to do (comprometida)** · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-145-revaloracion-de-aprobados`
 
-ORIGEN (humano, 2026-12-11): llegó un albarán de Discoin con «VAR 30» escrito a mano en «Sección/Obra». La regla del humano: «debe entender que es obra de código VAR e imputar a la partida 30 todo. Es como las obras de postventa». QUÉ HACE HOY (diagnóstico del líder, solo lectura): sv4 muestra obra VAR (bien, F-070 la canoniza) y las 12 líneas SIN código de imputación: IA1 lee «VAR» como obra y descarta el «30». En Sigrid la obra VAR tiene 125 partidas; las de costes directos son trabajos pequeños numerados (CD.01…CD.30…; CD.30 existe) y el código corto «30» no está repetido. La obra POSTV2 (postventa) tiene 229 partidas cuyo código es el de la obra original (por ejemplo 0489): el mismo patrón «obra contenedor + número = partida». No hay ninguna lógica de VAR ni de postventa más allá de la canonización de F-070, y en sv4 no hay ningún albarán de POSTV2. QUÉ SE PIDE: cuando la obra del albarán (papel o correo, F-048) sea «VAR <n>» o de postventa con un número, la obra es VAR / POSTV2 y TODAS las líneas llevan ese número como código de imputación, resuelto a la partida de Sigrid de esa obra (VAR 30 ⇒ CD.30). Lo decide IA1 con la regla en el prompt, no una expresión regular aparte (criterio del humano: la IA interpreta; ver F-048). PREGUNTAS PARA LA SPEC: cómo se escribe la postventa en los albaranes reales (POSTV, POSTV2, «postventa 0489»…) y si la partida de POSTV2 es siempre el código de obra de 4 cifras; qué pasa si una línea trae su propio código de imputación además del de la obra (¿manda el de la línea?); qué hace la valoración (sv5/sv6) con contrato en obra VAR; si sv9 da de alta bien en VAR con partida CD.nn. Eval: añadir este albarán de Discoin a IA1 (obra VAR, código de imputación 30 en todas las líneas). Evals de IA1 antes de desplegar sv2. APROBADA (2026-12-12): el humano aprueba la spec v2 con D1 revisada en (a) (IA1 interpreta; la partida de POSTV2 la busca ruesma_comun.sigrid.postventa y la aplica sv6), rigor critico, D7 en (a) y P3 aceptada (con D3 = b manda el código de la obra contenedor también a CI/CP). P1: sí llegan albaranes de postventa al buzón. VAR y POSTV2 ya se pueden asignar a mano en la ficha (F-070 y el selector de obras de sv4); F-137 es el reconocimiento automático. P2 sigue abierta.
+Hallazgo del spec-author de F-143 (2026-12-15, solo lectura en producción). En tres albaranes la valoración se rehízo segundos DESPUÉS de aprobar: 60720 (41880aae…, aprobado 14:15:08 UTC, valoración rehecha 14:15:38, alta 14:15:55 no_admitido), e818ce32… (hoy) y 0190284f… (2026-11-20). Una revaloración reescribió las filas de un albarán ya aprobado; en los dos últimos sv9 registró después sin la sintética de importe nulo y sin dejar rastro. Por investigar en la spec: quién publicó q-valoracion en cada caso (Log Analytics del entorno, ContainerAppConsoleLogs_CL, por document_id: sv3 tras un «Guardar»/re-fetch, sv4 «Valorar ahora», reintento de cola) y si sv6 debe negarse a reemplazar la valoración de un albarán aprobado (o con alta en curso), y qué ve sv9. Relacionada con F-144 (Guardar con la ficha desactualizada) y F-143. Aprobada su apertura por el humano el 2026-12-15 (P1 de F-143).
 
 ### F-118 · Incremento sin tarifa: la valoración pone importe 0, no null, y el albarán se puede aprobar
 
@@ -1005,6 +1017,24 @@ estado **pendiente** · prioridad 76 · rigor `estandar` · SDD sí
 
 ORIGEN: el humano, 2026-10-28, al revisar los modelos tras el despliegue (Opus 5.5, Gemini 4 y GPT-6.1 Sol en todas las apps) eligió «a»: poner ANTHROPIC_MODEL=claude-opus-5-5 también en sv2 y dar de alta esta feature. HOY: sv2 instancia Claude con la herramienta forzada siempre (F-086 R7, R15) y no lee ANTHROPIC_FORZAR_HERRAMIENTA; la API de Claude 5.5 rechaza con 400 la herramienta forzada (comentario de infra/set_models.ps1). Claude está ocioso en sv2 (IA_PRIMERA_FASE=gemini, IA2 OpenAI), así que hoy no rompe nada, pero el día que se active fallará cada llamada. QUÉ SE PIDE: que sv2 lea ANTHROPIC_FORZAR_HERRAMIENTA (defecto true, como sv5), con tool_choice auto cuando es false, igual que hizo F-086 en sv5; tests de wiring y del 400; actualizar set_models.ps1 (deja de decir que sv2 no la lee), sv2.md y el documento de albaranes en azure-apps. FUERA: cambiar qué IA extrae en cada fase.
 
+### F-141 · Un contrato único por contrato de Sigrid (sin copias por albarán) y «Traer líneas contrato» con todas sus líneas
+
+estado **terminada** · sin fecha de cierre · spec aprobada el 2026-12-15 · prioridad 0 · rigor `critico` · SDD sí · rama `feature/F-141-traer-lineas-contrato`
+
+INCIDENCIA DE PRODUCCIÓN (2026-12-15, documento 4a917048-ab4a-432b-96e2-acb14e7b98e1, Grúas Sánchez nº 12781, obra 0726, contrato CTSB26/0844): «Traer líneas contrato» → «Incorporar» da HTTP 400. CAUSA (medida, solo lectura): sv3 guarda una copia del contrato por albarán (1.005 cabeceras y 31.046 líneas para 109 contratos y 2.897 líneas de Sigrid); la ficha ofrece las líneas del código en cualquier albarán y el alta exige las de este. DECISIÓN DEL HUMANO (2026-12-15): «las lineas del contrato son independientes del albaran»; opción (b), un contrato único como en Sigrid, dentro de la misma spec. ALCANCE: modelo único (una cabecera por ctr.ide o por código+CIF+obra, una línea por ctrpro, tabla de vínculos albaran_documento_contratos, bajas de Sigrid marcadas); sv3 refresca sin duplicar (resuelve también el fallo del PDF reutilizado, antigua D6/F-142); lectura compartida en comun; sv4 ofrece todas las líneas del contrato en el orden de Sigrid y valida «Incorporar», «Origen ✎» y «+»; sv5 lee el contrato del documento; migración MANUAL de las copias (script con dry-run, transaccional, con respaldo y recuentos de control) que reapunta las 678 filas casadas. Tres fases: código con lectura de los dos lados (despliegue sv3, sv5, sv4), migración, limpieza. Decisiones D3–D5 y D7–D13 en design §13. Spec: specs/F-141-traer-lineas-contrato/; resumen: progress/spec_F-141.md.
+
+### F-142 · Alias de proveedor: si el proveedor leído no tiene contrato en la obra, la búsqueda del contrato en sv3 repite cada paso con su alias (empresa del grupo que factura) y el albarán pasa al alias
+
+estado **terminada** · sin fecha de cierre · spec aprobada el 2026-12-15 · prioridad 0 · rigor `critico` · SDD sí · rama `feature/F-142-alias-proveedor`
+
+PETICIÓN DEL HUMANO (2026-12-15): «vamos a poner un alias a proveedores, sino se encuentra contrato del proveedor en la obra que busque su alias, y sino el proceso normal pero despues de un paso repetirlo con el alias». CASO REAL (obra 0711, solo lectura): la IA lee en la cabecera HORMIGONES Y ARIDOS CORREDOR, S.L. (B83814855), sin contrato en la obra; el contrato CTSU26/0085 es de la empresa del grupo que factura, HORMIGONES DEL CORREDOR, S.L. (B84200617). Administración cambió el proveedor a mano en 15 albaranes. QUÉ: tabla proveedor_alias (sv3, DDL, con la semilla B83814855 ~ B84200617 al crearla), pestaña propia «Alias» en sv4 (añadir, editar, quitar y sugerencias de alias por cambios de proveedor a mano repetidos ≥ 3 veces, que confirma una persona); en ContratoEnrichmentService el orden pasa a caché(leído) → caché(alias) → Sigrid(leído) → Sigrid(alias); si sale por el alias, el merge pasa al CIF del contrato (origen alias, motivo proveedor_alias:, nota [ALIAS] Proveedor), que es el que sv9 manda a Sigrid. Spec en specs/F-142-alias-proveedor/, informe progress/spec_F-142.md, decisiones D1–D14 en design §10.
+
+### F-143 · Una línea sin cantidad o sin importe no bloquea aprobar: se avisa (ficha, listado y alta) y sv9 registra el albarán sin ella
+
+estado **terminada** · sin fecha de cierre · spec aprobada el 2026-12-15 · prioridad 0 · rigor `critico` · SDD sí · rama `feature/F-143-lineas-incompletas-no-bloquean`
+
+INCIDENCIA DE PRODUCCIÓN (2026-12-15): albarán 60720 de HORMIGONES DEL CORREDOR, obra 0711, documento 41880aae-9df9-4630-9822-919f0ca4fc64. Al «Guardar y aprobar», sv4 responde «Error al guardar: Líneas sin cantidad o importe: 3» (F-065 R20). La línea 3 es la sintética «INCREMENTO POR EXCESO DE TIEMPO DE DESCARGA» (10 min, sin tarifa en el contrato, motivo modifier_identified_no_tariff, importe nulo), que el proveedor nunca factura. DECISIÓN DEL HUMANO: «eso no puede ser un error. simplemente debe avisar, y registrar sin llevar la linea a sigrid». SPEC (specs/F-143-lineas-incompletas-no-bloquean/, resumen en progress/spec_F-143.md): regla única en comun (es_linea_incompleta, va_a_sigrid; esta_valorado ignora nulos en manual/no_contract); sv4 aprueba con filas incompletas si queda alguna completa, con aviso y confirmación en la ficha y en el listado; sv9 las omite de la petición y lo apunta en avisos_json (linea_sin_cantidad_o_importe). Con todas incompletas, recomendado seguir sin aprobar (D2). Alinea F-133 (reabre su D3/R28) y absorbe el problema de F-118 sin tocar sv6 (D5, D6). Hallazgo H1: una revaloración reescribió las filas de albaranes ya aprobados (P1, fuera de alcance). Despliegue sv9 ⇒ sv4.
+
 ### F-001 · Test de estructura del monorepo
 
 estado **terminada** · sin fecha de cierre · prioridad 1 · rigor `estandar` · SDD no · rama `feature/F-001-test-estructura`
@@ -1232,6 +1262,12 @@ ORIGEN: el humano, 2026-10-30, al aprobar la PARADA 1 de F-114 (era su D6). PROB
 estado **terminada** · sin fecha de cierre · prioridad 1 · rigor `estandar` · SDD sí · rama `feature/F-116-guardado-automatico-ficha`
 
 ORIGEN: el humano, 2026-11-01, al cerrar F-108: «al escribir la fecha sea de la forma que sea, deberia guardarse solo sin darle a guardar, igual con numero de albaran»; después lo amplía: «en general, quiero que todos los campos se guarden automaticamente», y precisa: «no quites guardar. ese boton ademas bloquea la linea. lo que quiero simplemente es que al salir de cada celda guarde lo escrito, pero no que bloquee. son 2 comportamientos independientes. los botones de guardar y guardar todos siguen igual». ALCANCE (solo sv4): (1) cabecera editable (fecha, número de albarán, forma de pago, notas de revisión y cualquier otro campo de texto de la cabecera que hoy solo se guarde con «Guardar»): al salir del campo, si el valor es válido y ha cambiado, se guarda solo, sin recargar la página, con una marca discreta de guardado; endpoint propio si hace falta (no tiene por qué ser el mismo que el de las líneas). Fecha no válida: no se guarda, rojo y aviso (F-108). (2) líneas: al salir de CADA celda editada se guarda lo escrito (con el recálculo de F-106), SIN bloquear la línea: el bloqueo es otro comportamiento, independiente, que sigue haciéndose solo con los botones. Partida fuera de la lista: no se guarda, rojo (como hoy). (3) Sin cambios: botones «Guardar» de cada fila, «Guardar todas» y «Guardar» general siguen igual (y siguen bloqueando lo que bloquean hoy); proveedor, obra y contrato ya se guardan solos. «Guardar y aprobar» espera a los guardados en curso. A RESOLVER EN LA SPEC: qué es exactamente «bloquear» hoy (`?bloquear=1` de `conciliacion/campos`, marca «✋» y `edicion_manual_json` de F-106) y si un guardado sin bloqueo conserva o no la edición al revalorar; qué campos de cabecera existen y cuáles ya se guardan solos; carreras entre guardado automático, botones y aprobar; «Deshacer» con el guardado automático. FUERA: dos pestañas editando el mismo albarán; el listado.
+
+### F-137 · Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa
+
+estado **terminada** · sin fecha de cierre · spec aprobada el 2026-12-12 · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-137-obra-var-postventa-partida`
+
+ORIGEN (humano, 2026-12-11): llegó un albarán de Discoin con «VAR 30» escrito a mano en «Sección/Obra». La regla del humano: «debe entender que es obra de código VAR e imputar a la partida 30 todo. Es como las obras de postventa». QUÉ HACE HOY (diagnóstico del líder, solo lectura): sv4 muestra obra VAR (bien, F-070 la canoniza) y las 12 líneas SIN código de imputación: IA1 lee «VAR» como obra y descarta el «30». En Sigrid la obra VAR tiene 125 partidas; las de costes directos son trabajos pequeños numerados (CD.01…CD.30…; CD.30 existe) y el código corto «30» no está repetido. La obra POSTV2 (postventa) tiene 229 partidas cuyo código es el de la obra original (por ejemplo 0489): el mismo patrón «obra contenedor + número = partida». No hay ninguna lógica de VAR ni de postventa más allá de la canonización de F-070, y en sv4 no hay ningún albarán de POSTV2. QUÉ SE PIDE: cuando la obra del albarán (papel o correo, F-048) sea «VAR <n>» o de postventa con un número, la obra es VAR / POSTV2 y TODAS las líneas llevan ese número como código de imputación, resuelto a la partida de Sigrid de esa obra (VAR 30 ⇒ CD.30). Lo decide IA1 con la regla en el prompt, no una expresión regular aparte (criterio del humano: la IA interpreta; ver F-048). PREGUNTAS PARA LA SPEC: cómo se escribe la postventa en los albaranes reales (POSTV, POSTV2, «postventa 0489»…) y si la partida de POSTV2 es siempre el código de obra de 4 cifras; qué pasa si una línea trae su propio código de imputación además del de la obra (¿manda el de la línea?); qué hace la valoración (sv5/sv6) con contrato en obra VAR; si sv9 da de alta bien en VAR con partida CD.nn. Eval: añadir este albarán de Discoin a IA1 (obra VAR, código de imputación 30 en todas las líneas). Evals de IA1 antes de desplegar sv2. APROBADA (2026-12-12): el humano aprueba la spec v2 con D1 revisada en (a) (IA1 interpreta; la partida de POSTV2 la busca ruesma_comun.sigrid.postventa y la aplica sv6), rigor critico, D7 en (a) y P3 aceptada (con D3 = b manda el código de la obra contenedor también a CI/CP). P1: sí llegan albaranes de postventa al buzón. VAR y POSTV2 ya se pueden asignar a mano en la ficha (F-070 y el selector de obras de sv4); F-137 es el reconocimiento automático. P2 sigue abierta.
 
 ### F-011 · Evals de IA con ground truth y puerta en el arnés
 

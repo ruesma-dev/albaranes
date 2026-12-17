@@ -180,7 +180,8 @@
                                     <button type="submit" class="btn small secondary">Desaprobar</button>
                                 </form>
                             {% else %}
-                                <form method="post" action="/documents/{{ item.id }}/approve">
+                                {# F-143 R11: con filas que no irán a Sigrid, «Aprobar» pide confirmación. #}
+                                <form method="post" action="/documents/{{ item.id }}/approve"{% if item.confirmar_aprobar %} data-confirmar="{{ item.confirmar_aprobar }}" onsubmit="return confirm(this.dataset.confirmar);"{% endif %}>
                                     <input type="hidden" name="redirect_query" value="{{ current_query }}">
                                     <input type="hidden" name="approved_by" value="">
                                     {# F-053 R37: sin valorar no se aprueba. #}
@@ -268,6 +269,10 @@
                             {% endif %}
                         {% else %}
                             <span class="status-pill pending">Pendiente</span>
+                        {% endif %}
+                        {# F-143 R11 (P2 = sí): la marca sale también en los aprobados: es el rastro que queda. #}
+                        {% if item.lineas_sin_sigrid %}
+                            <div><span class="marca-sin-sigrid" title="{{ item.aviso_sin_sigrid }}">⚠ {{ item.lineas_sin_sigrid | length }} sin Sigrid</span></div>
                         {% endif %}
                     </td>
                     <td class="lineas-cell" data-col="lineas" title="{{ item.source_filename }}">

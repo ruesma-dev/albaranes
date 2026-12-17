@@ -31,6 +31,9 @@ from application.services.obra_enrichment_service import ObraEnrichmentService
 from config.settings import Settings
 from domain.ports.valuation_trigger_port import ValuationTrigger
 from infrastructure.database.phase2_ddl import apply_phase2_ddl
+from infrastructure.database.sqlalchemy_proveedor_alias_repository import (
+    SqlAlchemyProveedorAliasRepository,
+)
 from infrastructure.database.session_factory import SessionFactory
 from infrastructure.database.sqlalchemy_albaran_repository import (
     SqlAlchemyAlbaranRepository,
@@ -134,6 +137,9 @@ def build_persist_pipeline(
             repository=repository,
             cache=contrato_cache,
             pdf_storage=document_storage,
+            # (F-142 · R17) Alias de proveedor: si el leído no tiene contrato
+            # en la obra, la búsqueda se repite con su alias.
+            alias=SqlAlchemyProveedorAliasRepository(session_factory),
             enabled=True,
         )
         logger.info("[svc3][worker-wiring] Sigrid CABLEADO")

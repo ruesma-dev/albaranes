@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, Type
 
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import bindparam, delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 
 from application.services.albaran_confidence_service import (
@@ -27,9 +27,11 @@ from domain.models.extraction_models import (
     ProviderExtractionEnvelope,
 )
 from domain.models.header_resolution_models import (
+    MOTIVO_PROVEEDOR_ALIAS,
     MOTIVO_PROVEEDOR_CORREGIDO,
     MOTIVO_PROVEEDOR_NO_CASA,
     NOTA_CIF_PROPIO_PREFIJO,
+    NOTA_PROVEEDOR_ALIAS_PREFIJO,
     NOTA_PROVEEDOR_CORREGIDO_PREFIJO,
     MergeHeaderForResolution,
 )
@@ -48,7 +50,11 @@ from infrastructure.database.orm_models import (
 )
 from infrastructure.database.session_factory import SessionFactory
 from ruesma_comun.alta_sigrid import ESTADOS_ALTA_BLOQUEANTES
-from ruesma_comun.contratos import ClasificacionAlbaran
+from ruesma_comun.contratos import (
+    SQL_IDS_CONTRATOS_DEL_DOCUMENTO,
+    ClasificacionAlbaran,
+    contrato_del_documento,
+)
 from ruesma_comun.proveedores import normalizar_cif
 
 logger = logging.getLogger(__name__)
@@ -72,6 +78,87 @@ _SQL_BLOQUEAR_MERGES_DEL_SHA = text(
 _SQL_ALTAS_DE_LOS_MERGES = text(
     "SELECT document_id, estado, sigrid_cod FROM albaran_altas_sigrid "
     "WHERE document_id = ANY(:ids)"
+)
+
+# (F-141, design §3) Un contrato por contrato de Sigrid y una línea por
+# ``ctrpro``. SQL portable (PostgreSQL y SQLite de los tests). El contrato
+# canónico, con copias de antes de la migración: el de ``sigrid_ide``, el
+# más reciente y el de mayor ``id``, por ese orden.
+_ORDEN_CONTRATO_CANONICO = (
+    " ORDER BY (sigrid_ide IS NULL), fetched_at_utc DESC, id DESC LIMIT 1"
+)
+_SQL_CONTRATO_POR_SIGRID_IDE = text(
+    "SELECT id FROM albaran_contratos_merge WHERE sigrid_ide = :ide"
+    + _ORDEN_CONTRATO_CANONICO
+)
+_SQL_CONTRATO_POR_IDENTIDAD = text(
+    "SELECT id FROM albaran_contratos_merge WHERE codigo_contrato = :codigo "
+    "AND COALESCE(cif_proveedor, '') = :cif AND COALESCE(codigo_obra, '') = :obra"
+    + _ORDEN_CONTRATO_CANONICO
+)
+_SQL_ACTUALIZAR_CONTRATO = text(
+    "UPDATE albaran_contratos_merge SET "
+    "sigrid_ide = COALESCE(:sigrid_ide, sigrid_ide), "
+    "codigo_contrato = :codigo_contrato, "
+    "nombre_contrato = :nombre_contrato, "
+    "fecha_alta_contrato = :fecha_alta_contrato, "
+    "fecha_contrato = :fecha_contrato, "
+    "vigencia_desde = :vigencia_desde, "
+    "vigencia_hasta = :vigencia_hasta, "
+    "importe_total = :importe_total, "
+    "cif_proveedor = :cif_proveedor, "
+    "nombre_proveedor = :nombre_proveedor, "
+    "codigo_obra = :codigo_obra, "
+    "nombre_obra = :nombre_obra, "
+    "fetched_at_utc = :fetched_at_utc, "
+    "gra_rep_ide = COALESCE(:gra_rep_ide, gra_rep_ide), "
+    "pdf_sharepoint_relative_path = "
+    "COALESCE(:pdf_sharepoint_relative_path, pdf_sharepoint_relative_path), "
+    "pdf_sharepoint_web_url = COALESCE(:pdf_sharepoint_web_url, pdf_sharepoint_web_url) "
+    "WHERE id = :cid"
+)
+_SQL_VINCULAR_CONTRATO = text(
+    "INSERT INTO albaran_documento_contratos (document_id, contrato_id, vinculado_at_utc) "
+    "VALUES (:doc, :cid, :now) ON CONFLICT DO NOTHING"
+)
+_SQL_LINEA_DEL_CONTRATO = text(
+    "SELECT id FROM albaran_contrato_lines_merge "
+    "WHERE contrato_id = :cid AND sigrid_ide = :ide ORDER BY id LIMIT 1"
+)
+_SQL_ACTUALIZAR_LINEA = text(
+    "UPDATE albaran_contrato_lines_merge SET "
+    "codigo_contrato = :codigo_contrato, "
+    "linea = :linea, "
+    "numero_linea = :numero_linea, "
+    "codigo_producto = :codigo_producto, "
+    "codigo_alternativo = :codigo_alternativo, "
+    "unidad_medida = :unidad_medida, "
+    "descripcion_linea = :descripcion_linea, "
+    "uds = :uds, "
+    "cantidad_servida = :cantidad_servida, "
+    "cantidad_facturada = :cantidad_facturada, "
+    "pendiente_servir = :pendiente_servir, "
+    "precio_unitario = :precio_unitario, "
+    "precio_bruto = :precio_bruto, "
+    "descuentos = :descuentos, "
+    "importe_linea = :importe_linea, "
+    "cuota_iva = :cuota_iva, "
+    "doc_origen = :doc_origen, "
+    "codigo_partida = :codigo_partida, "
+    "descripcion_partida = :descripcion_partida, "
+    "fetched_at_utc = :fetched_at_utc, "
+    "baja_en_sigrid_utc = NULL "
+    "WHERE id = :id"
+)
+_SQL_MARCAR_BAJAS = text(
+    "UPDATE albaran_contrato_lines_merge SET baja_en_sigrid_utc = :now "
+    "WHERE contrato_id = :cid AND baja_en_sigrid_utc IS NULL "
+    "AND sigrid_ide NOT IN :ides"
+)
+_SQL_MARCAR_BAJAS_TODAS = text(
+    "UPDATE albaran_contrato_lines_merge SET baja_en_sigrid_utc = :now "
+    "WHERE contrato_id = :cid AND baja_en_sigrid_utc IS NULL "
+    "AND sigrid_ide IS NOT NULL"
 )
 
 
@@ -241,21 +328,40 @@ def depurar_motivos_proveedor(
     (F-062 · R15, R16) Quita ``proveedor_cif_no_casa:<x>`` y
     ``proveedor_cif_corregido:<leido>><aplicado>`` cuyo CIF (``x`` o el
     aplicado, tras el ULTIMO ``>``) normalizado no es ``cif_actual``
-    normalizado. Los demas motivos no se tocan.
+    normalizado. Desde F-142 (R15) quita igual ``proveedor_alias:<leido>>
+    <alias>``. Los demas motivos no se tocan.
 
     Devuelve ``(json, retiro_correccion)``. Sin nada que quitar devuelve
     el JSON tal cual llego (el llamador no escribe); si no queda ningun
-    motivo, ``None`` (como ``quitar_motivos_con_prefijo``).
+    motivo, ``None`` (como ``quitar_motivos_con_prefijo``). Quien necesite
+    saber si cayo un alias usa ``depurar_motivos_proveedor_con_alias``.
+    """
+    json_vivos, retiro_correccion, _ = depurar_motivos_proveedor_con_alias(
+        reasons_json, cif_actual,
+    )
+    return json_vivos, retiro_correccion
+
+
+def depurar_motivos_proveedor_con_alias(
+    reasons_json: str | None, cif_actual: str | None,
+) -> tuple[str | None, bool, bool]:
+    """Como ``depurar_motivos_proveedor`` y, ademas, si cayo un alias.
+
+    (F-142 · R15) Devuelve ``(json, retiro_correccion, retiro_alias)``: la
+    tercera marca dice al llamador que quite la nota ``[ALIAS] Proveedor``.
     """
     actual = normalizar_cif(cif_actual)
     motivos = _motivos_de_json(reasons_json)
     vivos: list[str] = []
     retiro_correccion = False
+    retiro_alias = False
     for motivo in motivos:
         if motivo.startswith(MOTIVO_PROVEEDOR_NO_CASA):
             cif = motivo[len(MOTIVO_PROVEEDOR_NO_CASA):]
         elif motivo.startswith(MOTIVO_PROVEEDOR_CORREGIDO):
             cif = motivo[len(MOTIVO_PROVEEDOR_CORREGIDO):].rpartition(">")[2]
+        elif motivo.startswith(MOTIVO_PROVEEDOR_ALIAS):
+            cif = motivo[len(MOTIVO_PROVEEDOR_ALIAS):].rpartition(">")[2]
         else:
             vivos.append(motivo)
             continue
@@ -264,11 +370,17 @@ def depurar_motivos_proveedor(
             continue
         if motivo.startswith(MOTIVO_PROVEEDOR_CORREGIDO):
             retiro_correccion = True
+        elif motivo.startswith(MOTIVO_PROVEEDOR_ALIAS):
+            retiro_alias = True
     if len(vivos) == len(motivos):
-        return reasons_json, False
+        return reasons_json, False, False
     if not vivos:
-        return None, retiro_correccion
-    return json.dumps(vivos, ensure_ascii=False, indent=2), retiro_correccion
+        return None, retiro_correccion, retiro_alias
+    return (
+        json.dumps(vivos, ensure_ascii=False, indent=2),
+        retiro_correccion,
+        retiro_alias,
+    )
 
 
 def sustituir_nota_por_prefijo(
@@ -473,6 +585,13 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
                 (
                     "ALTER TABLE albaran_contrato_lines_merge "
                     "ADD COLUMN IF NOT EXISTS descripcion_partida TEXT"
+                ),
+                # (F-141, D9) Espejo de schema_contribution v3. La tabla de
+                # vínculos la crea ``create_all`` (ORM). Los índices únicos
+                # globales los crea la migración, no el arranque.
+                (
+                    "ALTER TABLE albaran_contrato_lines_merge "
+                    "ADD COLUMN IF NOT EXISTS baja_en_sigrid_utc VARCHAR(64)"
                 ),
             ]
         )
@@ -1117,17 +1236,21 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
         *,
         document_id: str,
     ) -> dict[str, tuple[int | None, str | None, str | None]]:
-        """Mapa de PDFs ya subidos para los contratos de un documento."""
+        """Mapa de PDFs ya subidos para los contratos de un documento.
+
+        (F-141 R10) «Los contratos del documento» de comun (vínculos y, hasta
+        la fase 3, copias). Con varios del mismo código, el de mayor ``id``.
+        """
         self.initialize()
         result: dict[str, tuple[int | None, str | None, str | None]] = {}
         with self._session_factory.create_session() as session:
             rows = session.execute(
-                select(
-                    AlbaranContratoMergeOrm.codigo_contrato,
-                    AlbaranContratoMergeOrm.gra_rep_ide,
-                    AlbaranContratoMergeOrm.pdf_sharepoint_relative_path,
-                    AlbaranContratoMergeOrm.pdf_sharepoint_web_url,
-                ).where(AlbaranContratoMergeOrm.document_id == document_id)
+                text(
+                    "SELECT codigo_contrato, gra_rep_ide, pdf_sharepoint_relative_path, "
+                    "pdf_sharepoint_web_url FROM albaran_contratos_merge "
+                    f"WHERE id IN ({SQL_IDS_CONTRATOS_DEL_DOCUMENTO}) ORDER BY id"
+                ),
+                {"doc": document_id},
             ).all()
             for codigo, ide, rel_path, web_url in rows:
                 result[codigo] = (ide, rel_path, web_url)
@@ -1183,17 +1306,18 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
             if not codigo:
                 return False, None
 
+            # (F-141 R10) El contrato del documento con ese código (comun) y
+            # alguna línea que no esté de baja (D9: la IA no la vería).
+            contrato_id = contrato_del_documento(session, document_id, str(codigo))
+            if contrato_id is None:
+                return False, str(codigo)
             has_lines = session.execute(
                 text(
-                    "SELECT 1 "
-                    "FROM albaran_contratos_merge ch "
-                    "JOIN albaran_contrato_lines_merge cl "
-                    "  ON cl.contrato_id = ch.id "
-                    "WHERE ch.document_id = :document_id "
-                    "  AND ch.codigo_contrato = :codigo "
+                    "SELECT 1 FROM albaran_contrato_lines_merge "
+                    "WHERE contrato_id = :cid AND baja_en_sigrid_utc IS NULL "
                     "LIMIT 1"
                 ),
-                {"document_id": document_id, "codigo": codigo},
+                {"cid": contrato_id},
             ).first()
 
             return (has_lines is not None, str(codigo))
@@ -1229,68 +1353,42 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
         document_id: str,
         codigo_contrato: str,
     ) -> bool:
-        """True si existe ``albaran_contratos_merge`` con ese par
-        (document_id, codigo_contrato). Usado por el endpoint PATCH para
-        evitar meter en BBDD un ``selected_contrato_codigo`` que apunte
+        """True si el documento tiene un contrato con ese código (F-141 R10:
+        vínculos y, hasta la fase 3, copias). Usado por el endpoint PATCH
+        para evitar meter en BBDD un ``selected_contrato_codigo`` que apunte
         a un contrato que el enrichment no encontró."""
         self.initialize()
         with self._session_factory.create_session() as session:
-            row = session.execute(
-                text(
-                    "SELECT 1 "
-                    "FROM albaran_contratos_merge "
-                    "WHERE document_id = :document_id "
-                    "  AND codigo_contrato = :codigo "
-                    "LIMIT 1"
-                ),
-                {
-                    "document_id": document_id,
-                    "codigo": codigo_contrato,
-                },
-            ).first()
-            return row is not None
+            return contrato_del_documento(session, document_id, codigo_contrato) is not None
 
     def upsert_contratos(
         self,
         *,
         document_id: str,
         contratos: list[ContratoEnrichmentResult],
+        desde_cache: bool = False,
     ) -> None:
-        """UPSERT de cabeceras + líneas de contrato por ``sigrid_ide``.
+        """Guarda cada contrato UNA sola vez y vincula el documento (F-141).
 
-        Antes este método se llamaba ``replace_contratos`` y hacía
-        DELETE+INSERT por ``document_id``. El problema: si dos albaranes
-        traían el mismo contrato del ERP, en BBDD aparecían dos filas
-        distintas con el mismo ``codigo_contrato`` (una por cada
-        ``document_id``). Eso impedía la conciliación correcta entre
-        valoraciones y contrato.
+        Para cada contrato (design §3):
 
-        Ahora cada cabecera y cada línea tiene un ``sigrid_ide`` (=
-        ``ctr.ide`` y ``ctrpro.ide`` en el ERP, ambos INDICE PRIMARIO
-        únicos y estables). Hacemos ``INSERT ... ON CONFLICT
-        (sigrid_ide) DO UPDATE``: cuando el contrato ya existe se
-        actualiza con los datos más frescos; cuando no, se inserta.
+        1. Cerrojo por contrato en PostgreSQL (R9), en orden de clave para que
+           dos réplicas con los mismos contratos no se abracen.
+        2. ``_resolver_contrato_unico``: el de ese ``sigrid_ide`` o, si no
+           hay, el de su identidad (código, CIF, obra). Antes de la migración
+           elige una de las copias; después, el único.
+        3. Si existe y ``desde_cache``: solo el vínculo (R7). Si existe:
+           ``UPDATE`` de sus datos sin tocar ``document_id``. Si no: ``INSERT``
+           con ``document_id`` NULL (el contrato no es de ningún albarán).
+        4. Vínculo documento ↔ contrato, idempotente.
+        5. Líneas por (``contrato_id``, ``sigrid_ide``): ``UPDATE`` en su sitio
+           (y fuera la marca de baja) o ``INSERT`` (R5). Sin ``sigrid_ide`` se
+           salta con WARNING.
+        6. Sin ``desde_cache`` la respuesta de Sigrid es completa (la truncada
+           no llega aquí): las líneas del contrato que no vienen se marcan
+           ``baja_en_sigrid_utc`` (R6). No se borra nunca una línea.
 
-        Comportamiento clave (opción B — una fila de contrato POR
-        DOCUMENTO):
-          * La clave de UPSERT de la cabecera es ``(document_id,
-            sigrid_ide)`` y la de las líneas ``(contrato_id,
-            sigrid_ide)``: cada albarán tiene su PROPIA cabecera/líneas
-            del contrato, con su ``document_id`` correcto. Antes la clave
-            era solo ``sigrid_ide`` (una fila compartida) y el
-            ``document_id`` quedaba con el del último albarán, rompiendo
-            las búsquedas por documento.
-          * Las líneas existentes que NO aparecen ya en la respuesta
-            de Sigrid de hoy NO se borran. Si Sigrid quitara una línea
-            (no debería pasar), preferimos conservarla histórica que
-            eliminarla en silencio.
-          * Filas SIN ``sigrid_ide`` (registros legacy o respuestas
-            de Sigrid mal formadas) caen al modo INSERT clásico — se
-            crean filas nuevas. Estas filas perderán el beneficio del
-            UPSERT pero el sistema sigue funcionando.
-
-        El método antiguo ``replace_contratos`` se mantiene como alias
-        deprecado por compatibilidad con código que aún lo llamara.
+        Savepoint por contrato y por línea: un fallo no tumba el lote.
         """
         self.initialize()
         now = datetime.now(timezone.utc).isoformat()
@@ -1299,98 +1397,86 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
             if merge_doc is None:
                 raise KeyError(f"Documento merge no encontrado: {document_id}")
 
-            cabeceras_upserted = 0
-            cabeceras_inserted_legacy = 0
-            cabeceras_failed = 0
-            total_lines_upserted = 0
-            total_lines_inserted_legacy = 0
-            total_lines_failed = 0
-
-            for contrato in contratos:
-                # Savepoint por CABECERA: si el upsert de la cabecera falla
-                # (p. ej. ON CONFLICT sin índice, dato corrupto), se revierte
-                # SOLO este contrato y la transacción del lote sigue viva.
-                cabecera_id = None
-                was_upsert = False
+            creados = actualizados = solo_vinculo = fallidos = 0
+            lineas_ok = lineas_fallidas = lineas_baja = 0
+            for contrato in sorted(contratos, key=self._clave_cerrojo_contrato):
                 try:
                     with session.begin_nested():
-                        cabecera_id, was_upsert = self._upsert_contrato_cabecera(
-                            session=session,
-                            contrato=contrato,
-                            document_id=document_id,
-                            now=now,
-                        )
-                except Exception:  # noqa: BLE001 — aislar el fallo de cabecera
-                    cabecera_id = None
-                    cabeceras_failed += 1
+                        self._cerrojo_contrato(session, contrato)
+                        contrato_id = self._resolver_contrato_unico(session, contrato)
+                        if contrato_id is not None and desde_cache:
+                            accion = "vinculo"
+                        elif contrato_id is not None:
+                            self._actualizar_contrato_cabecera(
+                                session=session, contrato_id=contrato_id,
+                                contrato=contrato, now=now,
+                            )
+                            accion = "actualizado"
+                        else:
+                            contrato_id = self._insertar_contrato_cabecera(
+                                session=session, contrato=contrato, now=now,
+                            )
+                            accion = "creado"
+                        session.execute(_SQL_VINCULAR_CONTRATO, {
+                            "doc": document_id, "cid": contrato_id, "now": now,
+                        })
+                except Exception:  # noqa: BLE001 — aislar el fallo de un contrato
+                    fallidos += 1
                     logger.exception(
-                        "[contrato-enrichment][repo] upsert_contratos: "
-                        "cabecera codigo=%s falló; se revierte su savepoint "
-                        "y se continúa con el resto del lote.",
-                        contrato.codigo_contrato,
-                    )
-                if cabecera_id is None:
-                    logger.warning(
-                        "[contrato-enrichment][repo] upsert_contratos: "
-                        "no se pudo upsertar cabecera codigo=%s; "
-                        "saltamos sus líneas.",
-                        contrato.codigo_contrato,
+                        "[contrato-enrichment][repo] upsert_contratos: contrato "
+                        "codigo=%s sigrid_ide=%s falló; se revierte su savepoint y "
+                        "se continúa con el resto del lote.",
+                        contrato.codigo_contrato, contrato.sigrid_ide,
                     )
                     continue
-                if was_upsert:
-                    cabeceras_upserted += 1
+                if accion == "vinculo":
+                    solo_vinculo += 1
+                    continue
+                if accion == "creado":
+                    creados += 1
                 else:
-                    cabeceras_inserted_legacy += 1
+                    actualizados += 1
 
+                ides: list[int] = []
                 for line in (contrato.lines or []):
-                    # Savepoint por LÍNEA: una línea defectuosa se omite sin
-                    # arrastrar al resto (antes un único fallo abortaba la
-                    # transacción y se perdían las 429 líneas en el commit).
-                    try:
-                        with session.begin_nested():
-                            line_was_upsert = self._upsert_contrato_linea(
-                                session=session,
-                                line=line,
-                                contrato_id=cabecera_id,
-                                codigo_contrato=contrato.codigo_contrato,
-                                now=now,
-                            )
-                    except Exception:  # noqa: BLE001 — aislar el fallo de línea
-                        total_lines_failed += 1
-                        logger.exception(
-                            "[contrato-enrichment][repo] upsert_contratos: "
-                            "línea de contrato codigo=%s falló; se revierte "
-                            "su savepoint y se continúa.",
+                    line_ide = getattr(line, "sigrid_ide", None)
+                    if line_ide is None:
+                        logger.warning(
+                            "[contrato-enrichment][repo] línea de contrato codigo=%s "
+                            "sin sigrid_ide: se salta (no tiene identidad).",
                             contrato.codigo_contrato,
                         )
                         continue
-                    if line_was_upsert:
-                        total_lines_upserted += 1
-                    else:
-                        total_lines_inserted_legacy += 1
+                    ides.append(int(line_ide))
+                    try:
+                        with session.begin_nested():
+                            self._upsert_contrato_linea(
+                                session=session, line=line, contrato_id=contrato_id,
+                                codigo_contrato=contrato.codigo_contrato, now=now,
+                            )
+                    except Exception:  # noqa: BLE001 — aislar el fallo de línea
+                        lineas_fallidas += 1
+                        logger.exception(
+                            "[contrato-enrichment][repo] upsert_contratos: línea "
+                            "sigrid_ide=%s del contrato codigo=%s falló; se revierte "
+                            "su savepoint y se continúa.",
+                            line_ide, contrato.codigo_contrato,
+                        )
+                        continue
+                    lineas_ok += 1
+                if not desde_cache:
+                    lineas_baja += self._marcar_bajas(
+                        session=session, contrato_id=contrato_id, ides=ides, now=now,
+                    )
 
             session.commit()
             logger.info(
-                "[contrato-enrichment][repo] upsert_contratos: "
-                "document_id=%s contratos=%s "
-                "cabeceras_upsert=%s cabeceras_legacy_insert=%s "
-                "cabeceras_failed=%s "
-                "lineas_upsert=%s lineas_legacy_insert=%s "
-                "lineas_failed=%s "
-                "pdfs_con_path_inicial=%s",
-                document_id,
-                len(contratos),
-                cabeceras_upserted,
-                cabeceras_inserted_legacy,
-                cabeceras_failed,
-                total_lines_upserted,
-                total_lines_inserted_legacy,
-                total_lines_failed,
-                sum(
-                    1
-                    for c in contratos
-                    if c.pdf_sharepoint_relative_path is not None
-                ),
+                "[contrato-enrichment][repo] upsert_contratos: document_id=%s "
+                "contratos=%s desde_cache=%s creados=%s actualizados=%s "
+                "solo_vinculo=%s fallidos=%s lineas_ok=%s lineas_fallidas=%s "
+                "lineas_de_baja=%s",
+                document_id, len(contratos), desde_cache, creados, actualizados,
+                solo_vinculo, fallidos, lineas_ok, lineas_fallidas, lineas_baja,
             )
 
     def replace_contratos(
@@ -1399,17 +1485,8 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
         document_id: str,
         contratos: list[ContratoEnrichmentResult],
     ) -> None:
-        """Alias DEPRECADO de :meth:`upsert_contratos`.
-
-        Se mantiene solo por compatibilidad con código antiguo (o tests
-        que aún lo invocan). En cuanto todo el código llame a
-        ``upsert_contratos``, este alias se podrá borrar.
-
-        OJO: el comportamiento ya NO es DELETE+INSERT. Si por algún
-        motivo necesitas el comportamiento antiguo de "limpiar todo lo
-        del document_id y re-insertar", hablemos antes — probablemente
-        es síntoma de otro problema.
-        """
+        """Alias DEPRECADO de :meth:`upsert_contratos` (respuesta completa de
+        Sigrid, ``desde_cache=False``). No borra nada."""
         logger.warning(
             "[contrato-enrichment][repo] replace_contratos() está DEPRECADO; "
             "usa upsert_contratos(). Se delega automáticamente."
@@ -1420,53 +1497,51 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
         )
 
     @staticmethod
-    def _upsert_contrato_cabecera(
-        *,
-        session: Any,
-        contrato: ContratoEnrichmentResult,
-        document_id: str,
-        now: str,
-    ) -> tuple[int | None, bool]:
-        """Inserta o actualiza una cabecera de contrato.
+    def _clave_cerrojo_contrato(contrato: ContratoEnrichmentResult) -> str:
+        """(F-141 R9) Clave del cerrojo: ``ctr:{sigrid_ide}`` o la identidad."""
+        if contrato.sigrid_ide is not None:
+            return f"ctr:{contrato.sigrid_ide}"
+        return (
+            f"ctr:{contrato.codigo_contrato}|{contrato.cif_proveedor or ''}"
+            f"|{contrato.codigo_obra or ''}"
+        )
 
-        Returns
-        -------
-        tuple[int | None, bool]
-            Par ``(cabecera_id, was_upsert)``. ``was_upsert`` es True
-            si se hizo UPSERT por sigrid_ide; False si la fila no tenía
-            sigrid_ide y se hizo INSERT clásico (modo legacy).
-            ``cabecera_id`` es ``None`` solo si ambos caminos fallan.
-        """
-        from sqlalchemy.dialects.postgresql import insert as pg_insert
+    @staticmethod
+    def _cerrojo_contrato(session: Any, contrato: ContratoEnrichmentResult) -> None:
+        """(F-141 R9) Cerrojo de transacción por contrato, solo en PostgreSQL:
+        dos réplicas que enriquecen a la vez el mismo contrato se esperan y
+        la segunda ve el que creó la primera."""
+        if session.get_bind().dialect.name != "postgresql":
+            return
+        session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:clave))"),
+            {"clave": SqlAlchemyAlbaranRepository._clave_cerrojo_contrato(contrato)},
+        )
 
-        # Camino legacy: sin sigrid_ide no podemos UPSERTear → INSERT.
-        if contrato.sigrid_ide is None:
-            header_orm = AlbaranContratoMergeOrm(
-                document_id=document_id,
-                sigrid_ide=None,
-                codigo_contrato=contrato.codigo_contrato,
-                nombre_contrato=contrato.nombre_contrato,
-                fecha_alta_contrato=contrato.fecha_alta_contrato,
-                fecha_contrato=contrato.fecha_contrato,
-                vigencia_desde=contrato.vigencia_desde,
-                vigencia_hasta=contrato.vigencia_hasta,
-                importe_total=contrato.importe_total,
-                cif_proveedor=contrato.cif_proveedor,
-                nombre_proveedor=contrato.nombre_proveedor,
-                codigo_obra=contrato.codigo_obra,
-                nombre_obra=contrato.nombre_obra,
-                gra_rep_ide=contrato.gra_rep_ide,
-                pdf_sharepoint_relative_path=contrato.pdf_sharepoint_relative_path,
-                pdf_sharepoint_web_url=contrato.pdf_sharepoint_web_url,
-                fetched_at_utc=now,
-            )
-            session.add(header_orm)
-            session.flush()
-            return int(header_orm.id), False
+    @staticmethod
+    def _resolver_contrato_unico(
+        session: Any, contrato: ContratoEnrichmentResult,
+    ) -> int | None:
+        """(F-141 R1, R3) El contrato que ya existe con esa identidad: por
+        ``sigrid_ide`` y, si no hay, por (código, CIF, obra). Con copias de
+        antes de la migración, la de ``sigrid_ide``, la más reciente y la de
+        mayor ``id``, por ese orden. ``None`` si no existe."""
+        fila = None
+        if contrato.sigrid_ide is not None:
+            fila = session.execute(_SQL_CONTRATO_POR_SIGRID_IDE, {
+                "ide": contrato.sigrid_ide,
+            }).first()
+        if fila is None:
+            fila = session.execute(_SQL_CONTRATO_POR_IDENTIDAD, {
+                "codigo": contrato.codigo_contrato,
+                "cif": contrato.cif_proveedor or "",
+                "obra": contrato.codigo_obra or "",
+            }).first()
+        return None if fila is None else int(fila[0])
 
-        # Camino normal: UPSERT por sigrid_ide.
-        values = {
-            "document_id": document_id,
+    @staticmethod
+    def _valores_cabecera(contrato: ContratoEnrichmentResult, now: str) -> dict[str, Any]:
+        return {
             "sigrid_ide": contrato.sigrid_ide,
             "codigo_contrato": contrato.codigo_contrato,
             "nombre_contrato": contrato.nombre_contrato,
@@ -1480,136 +1555,47 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
             "codigo_obra": contrato.codigo_obra,
             "nombre_obra": contrato.nombre_obra,
             "gra_rep_ide": contrato.gra_rep_ide,
-            "pdf_sharepoint_relative_path":
-                contrato.pdf_sharepoint_relative_path,
+            "pdf_sharepoint_relative_path": contrato.pdf_sharepoint_relative_path,
             "pdf_sharepoint_web_url": contrato.pdf_sharepoint_web_url,
             "fetched_at_utc": now,
         }
-        stmt = pg_insert(AlbaranContratoMergeOrm).values(**values)
-        # Columnas a refrescar en conflicto: TODAS menos la CLAVE, que
-        # ahora es (document_id, sigrid_ide). document_id forma parte de
-        # la clave (opción B: una fila de contrato POR DOCUMENTO), así
-        # que no se actualiza aquí.
-        update_columns = {
-            col: getattr(stmt.excluded, col)
-            for col in (
-                "codigo_contrato",
-                "nombre_contrato",
-                "fecha_alta_contrato",
-                "fecha_contrato",
-                "vigencia_desde",
-                "vigencia_hasta",
-                "importe_total",
-                "cif_proveedor",
-                "nombre_proveedor",
-                "codigo_obra",
-                "nombre_obra",
-                "fetched_at_utc",
-            )
-        }
-        # ------------------------------------------------------------ #
-        # FIX (jun 2026) — los paths del PDF NUNCA regresan a NULL.
-        #
-        # Antes ``pdf_sharepoint_*`` y ``gra_rep_ide`` se machacaban con
-        # EXCLUDED tal cual. El enrichment solo rellena esos campos en el
-        # DTO cuando pudo REUTILIZAR un PDF previo (mismo gra_rep_ide);
-        # en cualquier otro caso llegan a None y el UPSERT BORRABA los
-        # paths ya guardados. Combinado con el filtro de descarga
-        # "solo el contrato seleccionado" (Paso 5-bis del enrichment),
-        # el resultado era: PDF subido a SharePoint pero fila sin URL →
-        # el botón "Abrir contrato en SharePoint" desaparecía del
-        # portal (bug reportado).
-        #
-        # Con COALESCE(EXCLUDED.x, tabla.x):
-        #   - Si el DTO trae paths (reutilización o re-descarga ya
-        #     resuelta) → se actualizan.
-        #   - Si el DTO trae None → se CONSERVAN los de BBDD. Si el
-        #     gra_rep_ide cambió de verdad, el Paso 7 del enrichment
-        #     re-descarga y ``update_contrato_pdf_paths`` pisa los
-        #     paths con los nuevos; aquí solo evitamos la regresión.
-        # ------------------------------------------------------------ #
-        update_columns["gra_rep_ide"] = func.coalesce(
-            stmt.excluded.gra_rep_ide,
-            AlbaranContratoMergeOrm.gra_rep_ide,
+
+    @staticmethod
+    def _actualizar_contrato_cabecera(
+        *, session: Any, contrato_id: int, contrato: ContratoEnrichmentResult, now: str,
+    ) -> None:
+        """(F-141 R3) ``UPDATE`` del contrato existente, sin tocar su
+        ``document_id``. El ``sigrid_ide``, el ``gra_rep_ide`` y las rutas del
+        PDF nunca vuelven a NULL (``COALESCE``, como el fix de jun 2026)."""
+        valores = SqlAlchemyAlbaranRepository._valores_cabecera(contrato, now)
+        session.execute(_SQL_ACTUALIZAR_CONTRATO, {**valores, "cid": contrato_id})
+
+    @staticmethod
+    def _insertar_contrato_cabecera(
+        *, session: Any, contrato: ContratoEnrichmentResult, now: str,
+    ) -> int:
+        """(F-141 R1) Contrato nuevo, sin ``document_id``: lo usan sus vínculos."""
+        orm = AlbaranContratoMergeOrm(
+            document_id=None, **SqlAlchemyAlbaranRepository._valores_cabecera(contrato, now),
         )
-        update_columns["pdf_sharepoint_relative_path"] = func.coalesce(
-            stmt.excluded.pdf_sharepoint_relative_path,
-            AlbaranContratoMergeOrm.pdf_sharepoint_relative_path,
-        )
-        update_columns["pdf_sharepoint_web_url"] = func.coalesce(
-            stmt.excluded.pdf_sharepoint_web_url,
-            AlbaranContratoMergeOrm.pdf_sharepoint_web_url,
-        )
-        stmt = stmt.on_conflict_do_update(
-            index_elements=["document_id", "sigrid_ide"],
-            index_where=text("sigrid_ide IS NOT NULL"),
-            set_=update_columns,
-        ).returning(AlbaranContratoMergeOrm.id)
-        try:
-            cabecera_id = session.execute(stmt).scalar_one()
-        except Exception:
-            logger.exception(
-                "[contrato-enrichment][repo] FALLO upsert cabecera "
-                "sigrid_ide=%s codigo=%s",
-                contrato.sigrid_ide,
-                contrato.codigo_contrato,
-            )
-            return None, True
-        return int(cabecera_id), True
+        session.add(orm)
+        session.flush()
+        return int(orm.id)
 
     @staticmethod
     def _upsert_contrato_linea(
         *,
         session: Any,
-        line,  # ContratoLineFromSigrid
+        line,  # ContratoLineFromSigrid con sigrid_ide
         contrato_id: int,
         codigo_contrato: str,
         now: str,
-    ) -> bool:
-        """Inserta o actualiza una línea de contrato.
-
-        Returns
-        -------
-        bool
-            True si se hizo UPSERT por sigrid_ide; False si la línea no
-            tenía sigrid_ide y se hizo INSERT clásico (legacy).
-        """
-        from sqlalchemy.dialects.postgresql import insert as pg_insert
-
-        line_sigrid_ide = getattr(line, "sigrid_ide", None)
-
-        if line_sigrid_ide is None:
-            session.add(
-                AlbaranContratoLineMergeOrm(
-                    contrato_id=contrato_id,
-                    sigrid_ide=None,
-                    codigo_contrato=codigo_contrato,
-                    linea=line.linea,
-                    numero_linea=line.numero_linea,
-                    codigo_producto=line.codigo_producto,
-                    codigo_alternativo=line.codigo_alternativo,
-                    unidad_medida=line.unidad_medida,
-                    descripcion_linea=line.descripcion_linea,
-                    uds=line.uds,
-                    cantidad_servida=line.cantidad_servida,
-                    cantidad_facturada=line.cantidad_facturada,
-                    pendiente_servir=line.pendiente_servir,
-                    precio_unitario=line.precio_unitario,
-                    precio_bruto=line.precio_bruto,
-                    descuentos=line.descuentos,
-                    importe_linea=line.importe_linea,
-                    cuota_iva=line.cuota_iva,
-                    doc_origen=line.doc_origen,
-                    codigo_partida=line.codigo_partida,
-                    descripcion_partida=line.descripcion_partida,
-                    fetched_at_utc=now,
-                )
-            )
-            return False
-
-        values = {
+    ) -> None:
+        """(F-141 R2, R5) La línea por (``contrato_id``, ``sigrid_ide``):
+        ``UPDATE`` en su sitio (mismo ``id``, sin marca de baja) o ``INSERT``."""
+        valores = {
             "contrato_id": contrato_id,
-            "sigrid_ide": line_sigrid_ide,
+            "sigrid_ide": line.sigrid_ide,
             "codigo_contrato": codigo_contrato,
             "linea": line.linea,
             "numero_linea": line.numero_linea,
@@ -1631,52 +1617,28 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
             "descripcion_partida": line.descripcion_partida,
             "fetched_at_utc": now,
         }
-        stmt = pg_insert(AlbaranContratoLineMergeOrm).values(**values)
-        update_columns = {
-            col: getattr(stmt.excluded, col)
-            for col in (
-                # contrato_id forma parte de la CLAVE (contrato_id,
-                # sigrid_ide): cada cabecera por-documento tiene su propia
-                # copia de la línea, así que NO se actualiza aquí.
-                "codigo_contrato",
-                "linea",
-                "numero_linea",
-                "codigo_producto",
-                "codigo_alternativo",
-                "unidad_medida",
-                "descripcion_linea",
-                "uds",
-                "cantidad_servida",
-                "cantidad_facturada",
-                "pendiente_servir",
-                "precio_unitario",
-                "precio_bruto",
-                "descuentos",
-                "importe_linea",
-                "cuota_iva",
-                "doc_origen",
-                "codigo_partida",
-                "descripcion_partida",
-                "fetched_at_utc",
-            )
-        }
-        stmt = stmt.on_conflict_do_update(
-            index_elements=["contrato_id", "sigrid_ide"],
-            index_where=text("sigrid_ide IS NOT NULL"),
-            set_=update_columns,
-        )
-        try:
-            session.execute(stmt)
-        except Exception:
-            logger.exception(
-                "[contrato-enrichment][repo] FALLO upsert linea "
-                "sigrid_ide=%s contrato_id=%s codigo_contrato=%s",
-                line_sigrid_ide,
-                contrato_id,
-                codigo_contrato,
-            )
-            return False
-        return True
+        existente = session.execute(_SQL_LINEA_DEL_CONTRATO, {
+            "cid": contrato_id, "ide": line.sigrid_ide,
+        }).first()
+        if existente is None:
+            session.add(AlbaranContratoLineMergeOrm(**valores))
+            session.flush()
+            return
+        session.execute(_SQL_ACTUALIZAR_LINEA, {**valores, "id": int(existente[0])})
+
+    @staticmethod
+    def _marcar_bajas(*, session: Any, contrato_id: int, ides: list[int], now: str) -> int:
+        """(F-141 R6, D9) Marca de baja las líneas del contrato que no vienen
+        en la respuesta completa de Sigrid y aún no la tienen. Devuelve
+        cuántas marcó."""
+        if ides:
+            sentencia = _SQL_MARCAR_BAJAS.bindparams(bindparam("ides", expanding=True))
+            parametros = {"cid": contrato_id, "now": now, "ides": ides}
+        else:
+            sentencia = _SQL_MARCAR_BAJAS_TODAS
+            parametros = {"cid": contrato_id, "now": now}
+        resultado = session.execute(sentencia, parametros)
+        return int(resultado.rowcount or 0)
 
     def update_contrato_pdf_paths(
         self,
@@ -1686,33 +1648,13 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
         relative_path: str | None,
         web_url: str | None,
     ) -> None:
-        """Actualiza los paths del PDF para un contrato concreto."""
-        self.initialize()
-        with self._session_factory.create_session() as session:
-            session.execute(
-                text(
-                    "UPDATE albaran_contratos_merge "
-                    "SET pdf_sharepoint_relative_path = :rel, "
-                    "    pdf_sharepoint_web_url = :url "
-                    "WHERE document_id = :doc_id "
-                    "  AND codigo_contrato = :codigo"
-                ),
-                {
-                    "rel": relative_path,
-                    "url": web_url,
-                    "doc_id": document_id,
-                    "codigo": codigo_contrato,
-                },
-            )
-            session.commit()
-            logger.info(
-                "[contrato-enrichment][repo] update_contrato_pdf_paths "
-                "doc=%s codigo=%s rel=%s url=%s",
-                document_id,
-                codigo_contrato,
-                relative_path,
-                web_url,
-            )
+        """Actualiza los paths del PDF del contrato del documento con ese
+        código (F-141: el contrato es único y se actualiza por su ``id``)."""
+        self._actualizar_rutas_contrato(
+            columnas=("pdf_sharepoint_relative_path", "pdf_sharepoint_web_url"),
+            document_id=document_id, codigo_contrato=codigo_contrato,
+            relative_path=relative_path, web_url=web_url,
+        )
 
     def get_merge_lines_for_scoring(
         self, *, document_id: str
@@ -1754,32 +1696,47 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
         adjunta el PDF); para que lo encuentre, el enrichment persiste
         aquí el ``md_sharepoint_relative_path`` tras subirlo a SharePoint.
         """
+        self._actualizar_rutas_contrato(
+            columnas=("md_sharepoint_relative_path", "md_sharepoint_web_url"),
+            document_id=document_id, codigo_contrato=codigo_contrato,
+            relative_path=relative_path, web_url=web_url,
+        )
+
+    def _actualizar_rutas_contrato(
+        self,
+        *,
+        columnas: tuple[str, str],
+        document_id: str,
+        codigo_contrato: str,
+        relative_path: str | None,
+        web_url: str | None,
+    ) -> None:
+        """(F-141) ``UPDATE … WHERE id = :cid`` del contrato del documento con
+        ese código (comun). Si el documento no lo tiene, no toca nada."""
         self.initialize()
         with self._session_factory.create_session() as session:
+            contrato_id = contrato_del_documento(session, document_id, codigo_contrato)
+            if contrato_id is None:
+                logger.warning(
+                    "[contrato-enrichment][repo] el documento %s no tiene contrato "
+                    "%s: no se guardan las rutas (%s).",
+                    document_id, codigo_contrato, columnas[0],
+                )
+                return
+            rel, url = columnas
             session.execute(
                 text(
-                    "UPDATE albaran_contratos_merge "
-                    "SET md_sharepoint_relative_path = :rel, "
-                    "    md_sharepoint_web_url = :url "
-                    "WHERE document_id = :doc_id "
-                    "  AND codigo_contrato = :codigo"
+                    f"UPDATE albaran_contratos_merge SET {rel} = :rel, {url} = :url "  # noqa: S608
+                    "WHERE id = :cid"
                 ),
-                {
-                    "rel": relative_path,
-                    "url": web_url,
-                    "doc_id": document_id,
-                    "codigo": codigo_contrato,
-                },
+                {"rel": relative_path, "url": web_url, "cid": contrato_id},
             )
             session.commit()
-            logger.info(
-                "[contrato-enrichment][repo] update_contrato_md_paths "
-                "doc=%s codigo=%s rel=%s url=%s",
-                document_id,
-                codigo_contrato,
-                relative_path,
-                web_url,
-            )
+        logger.info(
+            "[contrato-enrichment][repo] rutas del contrato %s (id=%s) del documento "
+            "%s: %s=%s url=%s",
+            codigo_contrato, contrato_id, document_id, rel, relative_path, web_url,
+        )
 
     def set_selected_contrato(
         self,
@@ -1824,8 +1781,9 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
         document_id: str,
     ) -> tuple[str | None, list[tuple[str | None, str | None]]]:
         """(F-115 R2) Código seleccionado y ``(cif_proveedor, codigo_obra)``
-        de sus filas: las del documento; si no hay, las de ese código en
-        cualquier documento (``LIMIT 20``), igual que el detalle de sv4."""
+        de sus filas: las de los contratos del documento (F-141 R10, comun);
+        si no hay, las de ese código en cualquier documento (``LIMIT 20``),
+        igual que el detalle de sv4."""
         self.initialize()
         with self._session_factory.create_session() as session:
             fila = session.execute(
@@ -1841,9 +1799,10 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
             propias = session.execute(
                 text(
                     "SELECT cif_proveedor, codigo_obra FROM albaran_contratos_merge "
-                    "WHERE document_id = :doc_id AND codigo_contrato = :codigo"
+                    "WHERE codigo_contrato = :codigo "
+                    f"AND id IN ({SQL_IDS_CONTRATOS_DEL_DOCUMENTO})"
                 ),
-                {"doc_id": document_id, "codigo": codigo},
+                {"doc": document_id, "codigo": codigo},
             ).all()
             if propias:
                 return codigo, [(c, o) for c, o in propias]
@@ -2112,6 +2071,71 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
                 document_id, motivo,
             )
 
+    def aplicar_alias_proveedor(
+        self,
+        *,
+        document_id: str,
+        cif: str,
+        nombre: str,
+        motivo: str,
+        nota: str,
+    ) -> None:
+        """Pasa el merge al alias con contrato en la obra (F-142 · R8, D1).
+
+        En UNA transaccion: ``proveedor_cif`` = alias, ``proveedor_nombre`` =
+        su razon social de Sigrid, origen ``alias`` (D9), motivos de
+        proveedor caducados fuera (y, si cae una correccion de F-062, su
+        nota), ``motivo`` anadido sin duplicar y la nota ``[ALIAS] Proveedor``
+        sustituyendo a la anterior. ``review_required`` NO cambia (D6: el
+        alias lo dio de alta una persona) y la fila cruda no se toca: lo
+        leido queda en el motivo, la nota y ``albaran_documents``.
+        """
+        self.initialize()
+        with self._session_factory.create_session() as session:
+            fila = session.execute(
+                text(
+                    "SELECT review_reasons_json FROM albaran_documents_merge "
+                    "WHERE id = :doc_id"
+                ),
+                {"doc_id": document_id},
+            ).first()
+            if fila is None:
+                raise KeyError(f"Documento merge no encontrado: {document_id}")
+            depurados, retiro_correccion, _ = depurar_motivos_proveedor_con_alias(
+                fila[0], cif,
+            )
+            session.execute(
+                text(
+                    "UPDATE albaran_documents_merge SET proveedor_cif = :cif, "
+                    "proveedor_nombre = :nombre, proveedor_cif_origen = 'alias', "
+                    "review_reasons_json = :motivos WHERE id = :doc_id"
+                ),
+                {
+                    "cif": cif,
+                    "nombre": nombre,
+                    "motivos": anadir_motivo_revision(depurados, motivo),
+                    "doc_id": document_id,
+                },
+            )
+            if retiro_correccion:
+                self._sustituir_nota(
+                    session=session,
+                    document_id=document_id,
+                    prefijo=NOTA_PROVEEDOR_CORREGIDO_PREFIJO,
+                    nota=None,
+                )
+            self._sustituir_nota(
+                session=session,
+                document_id=document_id,
+                prefijo=NOTA_PROVEEDOR_ALIAS_PREFIJO,
+                nota=nota,
+            )
+            session.commit()
+            logger.warning(
+                "[revision][repo] doc=%s proveedor por ALIAS motivo=%s",
+                document_id, motivo,
+            )
+
     def descartar_cif_propio(
         self, *, document_id: str, motivo: str, nota: str,
     ) -> None:
@@ -2152,7 +2176,8 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
     ) -> None:
         """Retira los motivos de proveedor que ya no valen para el CIF
         actual (F-062 · R15, R16) y, si cae una correccion, su nota
-        ``[CORREGIDO] Proveedor``.
+        ``[CORREGIDO] Proveedor``; si cae un alias (F-142 · R15), la nota
+        ``[ALIAS] Proveedor``.
 
         ``review_required`` NO baja: puede haber otros motivos vivos y
         cerrarlos es del revisor (D7 de F-002).
@@ -2162,8 +2187,10 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
             document = session.get(AlbaranDocumentMergeOrm, document_id)
             if document is None:
                 return
-            nuevos, retiro_correccion = depurar_motivos_proveedor(
-                document.review_reasons_json, cif_actual,
+            nuevos, retiro_correccion, retiro_alias = (
+                depurar_motivos_proveedor_con_alias(
+                    document.review_reasons_json, cif_actual,
+                )
             )
             if nuevos != document.review_reasons_json:
                 document.review_reasons_json = nuevos
@@ -2173,6 +2200,15 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
                     session=session,
                     document_id=document_id,
                     prefijo=NOTA_PROVEEDOR_CORREGIDO_PREFIJO,
+                    nota=None,
+                )
+            # (F-142 · R15) El revisor eligio otro proveedor: el alias ya no
+            # es el del merge y su nota no debe contradecir lo que ve.
+            if retiro_alias:
+                self._sustituir_nota(
+                    session=session,
+                    document_id=document_id,
+                    prefijo=NOTA_PROVEEDOR_ALIAS_PREFIJO,
                     nota=None,
                 )
             session.commit()
@@ -2449,11 +2485,7 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
             )
         ).all()
         for document in merge_docs:
-            session.execute(
-                delete(AlbaranContratoMergeOrm).where(
-                    AlbaranContratoMergeOrm.document_id == document.id
-                )
-            )
+            self._desvincular_contratos(session=session, document_id=document.id)
             session.delete(document)
 
         raw_docs = session.scalars(
@@ -2465,6 +2497,41 @@ class SqlAlchemyAlbaranRepository(AlbaranRepository):
             session.delete(document)
 
         session.flush()
+
+    @staticmethod
+    def _desvincular_contratos(*, session: Any, document_id: str) -> None:
+        """(F-141 R8) Al borrar o reingresar un documento: fuera sus vínculos,
+        nunca los contratos ni sus líneas. Hasta la fase 3, sus COPIAS (con
+        su ``document_id``) se borran solo si ningún otro documento está
+        vinculado a ellas; las que sí, se quedan con ``document_id`` NULL."""
+        copias_sin_otros = (
+            "SELECT id FROM albaran_contratos_merge WHERE document_id = :doc "
+            "AND id NOT IN (SELECT contrato_id FROM albaran_documento_contratos "
+            "WHERE document_id <> :doc)"
+        )
+        # Las líneas, explícitas: en PostgreSQL ya caerían por el CASCADE.
+        session.execute(
+            text(
+                "DELETE FROM albaran_contrato_lines_merge "
+                f"WHERE contrato_id IN ({copias_sin_otros})"
+            ),
+            {"doc": document_id},
+        )
+        session.execute(
+            text(f"DELETE FROM albaran_contratos_merge WHERE id IN ({copias_sin_otros})"),
+            {"doc": document_id},
+        )
+        session.execute(
+            text(
+                "UPDATE albaran_contratos_merge SET document_id = NULL "
+                "WHERE document_id = :doc"
+            ),
+            {"doc": document_id},
+        )
+        session.execute(
+            text("DELETE FROM albaran_documento_contratos WHERE document_id = :doc"),
+            {"doc": document_id},
+        )
 
     @staticmethod
     def _coerce_dict(value: Any) -> Dict[str, Any]:

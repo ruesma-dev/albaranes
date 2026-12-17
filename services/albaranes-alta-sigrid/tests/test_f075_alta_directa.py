@@ -53,9 +53,13 @@ def test_f075_r26_directa_completa_da_una_peticion_sin_contrato():
 
 
 def test_f075_r26_directa_con_una_linea_sin_importe_no_se_admite():
-    motivos = validar_y_construir(_datos_directa(
+    # (F-143 R15) Con alguna línea con importe, la nula ya no deja la directa
+    # sin valorar: se registra sin ella (con su aviso). Solo con nulas, sí.
+    peticion = validar_y_construir(_datos_directa(
         _directa(1, importe=10.0), _directa(2, importe=None),
     ), CONFIG, HOY, USU)
+    assert [l.referencia_linea for l in peticion.lineas] == ["1"]
+    motivos = validar_y_construir(_datos_directa(_directa(2, importe=None)), CONFIG, HOY, USU)
     assert isinstance(motivos, list)
     assert "no_valorado" in [m.codigo for m in motivos]
     assert estado_de_motivos(motivos) is EstadoAlta.NO_ADMITIDO

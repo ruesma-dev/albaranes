@@ -199,11 +199,14 @@ def test_f075_r9_valoracion_directa_completa_se_aprueba():
     assert repositorio(motor).set_approved(document_id=DIRECTA, approved=True, approved_by="ana") is True
 
 
-def test_f075_r9_valoracion_directa_parcial_no_se_aprueba():
+def test_f075_r9_valoracion_directa_sin_ningun_importe_no_se_aprueba():
+    # F-143 R3 sustituye la regla: con alguna fila con importe es «valorada»
+    # (la fila sin importe se aprueba con aviso y no va a Sigrid); solo sin
+    # ningún importe sigue sin poderse aprobar.
     from domain.models.alta_sigrid_models import AlbaranSinValorarError
     from tests.f053_sv4_bbdd import repositorio
 
-    motor = _motor_directa([10.0, None])
+    motor = _motor_directa([None, None])
     with pytest.raises(AlbaranSinValorarError):
         repositorio(motor).set_approved(document_id=DIRECTA, approved=True, approved_by="ana")
 
@@ -221,7 +224,9 @@ def test_f075_r9_ficha_boton_aprobar_habilitado_o_no(render_detalle):
         return re.search(r'<button[^>]*id="approve-btn"[^>]*>', html).group(0)
 
     assert "disabled" not in _ficha([10.0, 5.0])
-    assert "disabled" in _ficha([10.0, None])
+    # F-143 R3: una fila sin importe ya no deshabilita «Aprobar»; todas, sí.
+    assert "disabled" not in _ficha([10.0, None])
+    assert "disabled" in _ficha([None, None])
 
 
 # ------------------------------------------------------------------ #

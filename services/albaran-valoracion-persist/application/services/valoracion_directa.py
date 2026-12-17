@@ -11,7 +11,7 @@ desde F-075 R5 bis), sv6 construye la valoración desde las propias líneas
 del albarán:
 
 - sin IA y sin contrato (R13);
-- cabecera ``no_contract`` (D2: así ``esta_valorado`` y sv9 no cambian) con
+- cabecera ``no_contract`` (D2: sin estado nuevo para ``esta_valorado`` ni sv9) con
   ``prompt_key`` y motivo ``valoracion_directa_albaran``, que la distinguen
   de la cabecera vacía de siempre;
 - una línea ``from_albaran`` por cada línea del albarán (R6), con una
@@ -25,8 +25,10 @@ del albarán:
 
 Se usa el ``precio_neto`` PURO, no ``importe_albaran``, que sv5 deriva con la
 fórmula cuando falta (P3): una línea sin importe leído queda con importe
-nulo, va a revisión (``sin_importe_en_albaran``) y el documento no se aprueba
-hasta completarla (F-053 R37). La aritmética es la de ``ruesma_comun.importes``.
+nulo y va a revisión (``sin_importe_en_albaran``). Desde F-143 R3, el documento
+cuenta como valorado si alguna otra línea tiene importe: se aprueba con aviso
+y esa línea no va a Sigrid; sin ningún importe, no se aprueba. La aritmética
+es la de ``ruesma_comun.importes``.
 
 Puro: sin BBDD ni red. El pipeline aplica después ``completar_registros``
 (F-078) y ``NormalizadorPartidas.anotar`` (F-076), como en la rama normal.

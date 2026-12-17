@@ -88,10 +88,48 @@ def test_f115_r12_contrato_compartido_de_otro_documento_se_filtra_igual():
     assert detalle.contrato_lines == []
 
 
-def test_f115_r12_contrato_compartido_del_mismo_proveedor_se_sigue_viendo():
+def test_f115_r12_contrato_compartido_sin_vinculo_ni_copia_ya_no_se_ve():
+    # (F-141 R12, R16; H4 de la review 1) El caso que cubría el «Fix jun 2026»:
+    # el documento seleccionó el contrato, pero su fila compartida es la copia
+    # de OTRO albarán ('otro') y él no tiene vínculo. Con F-141 ya no se busca
+    # por código: la ficha no lista el contrato ni ofrece líneas (R16) hasta
+    # «Guardar y volver a buscar». Cuántos documentos hay así lo cuenta el
+    # script de la migración (``--recuentos``); si la migración los vincula lo
+    # decide el humano (H4, segunda parte).
     motor = construir()
     ejecutar(motor, "UPDATE albaran_contratos_merge SET document_id = 'otro', "
              "cif_proveedor = 'b-12345678', codigo_obra = '404' WHERE id = 1")
+    _seleccionar(motor, CONTRATO)
+    detalle = repositorio(motor).get_document_detail(DOC)
+    assert detalle.contratos == []
+    assert detalle.contrato_lines == []
+
+
+def test_f141_h4_el_huerfano_enlazado_por_la_migracion_ve_su_contrato():
+    # (H4 de la review 1, segunda parte, humano 2026-12-16) El mismo documento
+    # de arriba, tras la migración: el script lo vincula al canónico de su
+    # código + CIF + obra (``albaran_documento_contratos``) y la ficha le
+    # vuelve a mostrar el contrato y sus líneas.
+    motor = construir()
+    ejecutar(motor, "UPDATE albaran_contratos_merge SET document_id = 'otro', "
+             "cif_proveedor = 'b-12345678', codigo_obra = '404' WHERE id = 1")
+    _seleccionar(motor, CONTRATO)
+    ejecutar(motor, "INSERT INTO albaran_documento_contratos (document_id, contrato_id, "
+             "vinculado_at_utc) VALUES (:d, 1, 't')", d=DOC)
+    detalle = repositorio(motor).get_document_detail(DOC)
+    assert [c.codigo_contrato for c in detalle.contratos] == [CONTRATO]
+    assert detalle.contrato_lines
+
+
+def test_f115_r12_contrato_compartido_del_mismo_proveedor_se_sigue_viendo():
+    # (F-141 R10, R12) El contrato compartido es del documento por su
+    # VÍNCULO: ya no se busca por código en las copias de otros albaranes
+    # (el «Fix jun 2026»); sin vínculo ni copia propia, el test de arriba.
+    motor = construir()
+    ejecutar(motor, "UPDATE albaran_contratos_merge SET document_id = 'otro', "
+             "cif_proveedor = 'b-12345678', codigo_obra = '404' WHERE id = 1")
+    ejecutar(motor, "INSERT INTO albaran_documento_contratos (document_id, contrato_id, "
+             "vinculado_at_utc) VALUES (:d, 1, 't')", d=DOC)
     _seleccionar(motor, CONTRATO)
     detalle = repositorio(motor).get_document_detail(DOC)
     assert [c.codigo_contrato for c in detalle.contratos] == [CONTRATO]

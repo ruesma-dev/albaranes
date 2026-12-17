@@ -93,7 +93,10 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
    (`SQL_OBRA_DEL_DOCUMENTO`, solo lectura).
 4. **`albaran_contrato_lines_merge` la crean sv3 Y sv4** (`IF NOT EXISTS`
    ambos; gana el que arranca primero). Acoplamiento conocido y documentado:
-   si se toca ese DDL, se toca en los dos sitios.
+   si se toca ese DDL, se toca en los dos sitios. Desde F-141 también la
+   tabla de vínculos `albaran_documento_contratos` y la columna
+   `baja_en_sigrid_utc` de las líneas: las declara sv3 (dueño,
+   `SCHEMA_VERSION` 3) y sv4 las repite en su DDL defensivo.
 5. **sv4 edita el merge in-place, sin control optimista**: dos revisores
    simultáneos se pisan (limitación conocida, no un bug a "arreglar" de
    pasada sin feature propia).
@@ -432,7 +435,12 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
       «Guardar y aprobar») publica el alta, y solo con
       `ALTA_SIGRID_DESDE_UTC` puesta (vacía = feature apagada: sv4 como
       antes). Sin valorar no se aprueba (`ruesma_comun.valoracion.
-      esta_valorado`: `ok` de sv6 o manual completa), con DESDE o sin ella.
+      esta_valorado`: `ok` de sv6 o, en `manual`/`no_contract`, alguna fila con
+      importe ≠ 0; desde F-143 las de importe nulo no cuentan), con DESDE o sin
+      ella. (F-143) sv9 deja fuera de la petición las filas incompletas (Q o
+      importe nulos, `ruesma_comun.alta_sigrid.va_a_sigrid`) y deja un aviso
+      `linea_sin_cantidad_o_importe` por fila en `avisos_json`: informativo,
+      nunca motivo ni bloqueante.
     - **sv9**: reclama el documento con el merge bloqueado (`FOR UPDATE`) y
       lee el alta en OTRA sentencia; valida en local (`no_admitido` /
       `revisar` sin llamar a sigrid-api), busca altas a mano por CIF +
@@ -596,10 +604,15 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
       partida leída en el albarán (X)» (la nota y el ⚠ se excluyen); nunca en
       Nueva, sintéticas, `manual` ni `reparto`, que no tienen lectura que
       comparar.
-    - **Aprobar valida**: no se aprueba (ficha ni listado) con filas sin
-      cantidad o importe («Líneas sin cantidad o importe: 3, 5», posiciones de
-      la tabla de la ficha); si la suma de las filas no cuadra con la de lo
-      leído, la ficha pide confirmación (no bloquea). Tampoco se aprueba con
+    - **Aprobar valida**: (F-143) una fila sin cantidad o sin importe ya no
+      impide aprobar si queda alguna completa: la ficha avisa arriba («Líneas
+      sin cantidad o importe: 3. No irán a Sigrid.», posiciones de la tabla de
+      la ficha) y marca la fila, el listado lleva «⚠ N sin Sigrid» (también en
+      los aprobados), los dos piden confirmación al aprobar y sv9 la omite con
+      aviso. Con TODAS incompletas no se aprueba («Ninguna línea tiene cantidad
+      e importe: no hay nada que llevar a Sigrid (líneas 1, 2)»). Si la suma de
+      las filas no cuadra con la de lo leído, la ficha pide confirmación (no
+      bloquea). Tampoco se aprueba con
       filas a registrar (importe ≠ 0) que no cuadran («Líneas que no cuadran
       (cantidad × precio × (1 − dto) ≠ importe): 3»; F-106 R16): las no
       comparables no cuentan, el «≠ albarán» no bloquea y una fila en almacén es
@@ -946,7 +959,8 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
       Revalorar sustituye las automáticas y reaplica lo editado (F-106). sv4
       deja «Valorar ahora» siempre y, sin ninguna fila con importe ≠ 0, no
       enseña «valorado» («—», no «0,00 €»). Aprobar con filas sin importe o
-      sin cantidad sigue la regla de F-143.
+      sin cantidad sigue la regla de F-143: si alguna fila tiene importe, se
+      aprueba con aviso y sv9 la registra sin esas filas; sin ninguna, no.
     - **Con contrato, como siempre** (lo leído ya manda línea a línea): la
       valoración vincula la línea a su `ctrpro`. Si el `total_valorado` se
       aparta del importe del albarán (≥ 0,01 €: sintéticas o líneas sin
@@ -1100,13 +1114,111 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
     `{stem del primero}__correo_{desde}-{hasta}_of_{T}.pdf` con `union_adjuntos`
     en el `meta`. Si la unidad no se puede segmentar, cada fichero va por el
     bloque A. Lo prueba `python -m scripts.probar_segmentacion --correo`.
+30. **Alias de proveedor: si el leído no tiene contrato en la obra, se busca
+    con su alias** (F-142, dic 2026; petición del humano: «sino se encuentra
+    contrato del proveedor en la obra que busque su alias»). Spec:
+    `specs/F-142-alias-proveedor/`. Caso real: en la 0711 la IA lee «HORMIGONES
+    Y ARIDOS CORREDOR» (B83814855) y el contrato CTSU26/0085 es de «HORMIGONES
+    DEL CORREDOR» (B84200617), la empresa del grupo que factura.
+    - **Dónde viven**: tabla `proveedor_alias` de la BBDD `albaranes` (sv3 la
+      crea en `phase2_ddl`; par canónico `cif` < `cif_alias`). Al crearla, y
+      solo entonces, se siembra el par de Corredor: quitarlo no lo resucita.
+      sv4 los gestiona en la pestaña «Alias» (`/alias`): alta con los dos CIF
+      vivos en Sigrid (búsqueda de F-114), edición, baja y **sugerencias** de
+      los cambios de proveedor hechos a mano (instantánea del «Guardar» en
+      `undo_log` frente al merge) que se repiten en `ALIAS_SUGERENCIA_MIN`
+      (3) albaranes; sin CIF propios ni CIF parecidos (distancia ≤ 2: es una
+      lectura errónea, regla 17). Nada se crea sin que lo confirme una persona.
+    - **Regla pura** en comun (`ruesma_comun.proveedores.alias`): simétrico
+      y solo directo (A~B y B~C no dan A~C); nunca un CIF propio (regla 18).
+    - **Orden de la búsqueda** (`ContratoEnrichmentService`, las tres rutas
+      del pipeline y el «Volver a buscar»): caché con el leído → Sigrid con
+      el leído → caché con cada alias → Sigrid con cada alias; se para en el
+      primero que da contratos (`force_refetch` se salta la caché). **El
+      leído siempre gana** (orden corregido tras la review 1, humano
+      2026-12-16): una caché del leído sin PDF o fuera de vigencia va a
+      Sigrid con el leído, nunca al alias. Con
+      contratos del leído, los alias ni se consultan: cada empresa conserva
+      sus contratos en las otras obras. Varios alias con contrato en el mismo
+      paso ⇒ ninguno, nota `[AVISO] Alias` con los candidatos y sello
+      `ninguno`. Si Sigrid falla, sello `error` con el leído y sin alias.
+    - **El albarán pasa al alias** (D1): en una transacción, antes de guardar
+      los contratos, `proveedor_cif` y `proveedor_nombre` son los del alias,
+      `proveedor_cif_origen = 'alias'` (sv4 lo puntúa como dato fiable), el
+      motivo informativo `proveedor_alias:<leído>><alias>` y la nota `[ALIAS]
+      Proveedor`; `review_required` no cambia. Es el CIF que sv9 manda a
+      Sigrid con el contrato, y el sello lleva el alias (el «Guardar» de sv4
+      no relanza la búsqueda). Lo leído queda en motivo, nota y fila cruda.
+      Si el revisor elige otro proveedor, la siguiente pasada retira motivo y
+      nota; si el nuevo sigue sin contrato y tiene alias, se vuelve a aplicar.
+    - Sin alias en la resolución sin CIF (por nombre, reglas 17 y 24) ni en
+      el combo de la ficha.
+31. **Obras contenedor: VAR y postventa** (F-137, dic 2026; regla del humano: «VAR
+    30» en «Sección/Obra» es la obra VAR e «imputar a la partida 30 todo. Es como
+    las obras de postventa»). Spec: `specs/F-137-obra-var-postventa-partida/`.
+    - **IA1 interpreta** (sección «Obras contenedor: VAR y postventa» del task de
+      `albaran_factura_es`, que fase 2 recibe por `{prompt_fase_1}`): «VAR 30»,
+      «VAR-30» o «VAR.30» en la casilla de obra o sección o en la cabecera ⇒ obra
+      `VAR` y partida `30` (solo el número). «POSTV2-0489», «POSTV-489», «POSTV2
+      0593-B» o «postventa» con un código de obra ⇒ obra `POSTV2` y
+      `codigo_imputacion` = la obra reparada a 4 cifras, con la letra final como
+      esté escrita. Un número de obra sin mención de postventa es esa obra.
+    - **D3 = b**: en una obra contenedor su código va a **todas** las líneas, también
+      a las que traen un código manuscrito propio y a los complementos. La sección
+      de imputación manuscrita remite a esta regla con una sola frase.
+    - **Correo (D4 = a)**: una obra contenedor con su código en el correo va a
+      `lectura_correo.obra_codigos` solo como `VAR`/`POSTV2` (el resolver de F-048
+      la sella como cualquier obra, `correo_unico`); su código va a las líneas
+      solo si el papel no trae una obra contenedor con el suyo. «Nunca la
+      partida» del correo sigue, con esta única excepción.
+    - **La partida de postventa** (`ruesma_comun/sigrid/postventa.py`, la aplica
+      sv6 en `NormalizadorPartidas` cuando `es_obra_postventa(obra)`):
+      `resolver_partida_postventa` = `resolver_partida_obra` (F-076) y, si no
+      casa, la hoja cuyo **cod** tiene la misma `clave_obra_reparada` (`593.B` ≡
+      `0593B`, `489` ≡ `0489`) y, si no hay, la hoja cuya `descripcion` cita un
+      código de obra con esa clave (D7: sin revisión). Dos o más ⇒ `ambigua`;
+      nunca por prefijo (`0593` ≠ `0593B`). Mismo rastro que F-076/F-117, sin
+      motivos nuevos; sin lista, `partidas_obra_no_disponibles`. En Sigrid el
+      código de la obra reparada está en el cod de la hoja (medido el
+      2026-12-11), no en la descripción.
+    - **Lo que no cambia**: VAR no necesita código (`30` casa exacta con la hoja
+      `CD.30`, que sv4 pinta así); sv3 normaliza el código como siempre
+      (`0593-B` ⇒ `0593.B`) y sella la obra con F-070; la lista de obras de IA1
+      sigue sin VAR/POSTV2; sv5, sv4, sv9 y los schemas, igual. Sin código, las
+      líneas van a almacén como hoy; con código no encontrado, a revisión
+      (`partida_fuera_de_lista`), nunca a almacén. Los literales `VAR`/`POSTV2`
+      siguen solo en `ruesma_comun/obras/codigo.py` (`OBRA_VARIOS`,
+      `OBRA_POSTVENTA`, F-070 R5).
+    - **Nota para F-049** (pendiente): su §9 de `azure-apps/albaranes.md` excluye
+      VAR y POSTV de la lista de partidas en el prompt. Quien la retome debe
+      conservar estas obras (F-070, F-137).
+
+32. **Un contrato único por contrato de Sigrid** (F-141, dic 2026). Spec:
+    `specs/F-141-traer-lineas-contrato/`. `albaran_contratos_merge` guarda cada
+    contrato UNA vez (identidad `sigrid_ide` o, sin él, código, CIF y obra) y
+    `albaran_contrato_lines_merge`, una línea por `ctrpro`; el documento tiene sus
+    contratos por **vínculo** (`albaran_documento_contratos`). `document_id` de los
+    contratos queda obsoleto (lo llevan solo las copias anteriores a la
+    migración). «Los contratos del documento» y «el contrato del documento con el
+    código X» se leen en UN sitio, `ruesma_comun.contratos.del_documento`
+    (vínculos ∪ copias hasta la fase 3; con varios del mismo código, el de mayor
+    `id`), que usan sv3, sv4 y sv5. sv3 refresca en su sitio (sin cambiar ids) y
+    marca `baja_en_sigrid_utc` la línea que ya no viene de Sigrid (nunca la
+    borra: las filas la apuntan); la caché solo vincula. Borrar un documento
+    borra sus vínculos, no el contrato. La ficha ofrece y acepta solo las líneas
+    vigentes del contrato del documento (todo o nada, 400 con los ids). La fila
+    guarda lo valorado: un cambio de precio en Sigrid no la toca, y la ficha lo
+    avisa. La migración de las copias es un script MANUAL de sv3
+    (`scripts/unificar_contratos_f141.py`) que crea los índices únicos
+    `uq_contratos_sigrid_ide`, `uq_contratos_identidad` y
+    `uq_contrato_lineas_sigrid_ide`.
 
 ## Acceso a datos y sistemas externos
 
 - **PostgreSQL `albaranes`** (Azure Flexible Server compartido
   `psql-albaranes-rs9k2`): sv3 dueño del schema (también del DDL de
-  `albaran_altas_sigrid`, F-053); sv4 lectura+escritura de revisión (lee el
-  alta, nunca la escribe); sv5 SOLO lectura; sv6 dueño de las 3 tablas de
+  `albaran_altas_sigrid`, F-053, y de `proveedor_alias`, F-142, que sv4 lee y
+  escribe); sv4 lectura+escritura de revisión (lee el alta, nunca la escribe); sv5 SOLO lectura; sv6 dueño de las 3 tablas de
   valoración (columnas `producto_sigrid` y, desde F-106, `edicion_manual_json`,
   que escribe sv4) y lee `obra_codigo`
   del merge (F-076, regla 23); sv9 lee merge y

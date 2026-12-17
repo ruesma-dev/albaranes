@@ -384,7 +384,9 @@ def test_f065_o2_las_dos_cosas_a_la_vez():
     error = LineasIncompletasError(DOC, [2, 4], huerfanas=3)
 
     assert error.aviso == (
-        "Líneas sin cantidad o importe: 2, 4. Hay 3 líneas sin línea de contrato ni Nueva "
+        # (F-143 R5) El texto de ``posiciones`` es el de «todas incompletas».
+        "Ninguna línea tiene cantidad e importe: no hay nada que llevar a Sigrid "
+        "(líneas 2, 4). Hay 3 líneas sin línea de contrato ni Nueva "
         "que la ficha no enseña: revalora el albarán")
 
 

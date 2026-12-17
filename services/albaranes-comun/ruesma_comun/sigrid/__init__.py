@@ -8,7 +8,8 @@ aquí (D2), con UNA excepción consciente: la lista de partidas de una obra
 por F-076), que sv4 y sv6 necesitan con la MISMA consulta y la MISMA
 definición de hoja. F-098 le añade el capítulo y el código completo de cada
 hoja (``CD.99.01.64`` para el cod ``99.01.64`` de CD), con qué casar una
-lectura escrita en completo y cómo enseñar el cod guardado.
+lectura escrita en completo y cómo enseñar el cod guardado. F-137 añade la
+partida de la obra de postventa (:mod:`ruesma_comun.sigrid.postventa`).
 """
 from ruesma_comun.sigrid.lectura import (
     MAX_FILAS_POR_PETICION,
@@ -42,6 +43,10 @@ from ruesma_comun.sigrid.partidas import (
     partes_de_partida,
     resolver_partida_obra,
 )
+from ruesma_comun.sigrid.postventa import (
+    clave_obra_reparada,
+    resolver_partida_postventa,
+)
 
 __all__ = [
     "MAX_FILAS_POR_PETICION",
@@ -60,6 +65,7 @@ __all__ = [
     "SigridRespuestaTruncada",
     "candidatas_residuos",
     "casar_partida",
+    "clave_obra_reparada",
     "codigo_completo",
     "comprobar_truncado",
     "con_paginacion",
@@ -72,4 +78,5 @@ __all__ = [
     "normalizar_partida",
     "partes_de_partida",
     "resolver_partida_obra",
+    "resolver_partida_postventa",
 ]

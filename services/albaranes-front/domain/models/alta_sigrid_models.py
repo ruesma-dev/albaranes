@@ -84,6 +84,9 @@ TEXTOS_MOTIVO_ALTA: dict[str, str] = {
     # F-106 R17: Q × P × (1 − dto) no da el importe de la línea.
     "linea_no_cuadra": "La línea no cuadra (cantidad × precio × (1 − dto) ≠ importe)",
     "linea_de_otro_contrato": "La línea es de otro contrato",
+    # F-143 R14, R17: aviso (nunca motivo) de una fila sin cantidad o sin
+    # importe que sv9 dejó fuera de la petición.
+    "linea_sin_cantidad_o_importe": "Sin cantidad o importe: no se llevó a Sigrid",
     # Comparación con la previa (comparador_previa.py).
     "lineas_distintas": "Las líneas no coinciden con lo que devolvió Sigrid",
     "importe_distinto": "El importe no coincide con el que calcula Sigrid",
@@ -343,6 +346,9 @@ class ResultadoAprobacion:
 
     paso_a_aprobado: bool
     alta_pedida: bool | None = None
+    #: (F-143 R12) Posiciones de las filas que no irán a Sigrid (sin cantidad
+    #: o sin importe), para el mensaje de «Aprobar» del listado.
+    lineas_sin_sigrid: tuple[int, ...] = ()
 
     @property
     def aviso(self) -> str | None:

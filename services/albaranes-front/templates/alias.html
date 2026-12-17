@@ -1,0 +1,131 @@
+<!-- templates/alias.html -->
+{% extends "base.html" %}
+{% block content %}
+<section class="page-header">
+    <div>
+        <p class="page-eyebrow">Construcciones Ruesma · Albaranes</p>
+        <h1>Alias de proveedor</h1>
+        <p class="muted">Si el proveedor leído no tiene contrato en la obra, se busca en su alias y, si sale, el albarán pasa al alias. Un alias vale en los dos sentidos y en todas las obras; no se encadenan alias.</p>
+    </div>
+    {% if not aviso_alias %}
+    <div class="stats-grid">
+        <div class="stat-card">
+            <span class="stat-label">Alias</span>
+            <strong>{{ alias | length }}</strong>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Sugerencias</span>
+            <strong>{{ sugerencias | length }}</strong>
+        </div>
+    </div>
+    {% endif %}
+</section>
+
+{% if aviso_alias %}
+<section class="panel">
+    <div class="alert">{{ aviso_alias }}. Se crea al desplegar sv3 (persistencia); hasta entonces no se pueden dar de alta alias.</div>
+</section>
+{% else %}
+<section class="panel table-panel">
+    <h2>Alias</h2>
+    <div class="table-scroll">
+        <table class="table">
+            <thead>
+            <tr>
+                <th>CIF</th>
+                <th>Proveedor</th>
+                <th>CIF alias</th>
+                <th>Proveedor alias</th>
+                <th>Dado de alta por</th>
+                <th>Fecha</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for par in alias %}
+                <tr>
+                    <td><strong>{{ par.cif }}</strong></td>
+                    <td>{{ par.nombre or '—' }}</td>
+                    <td><strong>{{ par.cif_alias }}</strong></td>
+                    <td>{{ par.nombre_alias or '—' }}</td>
+                    <td>{{ par.creado_por or '—' }}</td>
+                    <td>{{ par.creado_at_utc | fecha_hora_local }}</td>
+                    <td>
+                        <details>
+                            <summary class="btn small secondary">Editar</summary>
+                            <form method="post" action="/alias/editar" class="filter-acciones">
+                                <input type="hidden" name="cif_viejo" value="{{ par.cif }}">
+                                <input type="hidden" name="cif_alias_viejo" value="{{ par.cif_alias }}">
+                                <input type="text" name="cif" value="{{ par.cif }}" aria-label="CIF" required>
+                                <input type="text" name="cif_alias" value="{{ par.cif_alias }}" aria-label="CIF alias" required>
+                                <button type="submit" class="btn small">Guardar</button>
+                            </form>
+                        </details>
+                        <form method="post" action="/alias/quitar"
+                              onsubmit="return confirm('¿Quitar el alias {{ par.cif }} ~ {{ par.cif_alias }}? Los albaranes ya resueltos no cambian.');">
+                            <input type="hidden" name="cif" value="{{ par.cif }}">
+                            <input type="hidden" name="cif_alias" value="{{ par.cif_alias }}">
+                            <button type="submit" class="btn small secondary">Quitar</button>
+                        </form>
+                    </td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="7" class="muted">No hay alias.</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="panel">
+    <h2>Añadir alias</h2>
+    <p class="muted">Los dos CIF deben ser proveedores vivos de Sigrid; se guardan con su razón social.</p>
+    <form method="post" action="/alias/crear" class="filter-acciones">
+        <input type="text" name="cif" placeholder="CIF del proveedor leído" aria-label="CIF" required>
+        <input type="text" name="cif_alias" placeholder="CIF de su alias" aria-label="CIF alias" required>
+        <button type="submit" class="btn small">Añadir</button>
+    </form>
+</section>
+
+<section class="panel table-panel">
+    <h2>Sugerencias</h2>
+    <p class="muted">Cambios de proveedor hechos a mano que se repiten en {{ n_min }} albaranes o más. Nada se crea sin confirmar: «Confirmar» da de alta el alias como si lo añadieras a mano.</p>
+    <div class="table-scroll">
+        <table class="table">
+            <thead>
+            <tr>
+                <th>Leído</th>
+                <th>Cambiado a</th>
+                <th class="num-cell">Albaranes</th>
+                <th>Obras</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for s in sugerencias %}
+                <tr>
+                    <td><strong>{{ s.cif_leido }}</strong> {{ s.nombre_leido or '' }}</td>
+                    <td><strong>{{ s.cif_final }}</strong> {{ s.nombre_final or '' }}</td>
+                    <td class="num-cell">{{ s.albaranes }}</td>
+                    <td>{{ s.obras | join(', ') }}</td>
+                    <td>
+                        <form method="post" action="/alias/crear">
+                            <input type="hidden" name="cif" value="{{ s.cif_leido }}">
+                            <input type="hidden" name="cif_alias" value="{{ s.cif_final }}">
+                            <button type="submit" class="btn small">Confirmar</button>
+                        </form>
+                    </td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="5" class="muted">Sin sugerencias.</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

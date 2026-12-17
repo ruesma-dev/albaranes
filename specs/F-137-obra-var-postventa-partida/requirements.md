@@ -17,7 +17,7 @@ Respuestas del humano a la spec v1:
 - **D3**: (b), el código de la obra contenedor manda en **todas** las líneas. **D4**: (a). **D5**: (b).
 
 **IA1 interpreta** el papel y el correo con la regla en su prompt (sin expresiones regulares sobre lo leído); la
-**búsqueda en la lista de partidas** de POSTV2 es código en comun que aplica sv6 (D1 revisada, pendiente de confirmar).
+**búsqueda en la lista de partidas** de POSTV2 es código en comun que aplica sv6 (D1 revisada = a, decidida el 2026-12-12).
 
 ## A. El prompt de IA1 (sv2, `config/prompts.yaml`, `albaran_factura_es.task`)
 
@@ -43,9 +43,9 @@ R2. La misma sección debe decir lo siguiente:
 R3. La viñeta `obra_codigo` debe conservar su frase actual, «código de 4 números que empieza por 0». Debe añadir la
 excepción de las obras contenedor, remitiendo a la sección de R1. (capa: unit)
 
-R4. (D3 = b) La sección de R1 debe decir que el código de la obra contenedor va a **todas** las líneas del albarán.
-Eso incluye las que traen un código manuscrito propio y los complementos: en una obra contenedor manda sobre cualquier
-otro código. (capa: unit)
+R4. (D3 = b) La sección de R1 debe decir que el código de la obra contenedor es el `codigo_imputacion` de **todas** las
+líneas y de sus complementos: sustituye al manuscrito de la línea solo en ese campo. La regla solo decide `obra_codigo`
+e imputación; las cifras a mano de precio, neto o importe no son precio ni importe (humano 2026-12-15, design §10). (capa: unit)
 
 R5. La sección `## Código de imputación manuscrito` debe conservar todas sus viñetas y añadir una sola frase, que
 remita a R4 para las obras contenedor. Siguen en verde, sin tocarlos, `tests/test_f051_prompt_partida.py` y
@@ -78,9 +78,10 @@ R9. `resolver_partida_postventa(lista, lectura, alm)` debe devolver una `Resoluc
 2. Si no, las hojas cuyo **cod** tiene la misma `clave_obra_reparada` que la lectura: con una, `normalizada` con su
    cod; con dos o más, `ambigua`.
 3. Si no hay ninguna, las hojas cuya **descripción** contiene un código de obra con esa clave, con límite de palabra
-   a cada lado. Cuenta su `descripcion`, no la agregada. Con una, `normalizada` con su cod (D7); con dos o más,
-   `ambigua`.
-4. Si no, `fuera_de_lista`.
+   a cada lado; solo cuenta la forma de Sigrid, `0NNN` y letra opcional, pegada o tras guion («131 viviendas» no; D8).
+   Cuenta su `descripcion`, no la agregada. Con una, `normalizada` con su cod (D7); con dos o más, `ambigua`.
+4. Si no, lo que dio el paso 1, `fuera_de_lista` o `ambigua`: una lectura que F-076 ve ambigua sigue `ambigua`,
+   no pasa a `fuera_de_lista` y F-117 no le cambia la partida (corrección de texto del 2026-12-14, design §10).
 
 Nunca casa por prefijo: `0593` no casa con `0593B`, ni al revés. La lectura vacía o la de almacén dan `no_aplica`.
 (capa: unit, comun)
@@ -88,9 +89,8 @@ Nunca casa por prefijo: `0593` no casa con `0593B`, ni al revés. La lectura vac
 R10. Con una lista sintética de POSTV2, R9 debe dar los resultados de abajo. La lista tiene las hojas `0489`, `0593`,
 `0593B` y `0613-B`, una hoja de cod `PV.01` cuya descripción cita `0711`, y hojas CI/CP.
 `489` ⇒ `0489`; `0593` ⇒ `0593`; `593-B` ⇒ `0593B`; `0613B` ⇒ `0613-B`; `711` ⇒ `PV.01`; `0999` ⇒
-`fuera_de_lista`; y con dos hojas `0489`, `489` ⇒ `ambigua`.
-
-(capa: unit, comun)
+`fuera_de_lista`; y con dos hojas de cod distinto y la misma clave `0489` (`0489` y `0489 `, el caso medido en
+Sigrid), `489` ⇒ `ambigua`. (capa: unit, comun)
 
 ## C. sv6 aplica la búsqueda (normalizador de F-076)
 

@@ -326,6 +326,15 @@
             .replace(/[\u0300-\u036f]/g, "");
     }
 
+    // (F-141 R15) Dónde busca el filtro de una línea de contrato: su partida
+    // (cod y código completo), su descripción y el nombre de la partida, sin
+    // acentos ni mayúsculas. El combo de «Origen ✎» busca en la etiqueta, que
+    // ya lleva ese nombre (R14).
+    function textoBusquedaLinea(cl) {
+        return _normLine([cl.part, cl.partMostrada, cl.desc, cl.nombrePartida]
+            .filter(function (x) { return x; }).join(" "));
+    }
+
     function _scrollActive(panel) {
         const el = panel.querySelector(".combo-item.active");
         if (el && el.scrollIntoView) { el.scrollIntoView({ block: "nearest" }); }
@@ -2140,14 +2149,14 @@
         }
 
         function pintarLista() {
-            const filtro = (buscar && buscar.value ? buscar.value : "")
-                .toLowerCase().trim();
+            const filtro = _normLine(buscar && buscar.value ? buscar.value : "").trim();
             lista.innerHTML = "";
             if (!contratoLines.length) {
                 const p = document.createElement("div");
                 p.className = "muted small traer-contrato-vacio";
-                p.textContent = "El contrato seleccionado no tiene líneas " +
-                    "(elige un contrato arriba y guarda la cabecera).";
+                // (F-141 R16) Sin contrato del documento con ese código.
+                p.textContent =
+                    "Este albarán no tiene las líneas de su contrato. Pulsa «Guardar y volver a buscar».";
                 lista.appendChild(p);
                 return;
             }
@@ -2155,8 +2164,8 @@
             contratoLines.forEach(function (cl) {
                 // F-098 (review 1): también por el código completo, como el combo
                 // (R18): «CD.99» encuentra la línea de partida 99.01.64 de CD.
-                const texto = ((cl.part || "") + " " + (cl.partMostrada || "") + " " + (cl.desc || ""))
-                    .toLowerCase();
+                // (F-141 R15) Y por el nombre de la partida.
+                const texto = textoBusquedaLinea(cl);
                 if (filtro && texto.indexOf(filtro) === -1) return;
                 visibles += 1;
                 const fila = document.createElement("label");
@@ -3147,20 +3156,35 @@
         return { malas: false, guardadas: guardadas, motivo: null };
     }
 
-    // F-077 R6, R8: el aviso de la suma tras guardar filas (el pintado al
-    // cargar ya no vale): ``aviso_suma`` del documento, "" si cuadra, o null
-    // si la lectura falla.
-    async function avisoSumaVigente() {
+    // F-077 R6, R8 y F-143 R10: los avisos de aprobar tras guardar filas (el
+    // pintado al cargar ya no vale): ``{suma, sinSigrid}`` con ``aviso_suma`` y
+    // ``aviso_sin_sigrid`` del documento ("" si no hay), o null si la lectura
+    // falla.
+    async function avisosAprobarVigentes() {
         try {
             const resp = await fetch(`/api/documents/${documentId}`, {
                 headers: { "Accept": "application/json" },
             });
             if (!resp.ok) { return null; }
             const doc = await resp.json();
-            return (doc && doc.aviso_suma) || "";
+            return {
+                suma: (doc && doc.aviso_suma) || "",
+                sinSigrid: (doc && doc.aviso_sin_sigrid) || "",
+            };
         } catch (_) {
             return null;
         }
+    }
+
+    // F-143 R10: una sola confirmación con los dos avisos: el de la suma (que
+    // ya trae «¿Aprobar igualmente?») y, detrás, el de las filas que no irán a
+    // Sigrid; la pregunta, una vez y al final. "" si no hay ninguno.
+    function avisoAprobar(avisos) {
+        const pregunta = " ¿Aprobar igualmente?";
+        if (!avisos.sinSigrid) { return avisos.suma || ""; }
+        let suma = avisos.suma || "";
+        if (suma.endsWith(pregunta)) { suma = suma.slice(0, -pregunta.length); }
+        return (suma ? suma + "\n\n" : "") + avisos.sinSigrid + pregunta;
     }
 
     // F-077 R1–R10 (sustituye a F-065 R19; R21 se mantiene): «Guardar» y
@@ -3198,16 +3222,21 @@
             return;
         }
         if (markApproved) {
-            // R6 (F-065 R21): confirmar con el aviso de la suma, el vigente si
-            // se acaba de guardar alguna fila.
-            const aviso = r.guardadas
-                ? await avisoSumaVigente()
-                : (approveBtn ? approveBtn.dataset.avisoSuma || "" : "");
-            if (aviso === null) {
+            // R6 (F-065 R21) y F-143 R10: confirmar con el aviso de la suma y
+            // el de las filas sin cantidad o importe, los vigentes si se acaba
+            // de guardar alguna fila; si no, los pintados.
+            const avisos = r.guardadas
+                ? await avisosAprobarVigentes()
+                : {
+                    suma: approveBtn ? approveBtn.dataset.avisoSuma || "" : "",
+                    sinSigrid: approveBtn ? approveBtn.dataset.avisoSinSigrid || "" : "",
+                };
+            if (avisos === null) {
                 window.alert("No se pudo comprobar la suma de las líneas: recarga y vuelve a aprobar.");
                 window.location.reload();
                 return;
             }
+            const aviso = avisoAprobar(avisos);
             if (aviso && !window.confirm(aviso)) {
                 if (r.guardadas) { window.location.reload(); } else { reactivar(); }
                 return;
