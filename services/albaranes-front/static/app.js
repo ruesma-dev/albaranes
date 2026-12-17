@@ -3160,20 +3160,35 @@
         return { malas: false, guardadas: guardadas, motivo: null };
     }
 
-    // F-077 R6, R8: el aviso de la suma tras guardar filas (el pintado al
-    // cargar ya no vale): ``aviso_suma`` del documento, "" si cuadra, o null
-    // si la lectura falla.
-    async function avisoSumaVigente() {
+    // F-077 R6, R8 y F-143 R10: los avisos de aprobar tras guardar filas (el
+    // pintado al cargar ya no vale): ``{suma, sinSigrid}`` con ``aviso_suma`` y
+    // ``aviso_sin_sigrid`` del documento ("" si no hay), o null si la lectura
+    // falla.
+    async function avisosAprobarVigentes() {
         try {
             const resp = await fetch(`/api/documents/${documentId}`, {
                 headers: { "Accept": "application/json" },
             });
             if (!resp.ok) { return null; }
             const doc = await resp.json();
-            return (doc && doc.aviso_suma) || "";
+            return {
+                suma: (doc && doc.aviso_suma) || "",
+                sinSigrid: (doc && doc.aviso_sin_sigrid) || "",
+            };
         } catch (_) {
             return null;
         }
+    }
+
+    // F-143 R10: una sola confirmación con los dos avisos: el de la suma (que
+    // ya trae «¿Aprobar igualmente?») y, detrás, el de las filas que no irán a
+    // Sigrid; la pregunta, una vez y al final. "" si no hay ninguno.
+    function avisoAprobar(avisos) {
+        const pregunta = " ¿Aprobar igualmente?";
+        if (!avisos.sinSigrid) { return avisos.suma || ""; }
+        let suma = avisos.suma || "";
+        if (suma.endsWith(pregunta)) { suma = suma.slice(0, -pregunta.length); }
+        return (suma ? suma + "\n\n" : "") + avisos.sinSigrid + pregunta;
     }
 
     // F-077 R1–R10 (sustituye a F-065 R19; R21 se mantiene): «Guardar» y
@@ -3211,16 +3226,21 @@
             return;
         }
         if (markApproved) {
-            // R6 (F-065 R21): confirmar con el aviso de la suma, el vigente si
-            // se acaba de guardar alguna fila.
-            const aviso = r.guardadas
-                ? await avisoSumaVigente()
-                : (approveBtn ? approveBtn.dataset.avisoSuma || "" : "");
-            if (aviso === null) {
+            // R6 (F-065 R21) y F-143 R10: confirmar con el aviso de la suma y
+            // el de las filas sin cantidad o importe, los vigentes si se acaba
+            // de guardar alguna fila; si no, los pintados.
+            const avisos = r.guardadas
+                ? await avisosAprobarVigentes()
+                : {
+                    suma: approveBtn ? approveBtn.dataset.avisoSuma || "" : "",
+                    sinSigrid: approveBtn ? approveBtn.dataset.avisoSinSigrid || "" : "",
+                };
+            if (avisos === null) {
                 window.alert("No se pudo comprobar la suma de las líneas: recarga y vuelve a aprobar.");
                 window.location.reload();
                 return;
             }
+            const aviso = avisoAprobar(avisos);
             if (aviso && !window.confirm(aviso)) {
                 if (r.guardadas) { window.location.reload(); } else { reactivar(); }
                 return;

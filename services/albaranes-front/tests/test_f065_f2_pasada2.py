@@ -396,7 +396,9 @@ def test_f065_cr3_el_aviso_junta_los_tres_motivos():
     error = LineasIncompletasError(DOC, [2], huerfanas=1, unidad_cambiada=[1, 3])
 
     assert error.aviso == (
-        "Líneas sin cantidad o importe: 2. Líneas con la unidad cambiada: revisa la "
+        # (F-143 R5) El texto de ``posiciones`` es el de «todas incompletas».
+        "Ninguna línea tiene cantidad e importe: no hay nada que llevar a Sigrid "
+        "(línea 2). Líneas con la unidad cambiada: revisa la "
         "cantidad: 1, 3. Hay 1 línea sin línea de contrato ni Nueva que la ficha no "
         "enseña: revalora el albarán")
 

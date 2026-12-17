@@ -45,7 +45,9 @@ def _guardar_y_aprobar(repo, monkeypatch):
 
 NO_VALORADOS = {
     "partial": {}, "failed": {}, "pending": {},
-    "manual_con_un_nulo": {"l12": None},
+    # (F-143 R3) Una manual con un nulo y otra con importe ya está valorada:
+    # el caso que sigue sin valorar es el de solo nulos.
+    "manual_solo_nulos": {"l11": None, "l12": None, "l13": None, "l14": None},
     "no_contract_todo_cero": {"l11": 0.0, "l12": 0.0, "l13": 0.0, "l14": 0.0},
 }
 
@@ -126,8 +128,10 @@ def _valoracion(status, importes):
 @pytest.mark.parametrize("status, importes, esperado", [
     ("ok", [None], True),
     ("manual", [10.0, 0.0], True),
-    ("manual", [10.0, None], False),   # el nulo está entre las sintéticas
-    ("no_contract", [None, 5.0], False),
+    # (F-143 R3) Los nulos no cuentan: basta una con importe ≠ 0.
+    ("manual", [10.0, None], True),   # el nulo está entre las sintéticas
+    ("no_contract", [None, 5.0], True),
+    ("manual", [None, None], False),
     ("partial", [10.0], False),
 ])
 def test_f053_r37_ficha_sabe_si_esta_valorado(documento_detalle, status, importes, esperado):

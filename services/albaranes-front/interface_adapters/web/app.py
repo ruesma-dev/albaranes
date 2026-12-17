@@ -32,6 +32,7 @@ from domain.models.alta_sigrid_models import (
 from domain.models.contrato_refetch_models import ContratoRefetchOutcome
 from domain.models.review_models import (
     AlbaranAprobadoError,
+    aviso_sin_sigrid,
     CabeceraEditBody,
     CabeceraIncompletaError,
     ConciliacionEditBody,
@@ -920,7 +921,12 @@ def build_app(settings: Settings) -> FastAPI:
             # nada cambia.
             return _redirigir_a_lista(redirect_query, exc.aviso)
         aviso = getattr(resultado, "aviso", None)
-        texto = f"Documento aprobado, pero {aviso}" if aviso else "Documento aprobado"
+        # (F-143 R12) Las filas que no irán a Sigrid, delante del aviso del alta.
+        sin_sigrid = aviso_sin_sigrid(list(getattr(resultado, "lineas_sin_sigrid", ())))
+        if sin_sigrid:
+            texto = f"Documento aprobado. {sin_sigrid}" + (f" Pero {aviso}" if aviso else "")
+        else:
+            texto = f"Documento aprobado, pero {aviso}" if aviso else "Documento aprobado"
         return _redirigir_a_lista(redirect_query, texto)
 
     @app.post("/documents/{document_id}/unapprove", include_in_schema=False)

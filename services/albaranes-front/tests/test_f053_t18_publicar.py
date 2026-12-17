@@ -53,6 +53,10 @@ class _Repo:
         self.aprobaciones.append((document_id, approved, approved_by))
         return self.paso if approved else False
 
+    def posiciones_sin_sigrid(self, *, document_id):
+        # (F-143 R12) Sin filas incompletas: el mensaje de siempre.
+        return []
+
     def update_document_y_transicion(self, *, document_id, payload):
         self.guardados.append(payload)
         return _detalle(payload.approved), (self.paso and payload.approved)

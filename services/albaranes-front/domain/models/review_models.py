@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -33,7 +34,7 @@ from ruesma_comun.contratos.origen_datos import (
     MOTIVO_CORREO_FUERA_DE_LISTA,
     normalizar_codigo,
 )
-from ruesma_comun.alta_sigrid import es_linea_a_registrar, linea_a_sigrid
+from ruesma_comun.alta_sigrid import es_linea_a_registrar, falta_de_linea, linea_a_sigrid
 from ruesma_comun.importes import (
     ImporteAlbaran,
     clasificar_descuento,
@@ -287,11 +288,28 @@ class DocumentListItem(BaseModel):
     importe_error: bool = False
     # (F-075 R20) Los motivos del merge, para leer ``pie_no_cuadra`` de sv3.
     review_reasons_json: str | None = None
+    # (F-143 R11) Posiciones (las de la tabla de la ficha) de las filas sin
+    # cantidad o sin importe: no irán a Sigrid. Vacía si no hay.
+    lineas_sin_sigrid: list[int] = []
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def alta_estado_texto(self) -> str | None:
         return etiqueta_estado_alta(self.alta_estado)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def aviso_sin_sigrid(self) -> str | None:
+        """(F-143 R11) El ``title`` de la marca «⚠ N sin Sigrid» (el aviso
+        de la ficha, R8), o ``None``."""
+        return aviso_sin_sigrid(self.lineas_sin_sigrid)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def confirmar_aprobar(self) -> str | None:
+        """(F-143 R11) La confirmación de «Aprobar» del listado, o ``None``."""
+        aviso = self.aviso_sin_sigrid
+        return f"{aviso} ¿Aprobar igualmente?" if aviso else None
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -609,8 +627,11 @@ class LineaBloqueadaError(Exception):
 
 
 class LineasIncompletasError(Exception):
-    """(R20) Hay filas sin cantidad o sin importe: no se aprueba. ``posiciones``
-    son las de la tabla de la ficha (1, 2, ...), las que ve el administrativo.
+    """(R20; F-143 R5) TODAS las filas de la tabla de la ficha están sin
+    cantidad o sin importe: no hay nada que llevar a Sigrid y no se aprueba.
+    ``posiciones`` son las de la tabla de la ficha (1, 2, ...), las que ve el
+    administrativo. Desde F-143 (R4), con alguna fila completa, las
+    incompletas no van aquí: se aprueba con aviso y sv9 las omite.
 
     ``huerfanas`` (decisión del humano del 2026-10-11, O2 de la review de la
     fase 1): filas sin línea de contrato NI derivada. La ficha no las pinta y
@@ -654,9 +675,11 @@ class LineasIncompletasError(Exception):
     def aviso(self) -> str:
         partes = []
         if self.posiciones:
-            partes.append("Líneas sin cantidad o importe: " + ", ".join(
-                str(posicion) for posicion in self.posiciones
-            ))
+            lineas = "línea" if len(self.posiciones) == 1 else "líneas"
+            partes.append(
+                "Ninguna línea tiene cantidad e importe: no hay nada que llevar a "
+                f"Sigrid ({lineas} " + ", ".join(str(p) for p in self.posiciones) + ")"
+            )
         if self.sin_descripcion:
             partes.append("Líneas sin descripción: " + ", ".join(
                 str(posicion) for posicion in self.sin_descripcion
@@ -1187,6 +1210,66 @@ def posiciones_filas_ficha(display_lines: list[Any]) -> dict[int, int]:
         if linea.valuation_line_id is not None:
             posiciones[linea.valuation_line_id] = numero
     return posiciones
+
+
+def aviso_sin_sigrid(posiciones: list[int]) -> str | None:
+    """(F-143 R8, R12) «Líneas sin cantidad o importe: 3. No irán a Sigrid.»
+    con las posiciones de la tabla de la ficha, o ``None`` si no hay."""
+    if not posiciones:
+        return None
+    return (
+        "Líneas sin cantidad o importe: "
+        + ", ".join(str(posicion) for posicion in posiciones)
+        + ". No irán a Sigrid."
+    )
+
+
+def faltas_sin_sigrid(lineas: Iterable[Any]) -> dict[int, str]:
+    """(F-143 R8) ``valuation_line_id`` ⇒ lo que le falta a cada fila
+    incompleta (``falta_de_linea`` de comun: la misma regla que sv9). Cada
+    línea lleva ``valuation_line_id``, ``cantidad_albaran``,
+    ``cantidad_convertida`` e ``importe_calculado``."""
+    faltas: dict[int, str] = {}
+    for linea in lineas:
+        if linea.valuation_line_id is None:
+            continue
+        falta = falta_de_linea(
+            linea.cantidad_albaran, linea.cantidad_convertida, linea.importe_calculado,
+        )
+        if falta is not None:
+            faltas[linea.valuation_line_id] = falta
+    return faltas
+
+
+def posiciones_incompletas_de_filas(
+    merge_line_ids: list[int], filas: list[dict[str, Any]],
+) -> list[int]:
+    """(F-143 R11, R12) Lo mismo que ``posiciones_sin_sigrid`` desde las filas
+    de la BBDD (sin montar la ficha): en el orden de ``orden_filas_ficha``,
+    numerando solo las que pinta la tabla (con línea de contrato o derivada).
+    Cada fila lleva además ``matched_contrato_line_id``,
+    ``derived_contrato_line_id``, ``cantidad_albaran``, ``cantidad_convertida``
+    e ``importe_calculado``."""
+    posiciones: list[int] = []
+    posicion = 0
+    for fila in orden_filas_ficha(merge_line_ids, filas):
+        if fila["matched_contrato_line_id"] is None and fila["derived_contrato_line_id"] is None:
+            continue
+        posicion += 1
+        if falta_de_linea(
+            fila["cantidad_albaran"], fila["cantidad_convertida"], fila["importe_calculado"],
+        ) is not None:
+            posiciones.append(posicion)
+    return posiciones
+
+
+def posiciones_sin_sigrid(display_lines: list[Any], faltas: Mapping[int, str]) -> list[int]:
+    """(F-143 R8) Posiciones (en la tabla de la ficha, ``posiciones_filas_ficha``)
+    de las filas incompletas, de menor a mayor."""
+    return sorted(
+        posicion for vid, posicion in posiciones_filas_ficha(display_lines).items()
+        if vid in faltas
+    )
 
 
 def aviso_partida_texto(
@@ -2101,6 +2184,30 @@ class DocumentDetailPayload(BaseModel):
     def aviso_suma(self) -> str | None:
         """(F-065 R21) Confirmación antes de aprobar si las sumas no cuadran."""
         return aviso_suma_importes(self.suma_filas, self.suma_leida)
+
+    def _faltas_sin_sigrid(self) -> dict[int, str]:
+        if self.valuation is None:
+            return {}
+        return faltas_sin_sigrid(self.valuation.lines_by_valuation_line_id.values())
+
+    def falta_sin_sigrid(self, valuation_line_id: int | None) -> str | None:
+        """(F-143 R8) Lo que le falta a la fila (``title`` de su marca «No va
+        a Sigrid»), o ``None`` si está completa."""
+        if valuation_line_id is None:
+            return None
+        return self._faltas_sin_sigrid().get(valuation_line_id)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def posiciones_sin_sigrid(self) -> list[int]:
+        """(F-143 R9) Posiciones de las filas incompletas en la tabla."""
+        return posiciones_sin_sigrid(self.display_lines, self._faltas_sin_sigrid())
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def aviso_sin_sigrid(self) -> str | None:
+        """(F-143 R8, R9) El aviso de la ficha, o ``None`` sin incompletas."""
+        return aviso_sin_sigrid(self.posiciones_sin_sigrid)
 
     @computed_field  # type: ignore[prop-decorator]
     @property

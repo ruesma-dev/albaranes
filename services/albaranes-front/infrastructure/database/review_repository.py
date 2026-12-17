@@ -27,6 +27,7 @@ from sqlalchemy.orm import object_session
 from ruesma_comun.alta_sigrid import (
     ESTADOS_ALTA_BLOQUEANTES,
     es_linea_a_registrar,
+    es_linea_incompleta,
     es_linea_vinculada,
 )
 from ruesma_comun.edicion_manual import (
@@ -109,6 +110,7 @@ from domain.models.review_models import (
     normalize_view_mode,
     es_fila_manual,
     orden_filas_ficha,
+    posiciones_incompletas_de_filas,
     ParteDivision,
     RepartoInvalido,
     repartir,
@@ -329,6 +331,12 @@ _SQL_LINEA_PRODUCTO = text(
 _SQL_BLANCAS_EN_ORDEN = text(
     "SELECT id FROM albaran_lines_merge WHERE document_id = :doc "
     "ORDER BY line_index, id"
+)
+
+#: (F-143 R11) Las blancas de varios documentos, en el orden de la ficha.
+_SQL_BLANCAS_EN_ORDEN_DOCS = text(
+    "SELECT document_id, id FROM albaran_lines_merge WHERE document_id IN :ids "
+    "ORDER BY document_id, line_index, id"
 )
 
 #: (F-065 R20) Lo que decide si una fila se puede aprobar y su posición; (F-078
@@ -695,6 +703,9 @@ class AlbaranReviewRepository:
             lines_by_doc: dict[str, list[DocumentLineSummary]] = {}
             # (F-075 R19) Importes leídos por documento (``precio_neto``).
             leidos_by_doc: dict[str, list[float | None]] = {}
+            # (F-143 R11) Filas de valoración y blancas en orden, por documento.
+            filas_by_doc: dict[str, list[dict[str, Any]]] = {}
+            blancas_by_doc: dict[str, list[int]] = {}
             importe_error = False
             if doc_ids:
                 try:
@@ -757,6 +768,11 @@ class AlbaranReviewRepository:
                     for lr in session.execute(
                         text(
                             "SELECT v.document_id AS document_id, "
+                            # (F-143 R11) Para numerar como la ficha.
+                            "       lv.id AS id, lv.merge_line_id AS merge_line_id, "
+                            "       lv.parent_merge_line_id AS parent_merge_line_id, "
+                            "       lv.matched_contrato_line_id AS matched_contrato_line_id, "
+                            "       lv.derived_contrato_line_id AS derived_contrato_line_id, "
                             "       lv.line_kind AS line_kind, "
                             "       lv.codigo_partida_final AS codigo_partida_final, "
                             "       lv.codigo_partida_albaran AS codigo_partida_albaran, "
@@ -792,6 +808,7 @@ class AlbaranReviewRepository:
                         importes_by_doc.setdefault(_did, []).append(
                             lr["importe_calculado"]
                         )
+                        filas_by_doc.setdefault(_did, []).append(dict(lr))
                         _cant = lr["cantidad_convertida"]
                         if _cant is None:
                             _cant = lr["cantidad_albaran"]
@@ -814,6 +831,32 @@ class AlbaranReviewRepository:
                         )
                 except Exception:
                     session.rollback()
+
+                # (F-143 R11) Las blancas en orden, para numerar las filas
+                # como la tabla de la ficha (``orden_filas_ficha``).
+                # Dentro de un SAVEPOINT: si falla, se deshace solo esta lectura
+                # y las filas ya cargadas (``rows``) no caducan, como pasaría
+                # con un ``session.rollback()`` (DetachedInstanceError después).
+                if filas_by_doc:
+                    try:
+                        with session.begin_nested():
+                            blancas = session.execute(
+                                _SQL_BLANCAS_EN_ORDEN_DOCS.bindparams(
+                                    bindparam("ids", expanding=True)
+                                ),
+                                {"ids": list(filas_by_doc)},
+                            ).mappings().all()
+                        for br in blancas:
+                            blancas_by_doc.setdefault(br["document_id"], []).append(
+                                int(br["id"])
+                            )
+                    except Exception:
+                        blancas_by_doc.clear()
+                        logger.warning(
+                            "[bandeja] no se pudo leer el orden de las líneas; "
+                            "sin marca «sin Sigrid».", exc_info=True,
+                        )
+                        filas_by_doc.clear()
 
                 if self._existe_tabla_altas(session):
                     for ar in session.execute(
@@ -850,6 +893,9 @@ class AlbaranReviewRepository:
                 "lineas_albaran": importes_doc.get(row.id, sin_lineas).lineas,
                 "lineas_con_importe": importes_doc.get(row.id, sin_lineas).lineas_con_importe,
                 "importe_error": importe_error,
+                "lineas_sin_sigrid": posiciones_incompletas_de_filas(
+                    blancas_by_doc.get(row.id, []), filas_by_doc.get(row.id, []),
+                ),
             })
             for row in rows
         ]
@@ -4841,11 +4887,31 @@ class AlbaranReviewRepository:
         if faltan:
             raise CabeceraIncompletaError(document.id, faltan)
 
+    def posiciones_sin_sigrid(self, *, document_id: str) -> list[int]:
+        """(F-143 R12) Posiciones (las de la tabla de la ficha) de las filas
+        sin cantidad o sin importe del documento: no irán a Sigrid. Solo
+        lectura; la misma numeración que ``_exigir_lineas_completas``."""
+        with self._session_factory.create_session() as session:
+            merge_line_ids = [
+                int(r[0]) for r in session.execute(
+                    _SQL_BLANCAS_EN_ORDEN, {"doc": document_id},
+                ).all()
+            ]
+            filas = [
+                dict(r) for r in session.execute(
+                    _SQL_FILAS_PARA_APROBAR, {"doc": document_id},
+                ).mappings().all()
+            ]
+        return posiciones_incompletas_de_filas(merge_line_ids, filas)
+
     @staticmethod
     def _exigir_lineas_completas(session: Any, document_id: str) -> None:
-        """(F-065 R20, P12) :class:`LineasIncompletasError` si alguna fila de
-        la tabla de la ficha no tiene cantidad (Q) o importe: sv9 no la daría
-        de alta y se perdería en silencio. Las posiciones son las de la tabla
+        """(F-065 R20, P12; F-143 R4, R5) :class:`LineasIncompletasError` si
+        TODAS las filas de la tabla de la ficha (y hay alguna) están sin
+        cantidad (Q) o sin importe (``es_linea_incompleta`` de comun): no hay
+        nada que llevar a Sigrid. Con alguna completa, las incompletas no
+        paran el aprobar: la ficha y el listado avisan y sv9 las omite
+        dejándolo apuntado. Las posiciones son las de la tabla
         (``orden_filas_ficha``), que solo pinta las filas con línea de
         contrato o derivada.
 
@@ -4863,7 +4929,8 @@ class AlbaranReviewRepository:
                 _SQL_FILAS_PARA_APROBAR, {"doc": document_id},
             ).mappings().all()
         ]
-        posiciones: list[int] = []
+        incompletas: list[int] = []
+        completas = 0
         unidad_cambiada: list[int] = []
         sin_descripcion: list[int] = []
         no_cuadran: list[int] = []
@@ -4883,8 +4950,12 @@ class AlbaranReviewRepository:
                 if fila["cantidad_convertida"] is not None
                 else fila["cantidad_albaran"]
             )
-            if q is None or fila["importe_calculado"] is None:
-                posiciones.append(posicion)
+            if es_linea_incompleta(
+                fila["cantidad_albaran"], fila["cantidad_convertida"], fila["importe_calculado"],
+            ):
+                incompletas.append(posicion)
+            else:
+                completas += 1
             if es_linea_a_registrar(fila["importe_calculado"]) and cuadra_linea(
                 q, fila["precio_unitario_final"], fila["descuento_albaran_aplicado"],
                 fila["importe_calculado"],
@@ -4907,6 +4978,8 @@ class AlbaranReviewRepository:
             # (CR3) «Origen ✎» cambió la unidad y nadie ha revisado la cantidad.
             if MOTIVO_UNIDAD_CAMBIADA in motivos_de_json(fila["review_reasons_json"]):
                 unidad_cambiada.append(posicion)
+        # (F-143 R5) Solo si no queda ninguna completa.
+        posiciones = [] if completas else incompletas
         if posiciones or huerfanas or unidad_cambiada or sin_descripcion or no_cuadran:
             raise LineasIncompletasError(
                 document_id, posiciones, huerfanas, unidad_cambiada,

@@ -1,6 +1,28 @@
 <!-- progress/current.md -->
 # Trabajo en curso
 
+**F-143 · `in_progress` (implementer, 2026-12-15).** Spec aprobada (D1–D7 = a, P2 = sí; P1 fuera). Excepción a «una feature activa», autorizada por el humano: en esta rama F-136 figura `blocked` solo para que init.sh admita F-143 (como en la de F-133, `3ff4f080`); en `dev` sigue en `human_review`. **Implementación terminada (2026-12-16)**: T1–T11 y T15 hechas, `done -> progress/impl_F-143.md`. Cobertura 95,8 %. Fallos de init.sh, ninguno de código:
+- sv9: KO de entorno del worktree en `f069_t15`, mismo precedente que F-106.
+- raíz: un TIMEOUT por carga; lanzado aparte, en verde.
+
+Desviaciones:
+- `falta_de_linea` en comun.
+- Tests de F-075 R9 de sv4/sv6 adaptados a R3.
+
+Pendiente:
+- T12 (mutación en la pasada de campaña).
+- T13/T14 (MANUAL).
+- `spec_aprobada` en features.json (lo anota el líder).
+- Push de `azure-apps` `b21f5ac` (humano).
+
+**Pasada de campaña (2026-12-17)**:
+- H1–H3 hechos.
+- Mutación: 35 muertos y 2 equivalentes (`progress/mutacion_F-143.md`).
+- La mutación destapó un fallo en el listado; se arregló con un SAVEPOINT (`5a3c8f7e`). Los 4 `except` anteriores de `list_documents` tienen el mismo fallo latente: está fuera de alcance.
+- init.sh: solo el KO de entorno de sv9; cobertura 99,2 %.
+- Aviso de `RUTAS SENSIBLES [evals]` porque H1 tocó un docstring de sv6.
+
+**F-143 · spec escrita (2026-12-15), `spec_ready`, prioridad 0 (fallo en producción, albarán 60720).** Spec en `specs/F-143-lineas-incompletas-no-bloquean/` (rama y worktree `../albaranes-F-143`), informe `progress/spec_F-143.md`. Una fila sin cantidad o sin importe ya no bloquea aprobar: se avisa (ficha, listado, confirmación y `avisos_json` del alta) y sv9 la deja fuera de la petición. Servicios: comun, sv4, sv9; despliegue sv9 ⇒ sv4. **Decisiones abiertas D1–D7** (design §12, todas con (a) recomendada). Las que más pesan: D2 (todas incompletas ⇒ sigue sin aprobarse), D5 (F-118 absorbida sin tocar sv6) y D6 (reabre D3/R28 de F-133, ya aprobada). **P1, hallazgo H1**: en 3 albaranes (60720 incluido) la valoración se rehízo segundos DESPUÉS de aprobar; se propone feature aparte. Worktree con *junctions* `.venv` (raíz y 6 servicios): quitarlas con `cmd /c rmdir` antes de `git worktree remove`.
 **F-142 · `in_progress` (2026-12-15), implementada en su rama (T1–T11 hechas; T12 en la pasada de campaña; T0, T13–T16 MANUAL; T17: init.sh en el worktree sale en rojo solo por f059 (carga) y el artefacto f052_t19, con la cobertura rehecha en 95,4 %; detalle en impl §6).** Worktree `../albaranes-F-142` (junctions `.venv` y `services/albaranes-front/.venv`: quitarlas con `cmd /c rmdir` antes de `git worktree remove`). Spec aprobada por el humano el 2026-12-15 con la (a) en D1–D14 (columna «Decidido» y `spec_aprobada` anotadas). En esta rama F-136 pasa a `blocked` para dejar una sola activa (como en F-141). Informe `progress/impl_F-142.md` (desviaciones justificadas en su §3). `azure-apps` `dfac06eb` (§2 y §18) sin push. Para el rebase del líder: comun 0.15.0 (F-137 y F-141 también suben a 0.15.0), regla 30 de ARCHITECTURE.md (F-137 y F-141 también usan la 30) y `contrato_enrichment_service.py` (F-141). Entorno: `test_f052_t19_script_arranca_como_script_desde_otra_carpeta` falla SOLO en el worktree (quita `PYTHONPATH` y carga la comun editable del árbol principal, sin `distancia_edicion`).
 - **Review 1 (RECHAZADA, `progress/review_F-142.md`)**: H2 y O6 corregidos (`7bcdf650`, `8f2b1454`); H1 con la opción (a) del humano (2026-12-16): caché(leído) → Sigrid(leído) → caché(alias) → Sigrid(alias) (`8bb49a98`, enmienda `df670e9d`, `azure-apps` `d0a9878` sin push). Lista para la re-review.
 - **MANUAL pendientes de F-142 (comandos exactos):**

@@ -286,9 +286,9 @@
                            F-065 R21: si la suma de las filas no cuadra con lo leído, el JS
                            pide confirmación con este aviso. #}
                         {% if document.valorado %}
-                        <button type="button" class="btn success" id="approve-btn" data-aviso-suma="{{ document.aviso_suma or '' }}">Guardar y aprobar</button>
+                        <button type="button" class="btn success" id="approve-btn" data-aviso-suma="{{ document.aviso_suma or '' }}" data-aviso-sin-sigrid="{{ document.aviso_sin_sigrid or '' }}">Guardar y aprobar</button>
                         {% else %}
-                        <button type="button" class="btn success" id="approve-btn" data-aviso-suma="{{ document.aviso_suma or '' }}" disabled title="No se puede aprobar un albarán sin valorar: guarda la valoración primero">Guardar y aprobar</button>
+                        <button type="button" class="btn success" id="approve-btn" data-aviso-suma="{{ document.aviso_suma or '' }}" data-aviso-sin-sigrid="{{ document.aviso_sin_sigrid or '' }}" disabled title="No se puede aprobar un albarán sin valorar: guarda la valoración primero">Guardar y aprobar</button>
                         {% endif %}
                         {% else %}
                         {# F-065 R5: aprobado = solo lectura; desaprobar vuelve a esta ficha
@@ -608,6 +608,10 @@
                     {% endif %}
                 </section>
 
+                {# F-143 R8: aprobado o no, las filas sin cantidad o sin importe no irán a Sigrid. #}
+                {% if document.aviso_sin_sigrid %}
+                <div class="aviso-sin-sigrid" role="status">⚠ {{ document.aviso_sin_sigrid }}</div>
+                {% endif %}
                 <div class="subsection-header lines-subheader">
                     <h3>
                         Líneas a Sigrid
@@ -786,8 +790,10 @@
                                 {% set bloqueada = v.bloqueada if v else false %}
                                 {% set cedit = editable and dline.valuation_line_id is not none and not bloqueada %}
                                 {% set razones = v.review_reasons if v else [] %}
+                                {# F-143 R8: qué le falta a la fila (``None`` si está completa). #}
+                                {% set _falta_sigrid = document.falta_sin_sigrid(dline.valuation_line_id) %}
                                 {# F-106 R14: la fila que no cuadra, en rojo (``cuadra`` None = no comparable). #}
-                                <tr class="conciliacion-row salmon-row concilia-{{ c.kind }}{% if cedit %} concilia-editable{% endif %}{% if c.cuadra == false %} fila-no-cuadra{% endif %}"
+                                <tr class="conciliacion-row salmon-row concilia-{{ c.kind }}{% if cedit %} concilia-editable{% endif %}{% if c.cuadra == false %} fila-no-cuadra{% endif %}{% if _falta_sigrid %} fila-sin-sigrid{% endif %}"
                                     data-line-kind="{{ dline.line_kind }}"{% if bloqueada %} data-bloqueada="1"{% endif %}{% if c.cuadra is not none %} data-cuadra="{{ '1' if c.cuadra else '0' }}"{% endif %}
                                     data-for-line-id="{{ dline.merge_line_id if dline.merge_line_id is not none else '' }}"
                                     data-for-valuation-line-id="{{ dline.valuation_line_id if dline.valuation_line_id is not none else '' }}">
@@ -802,6 +808,7 @@
                                         {% else %}
                                             {% if c.kind == 'assigned' %}<span class="concilia-badge concilia-badge-assigned">Contrato</span>{% else %}<span class="concilia-badge concilia-badge-derived">Nueva</span>{% endif %}
                                         {% endif %}
+                                        {% if _falta_sigrid %}<span class="marca-sin-sigrid" title="No va a Sigrid: {{ _falta_sigrid }}">No va a Sigrid</span>{% endif %}
                                     </td>
                                     {# Partida — combo de partidas de la OBRA (F-065 R27; cambiarla a otra que la de su línea convierte CONTRATO→NUEVA, R25). Descripción de partida → tooltip.
                                        F-051 (R11, R13): partida final vacía = ALMACÉN; se pinta «Almacén», nunca la

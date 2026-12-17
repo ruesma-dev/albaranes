@@ -429,7 +429,12 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
       «Guardar y aprobar») publica el alta, y solo con
       `ALTA_SIGRID_DESDE_UTC` puesta (vacía = feature apagada: sv4 como
       antes). Sin valorar no se aprueba (`ruesma_comun.valoracion.
-      esta_valorado`: `ok` de sv6 o manual completa), con DESDE o sin ella.
+      esta_valorado`: `ok` de sv6 o, en `manual`/`no_contract`, alguna fila con
+      importe ≠ 0; desde F-143 las de importe nulo no cuentan), con DESDE o sin
+      ella. (F-143) sv9 deja fuera de la petición las filas incompletas (Q o
+      importe nulos, `ruesma_comun.alta_sigrid.va_a_sigrid`) y deja un aviso
+      `linea_sin_cantidad_o_importe` por fila en `avisos_json`: informativo,
+      nunca motivo ni bloqueante.
     - **sv9**: reclama el documento con el merge bloqueado (`FOR UPDATE`) y
       lee el alta en OTRA sentencia; valida en local (`no_admitido` /
       `revisar` sin llamar a sigrid-api), busca altas a mano por CIF +
@@ -593,10 +598,15 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
       partida leída en el albarán (X)» (la nota y el ⚠ se excluyen); nunca en
       Nueva, sintéticas, `manual` ni `reparto`, que no tienen lectura que
       comparar.
-    - **Aprobar valida**: no se aprueba (ficha ni listado) con filas sin
-      cantidad o importe («Líneas sin cantidad o importe: 3, 5», posiciones de
-      la tabla de la ficha); si la suma de las filas no cuadra con la de lo
-      leído, la ficha pide confirmación (no bloquea). Tampoco se aprueba con
+    - **Aprobar valida**: (F-143) una fila sin cantidad o sin importe ya no
+      impide aprobar si queda alguna completa: la ficha avisa arriba («Líneas
+      sin cantidad o importe: 3. No irán a Sigrid.», posiciones de la tabla de
+      la ficha) y marca la fila, el listado lleva «⚠ N sin Sigrid» (también en
+      los aprobados), los dos piden confirmación al aprobar y sv9 la omite con
+      aviso. Con TODAS incompletas no se aprueba («Ninguna línea tiene cantidad
+      e importe: no hay nada que llevar a Sigrid (líneas 1, 2)»). Si la suma de
+      las filas no cuadra con la de lo leído, la ficha pide confirmación (no
+      bloquea). Tampoco se aprueba con
       filas a registrar (importe ≠ 0) que no cuadran («Líneas que no cuadran
       (cantidad × precio × (1 − dto) ≠ importe): 3»; F-106 R16): las no
       comparables no cuentan, el «≠ albarán» no bloquea y una fila en almacén es
@@ -926,7 +936,9 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
       (regla 22) y por la normalización de partidas (regla 23). Completa, es
       «valorada» (`esta_valorado` no cambia) y la aprueba una persona; sv9 la
       da de alta sin vincular sin código nuevo. Con alguna línea sin importe
-      (`sin_importe_en_albaran`), no se aprueba hasta completarla. sv4 deja
+      (`sin_importe_en_albaran`): desde F-143 cuenta como valorada si otra
+      tiene importe, se aprueba con aviso y sv9 la registra sin esa línea; con
+      todas sin importe, no se aprueba. sv4 deja
       «Valorar ahora» sin contrato si el albarán trae importes.
     - **Con contrato, como siempre** (lo leído ya manda línea a línea): la
       valoración vincula la línea a su `ctrpro`. Si el `total_valorado` se

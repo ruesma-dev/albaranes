@@ -153,6 +153,52 @@ def es_linea_a_registrar(importe_calculado: float | None) -> bool:
     return importe_calculado is not None and abs(float(importe_calculado)) > _EPSILON
 
 
+#: (F-143 R14) Lo que le falta a una fila incompleta: el ``mensaje`` del aviso
+#: de sv9 y el ``title`` de la marca de sv4 dicen lo mismo.
+FALTA_IMPORTE = "sin importe"
+FALTA_CANTIDAD = "sin cantidad"
+FALTA_LAS_DOS = "sin cantidad ni importe"
+
+
+def falta_de_linea(
+    cantidad_albaran: float | None,
+    cantidad_convertida: float | None,
+    importe: float | None,
+) -> str | None:
+    """(F-143 R1, R14) Qué le falta a la fila: ``"sin importe"``, ``"sin
+    cantidad"``, ``"sin cantidad ni importe"`` o ``None`` si está completa.
+
+    Q es la convertida si la hay y, si no, la del albarán (la que enseña la
+    ficha). Un importe 0 o una Q 0 no son «faltar»: esas filas las tratan
+    otras reglas (no van a Sigrid, o ``cantidad_no_valida``)."""
+    q = cantidad_convertida if cantidad_convertida is not None else cantidad_albaran
+    if q is None:
+        return FALTA_LAS_DOS if importe is None else FALTA_CANTIDAD
+    return FALTA_IMPORTE if importe is None else None
+
+
+def es_linea_incompleta(
+    cantidad_albaran: float | None,
+    cantidad_convertida: float | None,
+    importe: float | None,
+) -> bool:
+    """(F-143 R1) Fila incompleta: Q nula o importe nulo. sv4 avisa de ella y
+    sv9 la deja fuera de la petición (``va_a_sigrid``)."""
+    return falta_de_linea(cantidad_albaran, cantidad_convertida, importe) is not None
+
+
+def va_a_sigrid(
+    cantidad_albaran: float | None,
+    cantidad_convertida: float | None,
+    importe: float | None,
+) -> bool:
+    """(F-143 R2) Va a Sigrid: línea a registrar (importe ≠ 0) y no
+    incompleta. Es la que sv9 pone en la petición."""
+    return es_linea_a_registrar(importe) and not es_linea_incompleta(
+        cantidad_albaran, cantidad_convertida, importe,
+    )
+
+
 #: (F-110 R5, R14) Único valor de ``ALTA_SIGRID_ENVIAR_DTO`` que enciende la
 #: guarda del descuento por línea (como ``ALTA_SIGRID_COMMIT``).
 LITERAL_ENVIAR_DTO = "true"

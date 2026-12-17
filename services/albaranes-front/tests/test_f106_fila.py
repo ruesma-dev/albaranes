@@ -126,7 +126,8 @@ def test_f106_dominio_r16_aviso_junto_a_los_demas():
 
     error = LineasIncompletasError("doc", [1], no_cuadran=[2, 4])
     assert error.aviso == (
-        "Líneas sin cantidad o importe: 1. "
+        # (F-143 R5) El texto de ``posiciones`` es el de «todas incompletas».
+        "Ninguna línea tiene cantidad e importe: no hay nada que llevar a Sigrid (línea 1). "
         "Líneas que no cuadran (cantidad × precio × (1 − dto) ≠ importe): 2, 4"
     )
 
@@ -136,7 +137,8 @@ def test_f106_dominio_r16_sin_no_cuadran_el_aviso_es_el_de_hoy():
 
     error = LineasIncompletasError("doc", [1])
     assert error.no_cuadran == []
-    assert error.aviso == "Líneas sin cantidad o importe: 1"
+    assert error.aviso == (  # (F-143 R5)
+        "Ninguna línea tiene cantidad e importe: no hay nada que llevar a Sigrid (línea 1)")
 
 
 # =================================================================== #

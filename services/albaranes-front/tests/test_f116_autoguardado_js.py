@@ -39,7 +39,7 @@ _FUNCIONES = _CABECERA + [
     "marcarFilaNoGuardada", "limpiarFilasNoGuardadas", "autoguardarFila", "wireAutoguardadoFilas",
     "importeDeFila", "precioDespejado", "marcarNoDespejable", "avisoImporte", "precioASigrid",
     "textoASigrid", "precioEs", "cantidadEs", "importeEs", "wireConciliaEdit",
-    "guardarFilasPendientes", "avisoSumaVigente", "collectSelectedContratoCodigo",
+    "guardarFilasPendientes", "avisosAprobarVigentes", "avisoAprobar", "collectSelectedContratoCodigo",
     "collectPayload", "sendSave", "guardarCabecera",
 ]
 

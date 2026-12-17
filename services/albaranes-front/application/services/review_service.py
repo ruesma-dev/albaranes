@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 from ruesma_comun.alta_sigrid import (
@@ -393,11 +393,16 @@ class ReviewService:
             approved=True,
             approved_by=quien,
         )
-        return self._pedir_alta_si_toca(
+        resultado = self._pedir_alta_si_toca(
             document_id=document_id,
             approved_by=quien,
             paso_a_aprobado=bool(paso_a_aprobado),
         )
+        if not resultado.paso_a_aprobado:
+            return resultado
+        # (F-143 R12) El mensaje de vuelta dice qué filas no irán a Sigrid.
+        posiciones = self._repository.posiciones_sin_sigrid(document_id=document_id)
+        return replace(resultado, lineas_sin_sigrid=tuple(posiciones))
 
     def _pedir_alta_si_toca(
         self,

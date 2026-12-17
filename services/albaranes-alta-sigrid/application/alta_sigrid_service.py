@@ -62,6 +62,7 @@ from domain.services.usuario_sigrid import (
 from domain.services.validador_alta import (
     PREFIJO_REFERENCIA,
     ConfigAlta,
+    avisos_lineas_sin_datos,
     estado_de_motivos,
     importes_por_referencia,
     lineas_de_otro_contrato,
@@ -126,6 +127,9 @@ class _Paso:
     cerrado: bool = False
     estado: EstadoAlta | None = None
     peticion: dict | None = None
+    #: (F-143 R14) Avisos de las filas incompletas omitidas: van, delante de
+    #: los de sigrid-api, en todo resultado que se guarde tras leer los datos.
+    avisos_sin_datos: tuple[dict, ...] = ()
 
 
 class UsuarioNoResuelto(Exception):
@@ -224,9 +228,8 @@ class AltaSigridService:
         detalle = type(exc).__name__ if exc is not None else "salida sin estado final"
         paso.estado = estado
         try:
-            self._guardar(document_id, paso, ResultadoAlta(
-                estado=estado, modo=self._modo.value,
-                motivos=(Motivo("excepcion", detalle),), peticion=paso.peticion,
+            self._guardar(document_id, paso, self._resultado(
+                estado, paso, motivos=(Motivo("excepcion", detalle),),
             ))
         except Exception:
             logger.exception(
@@ -246,7 +249,14 @@ class AltaSigridService:
             )
 
     def _resultado(self, estado: EstadoAlta, paso: _Paso, **campos) -> ResultadoAlta:
-        return ResultadoAlta(estado=estado, modo=self._modo.value, peticion=paso.peticion, **campos)
+        """El resultado a guardar, con la petición del paso y (F-143 R14) los
+        avisos de las filas omitidas delante de los demás. Nunca son motivo:
+        no pasan por ``comparar`` ni por los avisos bloqueantes."""
+        avisos = (*paso.avisos_sin_datos, *campos.pop("avisos", ()))
+        return ResultadoAlta(
+            estado=estado, modo=self._modo.value, peticion=paso.peticion, avisos=avisos,
+            **campos,
+        )
 
     def _buscar_usuario(self, cod: str) -> str | None:
         """``dbo.usu`` (R47); si la lectura cae tras sus reintentos, R48."""
@@ -348,6 +358,8 @@ class AltaSigridService:
         paso: _Paso,
     ) -> None:
         datos = self._repo.leer_datos(document_id)
+        # (F-143 R14) Lo que no va a Sigrid por incompleto queda apuntado.
+        paso.avisos_sin_datos = avisos_lineas_sin_datos(datos)
 
         # 1. Petición: la guardada si se retoma un incierto (R15, con su usu, su
         #    empide y su resolucion), o una nueva con el usu y el empide de quien

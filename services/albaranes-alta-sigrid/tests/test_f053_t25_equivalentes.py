@@ -184,8 +184,10 @@ def test_f053_t25_rm5_equivalente_1_en_vuelo_tras_registrar():
 # =================================================================== #
 # #2, #3 · validador_alta.py:140 · clave de orden de las líneas manuales
 # =================================================================== #
-_ORDEN = "        return (1, linea.id, 0)\n"
-_ORDEN_EQUIVALENTES = ("        return (2, linea.id, 0)\n", "        return (1, linea.id, 1)\n")
+# (F-143 T4) La clave salió de ``lineas_a_registrar`` a ``_clave_peticion``
+# (la comparten ``lineas_sin_datos``): una sangría menos.
+_ORDEN = "    return (1, linea.id, 0)\n"
+_ORDEN_EQUIVALENTES = ("    return (2, linea.id, 0)\n", "    return (1, linea.id, 1)\n")
 
 
 def _lote(azar: random.Random):
@@ -209,7 +211,7 @@ def test_f053_t25_rm5_equivalentes_2_y_3_orden_de_las_manuales(mutado):
     base = cargar(validador_mod, fuente)
     variante_m = cargar(validador_mod, fuente, (_ORDEN, mutado))
     # Control NO equivalente: las manuales primero.
-    control = cargar(validador_mod, fuente, (_ORDEN, "        return (-1, linea.id, 0)\n"))
+    control = cargar(validador_mod, fuente, (_ORDEN, "    return (-1, linea.id, 0)\n"))
     azar = random.Random(53)
     lotes = [_lote(azar) for _ in range(3000)]
 

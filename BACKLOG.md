@@ -3,12 +3,13 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **141 features**, 93 abiertas y 48 terminadas. Por columna: 1 en Review, 5 en Blocked, 0 en In progress, 10 en Spec aprobada, 2 en To do, 75 en Backlog y 48 en Done.
+Resumen: **142 features**, 94 abiertas y 48 terminadas. Por columna: 2 en Review, 5 en Blocked, 0 en In progress, 10 en Spec aprobada, 2 en To do, 75 en Backlog y 48 en Done.
 
 ## Review
 
 | # | Feature | La tiene | Prioridad | Rigor | Rama |
 |---|---|---|---|---|---|
+| F-143 | Una línea sin cantidad o sin importe no bloquea aprobar: se avisa (ficha, listado y alta) y sv9 registra el albarán sin ella | humano | 0 | critico | `feature/F-143-lineas-incompletas-no-bloquean` |
 | F-136 | Parche urgente de sv9: la búsqueda de «alta a mano» en Sigrid solo mira el mismo año, y un «Ya estaba en Sigrid» se reprocesa al volver a aprobar | humano | 1 | estandar | `feature/F-136-hotfix-duplicado-mismo-anio` |
 
 ## Blocked
@@ -181,6 +182,12 @@ _Ninguna feature en implementación._
 | F-077 | Ficha: «Guardar y aprobar» guarda antes las filas con cambios, el panel del alta dice «Alta en curso…» hasta que responde sv9, tooltip del ⚠ de partida y motivos de línea visibles (sv4) | sin fecha | sin anotar | 35 | estandar |
 
 ## Detalle
+
+### F-143 · Una línea sin cantidad o sin importe no bloquea aprobar: se avisa (ficha, listado y alta) y sv9 registra el albarán sin ella
+
+estado **en revisión humana** · spec aprobada el 2026-12-15 · prioridad 0 · rigor `critico` · SDD sí · rama `feature/F-143-lineas-incompletas-no-bloquean`
+
+INCIDENCIA DE PRODUCCIÓN (2026-12-15): albarán 60720 de HORMIGONES DEL CORREDOR, obra 0711, documento 41880aae-9df9-4630-9822-919f0ca4fc64. Al «Guardar y aprobar», sv4 responde «Error al guardar: Líneas sin cantidad o importe: 3» (F-065 R20). La línea 3 es la sintética «INCREMENTO POR EXCESO DE TIEMPO DE DESCARGA» (10 min, sin tarifa en el contrato, motivo modifier_identified_no_tariff, importe nulo), que el proveedor nunca factura. DECISIÓN DEL HUMANO: «eso no puede ser un error. simplemente debe avisar, y registrar sin llevar la linea a sigrid». SPEC (specs/F-143-lineas-incompletas-no-bloquean/, resumen en progress/spec_F-143.md): regla única en comun (es_linea_incompleta, va_a_sigrid; esta_valorado ignora nulos en manual/no_contract); sv4 aprueba con filas incompletas si queda alguna completa, con aviso y confirmación en la ficha y en el listado; sv9 las omite de la petición y lo apunta en avisos_json (linea_sin_cantidad_o_importe). Con todas incompletas, recomendado seguir sin aprobar (D2). Alinea F-133 (reabre su D3/R28) y absorbe el problema de F-118 sin tocar sv6 (D5, D6). Hallazgo H1: una revaloración reescribió las filas de albaranes ya aprobados (P1, fuera de alcance). Despliegue sv9 ⇒ sv4.
 
 ### F-144 · sv4: «Guardar» con la ficha desactualizada pisa cambios hechos después (caso 60720: dejó el contrato elegido a NULL)
 

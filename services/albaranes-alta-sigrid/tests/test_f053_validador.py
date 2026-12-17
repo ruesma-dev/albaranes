@@ -127,9 +127,14 @@ def test_f053_r10_no_valorado(status):
 
 
 def test_f053_r10_no_valorado_manual_con_importe_nulo():
+    # (F-143 R15) Una fila nula ya no la deja sin valorar si otra tiene
+    # importe: se registra sin ella. Solo con nulas, sigue sin valorar.
     d = datos(sin_vincular(1), sin_vincular(2, importe_calculado=None),
               valoracion_status="manual", contrato_codigo=None)
-    assert _codigos(_validar(d)) == ["no_valorado"]
+    assert isinstance(_validar(d), PeticionAlbaran)
+    d = datos(sin_vincular(2, importe_calculado=None),
+              valoracion_status="manual", contrato_codigo=None)
+    assert _codigos(_validar(d)) == ["no_valorado", "sin_lineas"]
 
 
 def test_f053_r10_sin_lineas():
@@ -138,7 +143,9 @@ def test_f053_r10_sin_lineas():
 
 
 def test_f053_r10_cantidad_no_valida():
-    for linea in (sin_vincular(3, cantidad_albaran=None), sin_vincular(3, cantidad_albaran=0.0),
+    # (F-143 R13) Con la Q nula la fila es incompleta: se omite y no da
+    # ``cantidad_no_valida`` (ver ``test_f143_alta``). Con Q 0, sí.
+    for linea in (sin_vincular(3, cantidad_albaran=0.0),
                   vinculada(3, cantidad_convertida=0.0)):
         assert _motivos(_validar(datos(linea))) == [Motivo("cantidad_no_valida", "", "3")]
 
