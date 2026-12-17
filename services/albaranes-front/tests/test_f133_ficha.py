@@ -253,8 +253,112 @@ def test_f133_r21_copiar_en_un_documento_sin_valoracion_crea_cabecera_manual():
 
 
 # R28 (enmendado el 2026-12-15): aprobar con filas sin importe o sin cantidad
-# sigue la regla de F-143 (avisa, no bloquea, esas filas no viajan). Sus tests
-# (T8) esperan a que F-143 esté en ``dev``: aquí no se simulan.
+# sigue la regla de F-143 (avisa, no bloquea, esas filas no viajan). R29: sv9
+# no lleva ni esas filas ni las sintéticas a 0. Caracterización con F-143 ya
+# en ``dev``: F-133 no añade código de aprobar.
+def _directa_r28():
+    """La directa de F-133 con la 701 y la 703 completadas a mano, la 702 sin
+    importe y una S12 (incremento por LER) colgada de la 703: a importe 0, sin
+    precio y sin cantidad (``residuos_sintetica_sin_cantidad``), con su
+    derivada ``nueva_no_match`` como la escribe sv6 (R33)."""
+    from f065_bbdd import DOC, VAL, ejecutar, linea, repositorio
+    from sqlalchemy.orm import Session
+
+    motor = _directa_sin_importes()
+    repo = repositorio(motor)
+    for fila, precio in ((11, 115.0), (13, 50.0)):
+        assert repo.update_line_conciliacion(document_id=DOC, valuation_line_id=fila,
+                                             campos={"precio_unitario": precio}, cuadrar=None) is True
+    ejecutar(motor, "INSERT INTO contrato_lines_derived (id, created_by_valuation_id, codigo_contrato, "
+             "descripcion_linea, unidad_medida, precio_unitario, codigo_partida, origen) VALUES "
+             "(613, :v, '', 'INCREMENTO LER 170904', 'UD', NULL, NULL, 'nueva_no_match')", v=VAL)
+    with Session(motor) as s:
+        linea(s, id=14, merge_line_id=None, parent_merge_line_id=703, line_kind="synthetic_modifier",
+              derived_contrato_line_id=613, precio_unitario_final=None, precio_unitario_agreement="neither",
+              cantidad_albaran=None, cantidad_convertida=None, importe_calculado=0.0,
+              importe_source="calculated", codigo_partida_final=None, partida_action="almacen_sin_partida",
+              descripcion_linea="INCREMENTO LER 170904",
+              review_reasons_json='["sintetica_sin_contrato", "residuos_sintetica_sin_cantidad"]')
+        s.commit()
+    return motor
+
+
+def test_f133_r28_las_filas_sin_importe_o_sin_cantidad_se_avisan():
+    from f065_bbdd import DOC, repositorio
+
+    assert repositorio(_directa_r28()).posiciones_sin_sigrid(document_id=DOC) == [2, 4]
+
+
+def test_f133_r28_aprobar_del_listado_avisa_no_bloquea_y_pide_el_alta():
+    from f065_bbdd import DOC, documento
+    from test_f143_aprobar import _servicio
+
+    motor = _directa_r28()
+    servicio, orquestador = _servicio(motor)
+
+    resultado = servicio.approve_document(document_id=DOC, approved_by="ana")
+
+    assert resultado.paso_a_aprobado is True
+    assert resultado.alta_pedida is True
+    assert resultado.lineas_sin_sigrid == (2, 4)
+    assert [a["document_id"] for a in orquestador.aprobados] == [DOC]
+    assert documento(motor)["approved"] in (1, True)
+
+
+def test_f133_r28_guardar_y_aprobar_avisa_no_bloquea_y_pide_el_alta(monkeypatch):
+    from f065_bbdd import CABECERA, DOC, documento
+    from test_f143_aprobar import _servicio
+
+    from domain.models.review_models import MergeDocumentUpdatePayload
+
+    motor = _directa_r28()
+    servicio, orquestador = _servicio(motor, monkeypatch)
+
+    resultado = servicio.guardar(
+        document_id=DOC, refetch_client=None,
+        payload=MergeDocumentUpdatePayload(approved=True, approved_by="ana",
+                                           **{**CABECERA, "selected_contrato_codigo": None}),
+    )
+
+    assert resultado.aprobacion.paso_a_aprobado is True
+    assert resultado.aprobacion.alta_pedida is True
+    assert [a["document_id"] for a in orquestador.aprobados] == [DOC]
+    assert documento(motor)["approved"] in (1, True)
+
+
+def test_f133_r28_todas_sin_importe_y_la_s12_no_se_aprueba():
+    """Sin ninguna fila con importe no hay valorado (R27, F-143 R3): no se
+    aprueba ni cambia nada."""
+    import pytest
+    from f053_sv4_bbdd import foto
+    from f065_bbdd import DOC, documento, ejecutar, repositorio
+
+    from domain.models.alta_sigrid_models import AlbaranSinValorarError
+
+    motor = _directa_r28()
+    ejecutar(motor, "UPDATE albaran_line_valuations SET importe_calculado = NULL WHERE id IN (11, 13)")
+    antes = foto(motor)
+
+    with pytest.raises(AlbaranSinValorarError):
+        repositorio(motor).set_approved(document_id=DOC, approved=True, approved_by="ana")
+
+    assert documento(motor)["approved"] in (0, False)
+    assert foto(motor) == antes
+
+
+def test_f133_r29_sv9_no_lleva_las_sinteticas_a_cero_ni_las_filas_de_r28():
+    """La regla de sv9 (``va_a_sigrid`` de comun, F-143 R2, que usa su
+    validador) sobre las filas que deja la directa: solo la 701 y la 703."""
+    from f065_bbdd import filas
+    from ruesma_comun.alta_sigrid import es_linea_a_registrar, va_a_sigrid
+
+    todas = filas(_directa_r28())
+    a_sigrid = [f["id"] for f in todas
+                if va_a_sigrid(f["cantidad_albaran"], f["cantidad_convertida"], f["importe_calculado"])]
+
+    assert a_sigrid == [11, 13]
+    sintetica = next(f for f in todas if f["id"] == 14)
+    assert es_linea_a_registrar(sintetica["importe_calculado"]) is False
 
 
 def test_f133_r29_completadas_todas_con_el_patch_se_aprueba():
