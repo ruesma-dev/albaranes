@@ -165,19 +165,14 @@ R17, R34 (T19) y R30 (T17) son caracterización: pasan a la primera, sin código
   test_f106_aprobar.py test_f143_aprobar.py test_f143_aviso.py test_f143_js.py` ⇒ `130 passed in 92.88s`; sv9
   `test_f143_alta.py test_f075_alta_directa.py` ⇒ `25 passed`; comun `test_f143_comun.py` ⇒ `31 passed`.
 
-## 7. `bash harness/init.sh` (2026-12-15, HEAD `3f059e11`)
+## 7. `bash harness/init.sh` (2026-12-17, tras el merge de `dev` y T8, HEAD `d0237b0a`)
 
-`PYTHONPATH=…\albaranes-comun bash harness/init.sh` ⇒ **exit 1 por un único test de la raíz, ajeno a F-133**:
-`tests/test_f059_ejecucion.py::test_f059_r9_timeout_mata_el_arbol_y_no_es_rojo` ⇒ `FileNotFoundError: … nieto.pid`
-(prueba de tiempos de un árbol de procesos, con la máquina cargada por otras sesiones). Relanzado aparte:
-`.venv/Scripts/python -m pytest -q -p no:cacheprovider tests/test_f059_ejecucion.py` ⇒ `98 passed in 47.72s`.
-Resto, real: raíz `1 failed, 2058 passed, 18 skipped in 1938.17s`; sv4 `2595 passed in 889.18s`; sv5 `155 passed
-in 73.80s`; sv6 `815 passed in 60.58s`; sv1, sv2, sv3, sv9 y comun en verde (caché); activa: `['F-133']` (sin queja
-de varias activas). `PUERTA COBERTURA: 98.1% de 212 líneas cambiadas cubiertas (208/212, umbral 90%, nivel
-critico)`; `PUERTA TAMAÑO: … impl 182/220`; `PUERTA CARRIL: N/A`; `CAPA E2E: N/A`. **Aviso** `PUERTA RUTAS
-SENSIBLES [evals]`: falta `progress/evals_F-133.md` por tocar `sinteticas_sin_contrato.py`, `valoracion_directa.py`
-y `valuation_builder.py`; pide `python -m evals.runner --con-llm --feature F-133` (de pago: lo lanza el humano, §8).
-Hay que repetir `init.sh` con la máquina libre antes de cerrar.
+`PYTHONPATH=…\albaranes-comun bash harness/init.sh` ⇒ **exit 0, en verde**. Raíz `3751 passed, 46 skipped in
+3719.66s`; sv1 514, sv2 631, sv3 1821, sv4 `2770 passed in 951.80s`, sv5 161, sv6 841, sv9 1241, comun `1590 passed,
+5 skipped`; activa: `['F-133']`. `PUERTA COBERTURA: 98.1% de 214 líneas cambiadas cubiertas (210/214, … nivel
+critico; diff desde 1517b4600f)`; `PUERTA TAMAÑO: … impl 206/220`; `PUERTA CARRIL: N/A`; `CAPA E2E: N/A`. **Aviso**
+`PUERTA RUTAS SENSIBLES [evals]`: falta `progress/evals_F-133.md` (evals de pago: las lanza el coordinador, §8).
+La pasada del 2026-12-15 (HEAD `3f059e11`) dio exit 1 solo por `test_f059_r9_…` de la raíz (carga); hoy, verde.
 
 ## 8. MANUAL y externas pendientes (no ejecutadas)
 
@@ -198,9 +193,9 @@ Hay que repetir `init.sh` con la máquina libre antes de cerrar.
 
 | Evidencia | Valor |
 |---|---|
-| Tests nuevos de F-133 | sv6 109 (directa 25, reaplicar 7, sinteticas 17, sin_contrato 60), sv3 17, sv4 33 (ficha 26 + JS 7), sv5 6 |
-| Suites completas | sv4 2595, sv5 155, sv6 815 en verde; raíz 2058 + 1 fallo ajeno (relanzado: 98 passed) |
-| Cobertura de líneas cambiadas | 98,1 % (208/212), `PUERTA COBERTURA` |
+| Tests nuevos de F-133 | sv6 110 (directa 25, reaplicar 7, sinteticas 18, sin_contrato 60), sv3 17, sv4 38 (ficha 31 + JS 7), sv5 6 |
+| Suites completas (2026-12-17) | raíz 3751, sv4 2770, sv5 161, sv6 841, sv9 1241, comun 1590: todo en verde |
+| Cobertura de líneas cambiadas | 98,1 % (210/214), `PUERTA COBERTURA` |
 | Mutación | pendiente (T11, pasada de campaña) |
-| Tiempo de la suite | raíz 32:18, sv4 14:49, sv5 1:13, sv6 1:00 |
+| Tiempo de la suite | raíz 1:01:59, sv4 15:51, sv5 0:55, sv6 0:48 |
 | Capa e2e | N/A: todos los requisitos son `(capa: unit)` |
