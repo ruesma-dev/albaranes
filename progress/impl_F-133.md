@@ -1,5 +1,5 @@
 <!-- progress/impl_F-133.md -->
-# F-133 · Informe del implementer (2026-12-15, segunda pasada) · T8 pendiente de F-143
+# F-133 · Informe del implementer (2026-12-15, segunda pasada; 2026-12-17, merge de dev y T8)
 
 Rama `feature/F-133-sin-contrato-lineas-a-sigrid`, worktree `../albaranes-F-133`. Rigor `critico`.
 Suites con `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-133\services\albaranes-comun`.
@@ -8,9 +8,13 @@ Suites con `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-133\services\a
 
 ## 0. Qué queda y por qué
 
-- **T8 (R21, R28, R29 con F-143)**: F-143 **no está en `dev`** (último `dev`: `86a66e13`). R21 y R29 ya estaban
-  fijados (pasada anterior); los tests de R28 enmendado (aprobar avisa y no bloquea) **no se escriben ni se
-  simulan** hasta que F-143 llegue a `dev` y se haga rebase. En `test_f133_ficha.py` queda un comentario que lo dice.
+- **Merge de `dev` (2026-12-17, `23dacd7a`)**, con F-137, F-141, F-142 y F-143 en `done`. Conflictos: el docstring
+  de `valoracion_directa.py` (lo de F-133 más el párrafo de F-143), la regla 25 de `ARCHITECTURE.md` (el bullet de
+  F-133, con la regla de F-143 para aprobar escrita entera), `BACKLOG.md` (regenerado) y `progress/current.md`: en
+  `dev` quedó **vacío** desde el merge de F-141 (`bac36903`, 667 líneas borradas, parece un accidente al resolver);
+  aquí se conserva el de la rama. **Para el líder**: revisar `current.md` de `dev`. `features.json`: F-133
+  `in_progress`, F-136 `blocked`, el resto como en `dev`. comun sin tocar por F-133 (sigue la 0.15.0 de `dev`).
+- **T8 hecha** (`d0237b0a`), caracterización sin código: §1 y §6.
 - **T11 (mutación)**: va en la pasada de campaña, tras el APPROVED (implementer.md). No lanzada.
 - **T13–T15**: MANUAL (§8). **T16**: `init.sh`, §7.
 
@@ -19,7 +23,7 @@ Suites con `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-133\services\a
 | Tarea | Estado | Commit |
 |---|---|---|
 | T0–T7 | hechas (pasada anterior; detalle en el historial de este fichero, `git log`) | `80a514fd`…`42000698` |
-| T8 | R21 y R29 hechas (`f1a3c408`); **R28 pendiente de F-143 en `dev`** | — |
+| T8 R21, R28 y R29 con la regla de F-143 (caracterización) | [x] | `f1a3c408`, `d0237b0a` |
 | T9 sv4 R27 (sin fila con importe ≠ 0 no hay valorado) | [x] | `9c406eb0` |
 | T20 sv4 R38 (`partida_para_nueva`, `partida_de`) | [x] | `aceabbe8` |
 | T17 sv6 extracción de `sinteticas_de_codigo` | [x] | `65833740` |
@@ -151,6 +155,15 @@ R17, R34 (T19) y R30 (T17) son caracterización: pasan a la primera, sin código
   `812 passed in 27.38s`; verificación de T18 `185 passed in 11.49s`. T19: `test_f133_reaplicar.py
   test_f106_reaplicar.py` ⇒ `33 passed in 7.58s`.
 - sv5 T21: verificación `34 passed in 5.11s`; suite entera `155 passed in 37.94s`.
+- Tras el merge de `dev` (2026-12-17): sv6 `841 passed in 55.57s`, sv5 `161 passed in 24.89s`.
+- T8 (caracterización con F-143, sin RED: pasan sin código de F-133; dos ajustes de fixture al escribirlos: las
+  filas se completan con `update_line_conciliacion` para que cuadren, y «guardar y aprobar» manda la cabecera sin
+  contrato, si no salta `ValoracionDeOtroContratoError` de F-115). Directa con 701 y 703 completadas, 702 sin importe
+  y una S12 sin cantidad a 0: `posiciones_sin_sigrid` ⇒ `[2, 4]`; aprobar del listado y «guardar y aprobar» ⇒
+  aprobado, alta pedida, `lineas_sin_sigrid == (2, 4)`; sin ninguna con importe ⇒ `AlbaranSinValorarError` sin
+  cambios; `va_a_sigrid` (la de sv9) ⇒ solo 11 y 13. Verificación: `test_f133_ficha.py test_f065_f1_aprobar.py
+  test_f106_aprobar.py test_f143_aprobar.py test_f143_aviso.py test_f143_js.py` ⇒ `130 passed in 92.88s`; sv9
+  `test_f143_alta.py test_f075_alta_directa.py` ⇒ `25 passed`; comun `test_f143_comun.py` ⇒ `31 passed`.
 
 ## 7. `bash harness/init.sh` (2026-12-15, HEAD `3f059e11`)
 
@@ -168,9 +181,6 @@ Hay que repetir `init.sh` con la máquina libre antes de cerrar.
 
 ## 8. MANUAL y externas pendientes (no ejecutadas)
 
-- **T8 (R28)**: cuando F-143 esté en `dev`: rebase de la rama y caracterización (directa con una fila sin importe y
-  una S12 sin cantidad: avisa según F-143, no bloquea, aprueba; R29: las sintéticas a 0 y esas filas no entran en
-  las líneas a registrar). Si algo falla, es de F-143 y se para.
 - **T11 (mutación)**: `python -m harness.mutacion --feature F-133` en la pasada de campaña, tras el APPROVED.
 - **T12 (azure-apps)**: commit `9847547` local en `C:\Users\pgris\PycharmProjects\azure-apps`, **sin push**. Para el
   humano: `git -C C:\Users\pgris\PycharmProjects\azure-apps pull` y después `git -C … push`.
@@ -179,7 +189,7 @@ Hay que repetir `init.sh` con la máquina libre antes de cerrar.
   no tocadas se sustituyen; `HA-25/F/12/XC2/F/P` con horas y fecha ⇒ S1, S2, S3, S4, S8 y S10 a 0 y a revisión;
   residuos con LER y 6 m³ ⇒ S12 con 1 contenedor; partida `02.14` en obra con `02.14n` ⇒ `02.14n` (directa y botón).
 - **T14 (humano)**: desde `infra/`: `.\deploy.ps1 -Only sv5`, `.\check_deploy.ps1`; luego `-Only sv6`, `-Only sv3` y
-  `-Only sv4`, uno a uno, **después de F-143**. Vuelta atrás: imágenes anteriores en orden inverso.
+  `-Only sv4`, uno a uno (F-143 ya está en `dev`). Vuelta atrás: imágenes anteriores en orden inverso.
 - **Evals (humano, de pago)**: `python -m evals.runner --con-llm --feature F-133` ⇒ `progress/evals_F-133.md`
   (aviso de rutas sensibles de `init.sh`; las reglas nuevas son deterministas, sin IA).
 - **T15 (humano, producción)**: «Valorar ahora» sin contrato en `70fe966a-…` y `25113baf-…`.
