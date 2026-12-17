@@ -1748,7 +1748,7 @@
     {
       "id": "F-137",
       "title": "Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa",
-      "status": "human_review",
+      "status": "done",
       "sdd": true,
       "rigor": "critico",
       "priority": 1,
@@ -1791,7 +1791,7 @@
     {
       "id": "F-141",
       "title": "Un contrato único por contrato de Sigrid (sin copias por albarán) y «Traer líneas contrato» con todas sus líneas",
-      "status": "human_review",
+      "status": "done",
       "spec_aprobada": "2026-12-15",
       "sdd": true,
       "rigor": "critico",
@@ -1808,7 +1808,7 @@
     {
       "id": "F-143",
       "title": "Una línea sin cantidad o sin importe no bloquea aprobar: se avisa (ficha, listado y alta) y sv9 registra el albarán sin ella",
-      "status": "human_review",
+      "status": "done",
       "sdd": true,
       "rigor": "critico",
       "priority": 0,
