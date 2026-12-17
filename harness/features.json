@@ -1819,7 +1819,7 @@
     {
       "id": "F-142",
       "title": "Alias de proveedor: si el proveedor leído no tiene contrato en la obra, la búsqueda del contrato en sv3 repite cada paso con su alias (empresa del grupo que factura) y el albarán pasa al alias",
-      "status": "human_review",
+      "status": "done",
       "sdd": true,
       "rigor": "critico",
       "priority": 0,
