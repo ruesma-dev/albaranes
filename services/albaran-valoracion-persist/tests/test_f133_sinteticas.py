@@ -309,3 +309,57 @@ def test_f133_t11_r33_s8_con_cero_minutos_cantidad_cero_y_factor_uno():
     _, filas = _construir(_blanca(1, notas_tiempo="INICIO DESCARGA 10:00 FIN DESCARGA 10:30"))
     s8 = _una(filas, "tiempo_exceso")
     assert (s8.cantidad_albaran, s8.cantidad_convertida, s8.factor_conversion) == (0.0, 0.0, 1.0)
+
+
+def test_f133_t11_r33_sinteticas_con_su_razon_y_la_unidad_casada():
+    """(T11) La razón corta del DTO va a ``ia_reasoning`` y la unidad es la de
+    su propia derivada: ``unidad_category_match`` siempre verdadero."""
+    _, filas = _construir(_blanca(1, notas_tiempo=NOTAS))
+    sinteticas = _sinteticas(filas)
+    assert sinteticas
+    for fila in sinteticas:
+        assert fila.ia_reasoning                      # la red de código trae la suya
+        assert fila.unidad_category_match is True
+    assert _una(filas, "tiempo_exceso").ia_reasoning == "Sintética sin contrato: importe a poner por el revisor"
+
+
+def test_f133_t11_alinear_deja_la_sintetica_huerfana_como_esta():
+    """(T11) Una sintética cuya blanca no está en la lista no se toca (ni
+    rompe): alinear solo copia de una blanca que exista."""
+    _, filas = _construir(_blanca(1, partida="01.02", notas_tiempo=NOTAS))
+    huerfanas = _sinteticas(filas)
+    antes = [(f.codigo_partida_final, f.partida_action) for f in huerfanas]
+    ValoracionDirectaBuilder.alinear_sinteticas(huerfanas)
+    assert [(f.codigo_partida_final, f.partida_action) for f in huerfanas] == antes
+
+
+def test_f133_t11_equivalente_una_derivada_siempre_es_verdadera():
+    """``derived_contrato_line_record is not None`` ⇔ ``derived_contrato_line_record``
+    en ``alinear_sinteticas``: ``DerivedContratoLineRecord`` es un dataclass sin
+    ``__bool__`` ni ``__len__``."""
+    from domain.models.valuation_records import DerivedContratoLineRecord
+
+    _, filas = _construir(_blanca(1, notas_tiempo=NOTAS))
+    derivada = _sinteticas(filas)[0].derived_contrato_line_record
+    assert isinstance(derivada, DerivedContratoLineRecord) and bool(derivada) is True
+    assert not hasattr(DerivedContratoLineRecord, "__bool__")
+    assert not hasattr(DerivedContratoLineRecord, "__len__")
+
+
+def test_f133_t11_equivalente_nunca_hay_cero_contenedores():
+    """``cantidad is None`` ⇔ ``not cantidad`` en la S12: el cálculo de
+    contenedores da ``None`` o un entero ≥ 1, nunca 0 (explícitos < 1 no
+    cuentan; el volumen redondea hacia arriba; la resta exige ≥ 1)."""
+    from application.services.residuos_container_calc import (
+        calcular_contenedores_residuos,
+    )
+
+    casos = [
+        {}, {"contenedores": 0.0}, {"contenedores": 0.4}, {"volumen_m3": 0.0}, {"volumen_m3": 0.01},
+        {"volumen_m3": 6.0}, {"contenedores_entregados": 1.0, "contenedores_retirados": 1.0},
+        {"contenedores_entregados": 2.0, "contenedores_retirados": 1.0},
+    ]
+    for campos in casos:
+        num = calcular_contenedores_residuos(contexto_linea=ContextoLinea(**campos),
+                                             contrato_lines=[]).num_contenedores
+        assert num is None or num >= 1, (campos, num)

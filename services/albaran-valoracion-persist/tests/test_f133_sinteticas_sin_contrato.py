@@ -417,3 +417,51 @@ def test_f133_t11_equivalente_el_indice_de_la_base_no_cuenta():
             contrato_lines=[], sinteticas=[])]
 
     assert con(0) == con(1) and con(0)
+
+
+def test_f133_t11_red_de_codigo_lee_la_descripcion_extendida():
+    dtos = _sint(_blanca(1, "HORMIGON", descripcion_extendida="HA-25/F/20/XC2"))
+    assert "INCREMENTO POR CONSISTENCIA FLUIDA" in _descripciones(dtos)
+
+
+def test_f133_t11_red_de_codigo_tarifa_solo_por_el_nombre():
+    """(R30, código extraído en T17) Con contrato, la consistencia se tarifa
+    por «CONSISTENCIA + nombre» y, si no, solo por el nombre."""
+    from application.services.valuation_builder import sinteticas_de_codigo
+    from domain.models.valuation_envelope import (
+        ContratoLineContextDto,
+        LineValuationDto,
+    )
+
+    blanca = _blanca(1, "HA-25/F/20/XC2")
+    linea = ContratoLineContextDto(contrato_line_id=77, codigo_contrato="C", descripcion="PLUS HORMIGON FLUIDA",
+                                   precio_unitario=4.5)
+    (s2,) = sinteticas_de_codigo(
+        bases=[(0, LineValuationDto(merge_line_id=1, match_method="no_match"))], albaran_by_id={1: blanca},
+        clasificacion=_sobre(blanca).context.clasificacion, contrato_lines=[linea], sinteticas=[])
+    assert (s2.matched_contrato_line_id, s2.precio_unitario_contrato_db, s2.match_method) == (77, 4.5, "semantic")
+
+
+def test_f133_t11_equivalente_una_tarifa_siempre_es_verdadera():
+    """``tarifa is not None`` ⇔ ``tarifa`` en ``_dto_red_codigo`` (log,
+    ``match_method``, precio y razón): la tarifa es un ``ContratoLineContextDto``
+    (pydantic) sin ``__bool__`` ni ``__len__``."""
+    from domain.models.valuation_envelope import ContratoLineContextDto
+
+    tarifa = ContratoLineContextDto(contrato_line_id=1, codigo_contrato="C")
+    assert bool(tarifa) is True
+    assert not hasattr(ContratoLineContextDto, "__bool__") and not hasattr(ContratoLineContextDto, "__len__")
+
+
+def test_f133_t11_equivalente_una_designacion_siempre_es_verdadera():
+    """``desig is not None`` ⇔ ``desig`` en la red de código:
+    ``DesignacionHormigon`` es un dataclass congelado sin ``__bool__`` ni
+    ``__len__``."""
+    from application.services.designacion_hormigon import (
+        DesignacionHormigon,
+        parsear_designacion_hormigon,
+    )
+
+    desig = parsear_designacion_hormigon("HA-25/B/20/XC2")
+    assert isinstance(desig, DesignacionHormigon) and bool(desig) is True
+    assert not hasattr(DesignacionHormigon, "__bool__") and not hasattr(DesignacionHormigon, "__len__")
