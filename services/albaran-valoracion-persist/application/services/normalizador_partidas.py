@@ -30,6 +30,14 @@ con su cod y ``anotar`` deja ``partida_equivalente:<leída>><cod>`` a revisión
 (no bloqueante) en vez de ``partida_fuera_de_lista``; con dos o más, el sobre no
 cambia, va ``partida_fuera_de_lista`` como siempre y, además,
 ``partida_equivalente_ambigua:<c1>,<c2>…`` (a lo sumo 5 cods, ``,+N`` si hay más).
+
+(F-137 R11) En la obra de postventa (``es_obra_postventa``: la obra canonizada
+es ``OBRA_POSTVENTA``) cada lectura se resuelve con
+``ruesma_comun.sigrid.resolver_partida_postventa``: la hoja de la obra reparada
+por la clave de su cod (``593.B`` ⇒ ``0593B``) o, si no, por un código de obra
+en su descripción. En cualquier otra obra, VAR incluida, con
+``resolver_partida_obra``. El rastro y la revisión son los mismos (R12) y, sin
+lista, se degrada igual (R13).
 """
 from __future__ import annotations
 
@@ -39,11 +47,13 @@ from dataclasses import dataclass, field
 from domain.models.valuation_envelope import ValuationEnvelope
 from domain.models.valuation_records import LineValuationRecord, ValuationHeaderRecord
 from domain.ports.partidas_obra_port import PartidasObraPort
+from ruesma_comun.obras import es_obra_postventa
 from ruesma_comun.sigrid import (
     ResolucionPartida,
     equivalentes_partida,
     normalizar_partida,
     resolver_partida_obra,
+    resolver_partida_postventa,
 )
 
 logger = logging.getLogger(__name__)
@@ -142,13 +152,15 @@ class NormalizadorPartidas:
                 "sin lista de la obra (consulta fallida o truncada, o 0 hojas)",
             )
 
+        # (F-137 R11) La obra de postventa busca la hoja de la obra reparada.
+        resolver = resolver_partida_postventa if es_obra_postventa(obra_limpia) else resolver_partida_obra
         por_linea: dict[int, ResolucionPartida] = {}
         equivalencias: dict[int, tuple[str, ...]] = {}
         nuevas: dict[int, str | None] = {}  # posición ⇒ código de la lista
         for posicion, linea in enumerate(envelope.context.lineas_albaran):
             if not self._es_lectura(linea.codigo_partida_albaran):
                 continue
-            resolucion = resolver_partida_obra(lista, linea.codigo_partida_albaran, self._alm)
+            resolucion = resolver(lista, linea.codigo_partida_albaran, self._alm)
             por_linea[linea.merge_line_id] = resolucion
             if resolucion.cambia:
                 nuevas[posicion] = resolucion.codigo

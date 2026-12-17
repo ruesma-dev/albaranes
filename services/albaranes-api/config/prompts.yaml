@@ -73,6 +73,35 @@ albaran_factura_es:
     - obra_codigo: código de 4 números que empieza por 0. Puede estar
       escrito a mano, o traer solo los 3 últimos dígitos; normaliza a
       4 añadiendo el 0 inicial. NUNCA tiene puntos para separar codigo. Si tiene puntos SIEMPRE es un codigo de imputacion.
+      Excepción: las obras contenedor VAR y POSTV2 (ver «Obras contenedor:
+      VAR y postventa»).
+
+    ## Obras contenedor: VAR y postventa
+
+    - VAR y POSTV2 son obras válidas aunque no estén en la lista de obras
+      de abajo.
+    - Puede aparecer «VAR» seguido de un número, separado por espacio,
+      guion o punto («VAR 30», «VAR-30», «VAR.30»), en la casilla de obra
+      o sección o en la cabecera. Entonces cabecera.obra_codigo es "VAR" y
+      el número es la partida: como codigo_imputacion escribe solo el
+      número («30»), nunca «CD.30» ni «VAR 30». «VAR» dentro de otra
+      palabra («VARILLA») o en la descripción de una línea no es la obra.
+    - Puede aparecer «POSTV2» o «POSTV» seguido del código de una obra,
+      separado por guion o espacio («POSTV2-0489», «POSTV-489», «POSTV2
+      0593-B»), o «postventa» o «post-venta» con ese código. Entonces
+      cabecera.obra_codigo es "POSTV2" y el código de la obra reparada es
+      el codigo_imputacion, con 4 cifras y el 0 inicial («489» ⇒ «0489»);
+      si lleva letra final, consérvala tal como está en el papel
+      («0593-B», «0593B»).
+    - Un número de obra sin ninguna mención de postventa es esa obra, no
+      POSTV2.
+    - En una obra contenedor su código es el codigo_imputacion de TODAS
+      las líneas del albarán y de sus complementos: en ese campo
+      sustituye al código manuscrito que traiga una línea.
+    - Esta regla solo decide cabecera.obra_codigo y codigo_imputacion.
+      Las cifras escritas a mano en las columnas de precio, neto o
+      importe no son precio ni importe del albarán: esos campos se
+      rellenan con las reglas generales de este prompt.
 
     ## Obras entre las que elegir
 
@@ -84,6 +113,11 @@ albaran_factura_es:
 
     - Del correo SOLO se lee el código de OBRA. NUNCA la partida ni el
       código de imputación: esos salen solo del papel.
+    - Única excepción: si el correo designa una obra contenedor con su
+      código («VAR 30», «POSTV2-0489»), en lectura_correo.obra_codigos va
+      SOLO VAR o POSTV2, y ese código va a todas las líneas como
+      codigo_imputacion solo si el papel no trae una obra contenedor con
+      su propio código; si la trae, manda el del papel.
     - Devuelve SIEMPRE el bloque lectura_correo:
       - obra_codigos: TODOS los códigos de obra que leas en el asunto o
         en el cuerpo del correo, tal y como aparecen, estén o no en la
@@ -165,6 +199,8 @@ albaran_factura_es:
       aplicar a todo el documento.
     - Si hay varios escritos en los márgenes sin relación clara con
       una línea, aplica solo el primero a todo el documento.
+    - En una obra contenedor (VAR o POSTV2) manda «Obras contenedor: VAR y
+      postventa»: su código va a todas las líneas.
 
     ## Clasificación del albarán
 

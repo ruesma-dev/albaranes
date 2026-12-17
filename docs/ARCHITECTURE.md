@@ -1132,6 +1132,45 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
       nota; si el nuevo sigue sin contrato y tiene alias, se vuelve a aplicar.
     - Sin alias en la resolución sin CIF (por nombre, reglas 17 y 24) ni en
       el combo de la ficha.
+31. **Obras contenedor: VAR y postventa** (F-137, dic 2026; regla del humano: «VAR
+    30» en «Sección/Obra» es la obra VAR e «imputar a la partida 30 todo. Es como
+    las obras de postventa»). Spec: `specs/F-137-obra-var-postventa-partida/`.
+    - **IA1 interpreta** (sección «Obras contenedor: VAR y postventa» del task de
+      `albaran_factura_es`, que fase 2 recibe por `{prompt_fase_1}`): «VAR 30»,
+      «VAR-30» o «VAR.30» en la casilla de obra o sección o en la cabecera ⇒ obra
+      `VAR` y partida `30` (solo el número). «POSTV2-0489», «POSTV-489», «POSTV2
+      0593-B» o «postventa» con un código de obra ⇒ obra `POSTV2` y
+      `codigo_imputacion` = la obra reparada a 4 cifras, con la letra final como
+      esté escrita. Un número de obra sin mención de postventa es esa obra.
+    - **D3 = b**: en una obra contenedor su código va a **todas** las líneas, también
+      a las que traen un código manuscrito propio y a los complementos. La sección
+      de imputación manuscrita remite a esta regla con una sola frase.
+    - **Correo (D4 = a)**: una obra contenedor con su código en el correo va a
+      `lectura_correo.obra_codigos` solo como `VAR`/`POSTV2` (el resolver de F-048
+      la sella como cualquier obra, `correo_unico`); su código va a las líneas
+      solo si el papel no trae una obra contenedor con el suyo. «Nunca la
+      partida» del correo sigue, con esta única excepción.
+    - **La partida de postventa** (`ruesma_comun/sigrid/postventa.py`, la aplica
+      sv6 en `NormalizadorPartidas` cuando `es_obra_postventa(obra)`):
+      `resolver_partida_postventa` = `resolver_partida_obra` (F-076) y, si no
+      casa, la hoja cuyo **cod** tiene la misma `clave_obra_reparada` (`593.B` ≡
+      `0593B`, `489` ≡ `0489`) y, si no hay, la hoja cuya `descripcion` cita un
+      código de obra con esa clave (D7: sin revisión). Dos o más ⇒ `ambigua`;
+      nunca por prefijo (`0593` ≠ `0593B`). Mismo rastro que F-076/F-117, sin
+      motivos nuevos; sin lista, `partidas_obra_no_disponibles`. En Sigrid el
+      código de la obra reparada está en el cod de la hoja (medido el
+      2026-12-11), no en la descripción.
+    - **Lo que no cambia**: VAR no necesita código (`30` casa exacta con la hoja
+      `CD.30`, que sv4 pinta así); sv3 normaliza el código como siempre
+      (`0593-B` ⇒ `0593.B`) y sella la obra con F-070; la lista de obras de IA1
+      sigue sin VAR/POSTV2; sv5, sv4, sv9 y los schemas, igual. Sin código, las
+      líneas van a almacén como hoy; con código no encontrado, a revisión
+      (`partida_fuera_de_lista`), nunca a almacén. Los literales `VAR`/`POSTV2`
+      siguen solo en `ruesma_comun/obras/codigo.py` (`OBRA_VARIOS`,
+      `OBRA_POSTVENTA`, F-070 R5).
+    - **Nota para F-049** (pendiente): su §9 de `azure-apps/albaranes.md` excluye
+      VAR y POSTV de la lista de partidas en el prompt. Quien la retome debe
+      conservar estas obras (F-070, F-137).
 
 ## Acceso a datos y sistemas externos
 
