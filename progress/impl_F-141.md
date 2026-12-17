@@ -133,13 +133,8 @@ tiene en T13). Tres expectativas mías erróneas se corrigieron tras la primera 
 
 ## Verificación (resultado real)
 
-- comun: f141 + f117/f111/f115 → 118 passed.
-- sv3: suite completa **1665 passed** (tras T14). `test_f141_modelo.py` 27, `test_f141_unificacion.py` 26.
-- sv5: suite completa **154 passed**; raíz `tests/test_f084_contratos.py` **93 passed**.
-- sv4: suite completa **2600 passed** (2599 + el test de F-065 R23 corregido, 33/33 en su fichero).
-  `test_f141_lineas_contrato.py` 35, `test_f141_js.py` 3 (con node).
-- sv6 (R34, sin cambios): `test_f078_relleno.py` + `test_f106_reaplicar.py` → **53 passed**.
-- `PYTHONPATH=…/albaranes-comun bash harness/init.sh`: **exit 0** (detalle en «Evidencias»).
+Primera entrega (2026-12-15): `init.sh` exit 0 (sv3 1665, sv4 2600, sv5 154 passed; sv6 R34 53 passed). Las cifras
+vigentes, tras la corrección y la campaña, en «Evidencias».
 
 ## Verificaciones MANUAL pendientes (comandos exactos; nada ejecutado)
 
@@ -181,40 +176,45 @@ en sv3, con PYTHONPATH a comun). Trazas completas en el scratchpad, `red/H1.txt`
   vínculo. RED: los dos tests fallaban porque la línea no existía. En sv4, `test_f115_r12_contrato_compartido_sin_vinculo_ni_copia_ya_no_se_ve`
   cubre el caso de forma explícita: la ficha no lista el contrato ni ofrece líneas (R16).
 - **H4, segunda parte** (`98acd07a`; «H4: enlazar huérfanos (humano 2026-12-16)»): `planificar(…, huerfanos=)`
-  vincula cada huérfano al canónico de su código + CIF + obra (CIF sin espacios y en mayúsculas, obra con
-  `normalizar_codigo_obra`, como sv3 al buscar en Sigrid). Sin canónico o con varios no se vincula: el script
-  cuenta («huérfanos sin contrato canónico» / «con varios canónicos») y lista `doc (código)` y los ids candidatos,
-  sin importes. Esos vínculos van en `plan.vinculos`: entran en `f141_respaldo_vinculos_nuevos` y `--restaurar` los
-  quita. Control (6) de R29: tras aplicar, los documentos sin su contrato son justo los no vinculables (que los
-  vinculados lo estén ya lo exige el 5). RED (`-k h4`): `8 failed, 2 passed` (`ImportError: cannot import name
-  'Huerfano'`; `{'document_id': 'doc-huerfano', 'contrato_id': 3} in [...]`; `'  huérfanos sin contrato canónico: 1'
-  in 'ANTES…'`; el recuento DESPUÉS seguía en 1); las 2 que pasaban, restaurar e idempotencia, no podían fallar
-  sin enlace. GREEN: 46 passed. En sv4, `test_f141_h4_el_huerfano_enlazado_por_la_migracion_ve_su_contrato` (el
-  estado que deja el script ⇒ la ficha lista el contrato y sus líneas; no hay RED: la lectura por vínculo ya
-  existía). Spec: R25, R29 y `design.md` §6 enmendados (149/150 y 250/250).
+  vincula cada huérfano al canónico de su código + CIF + obra (normalizados como sv3); sin canónico o con varios,
+  no: se cuenta y se lista `doc (código)` sin importes. Van en `plan.vinculos` (respaldo y `--restaurar`). Control
+  (6) de R29: tras aplicar, solo quedan sin su contrato los no vinculables. RED (`-k h4`): `8 failed, 2 passed`
+  (`ImportError: cannot import name 'Huerfano'`, el vínculo que faltaba, el recuento DESPUÉS en 1); GREEN 46 passed.
+  sv4: `test_f141_h4_el_huerfano_enlazado_por_la_migracion_ve_su_contrato` (sin RED: la lectura por vínculo ya
+  existía). Spec: R25, R29 y `design.md` §6 enmendados.
 - **H6** (`3e58445e`): `--host <PG_HOST>` en las órdenes de T20 y T24 de `tasks.md`; `current.md` sin el párrafo
   de `spec_ready` y con las verificaciones MANUAL.
 - **H8**: sin cambiar. Alinear el fallback local de sv4 con el orden de sv3 no es una línea (son dos consultas y
   `MAX(id)` pasa a `ORDER BY … LIMIT 1`), y H1 ya reapunta en la migración cualquier vínculo a una copia no
   canónica. **H7, H9 y H10**: notas, sin cambios.
 
+## Pasada de campaña (2026-12-16/17, tras el APPROVED de la pasada 2)
+
+- **T16** (`ac655327`): `python -m harness.mutacion --feature F-141` sobre `1e84894`, 4 workers: 123 de 204 candidatos
+  (nivel `critico`), **85 muertos, 38 supervivientes, 0 timeouts**, 5791,7 s. Cada superviviente se reprodujo a mano
+  antes de tocar nada (mutante aplicado, suite ENTERA del servicio sin el test nuevo en verde, restaurado). **37
+  muertos con tests nuevos** (sv3 `test_f141_mutacion.py` 23, sv4 `test_f141_mutacion.py` 9, uno en sv5 y uno en
+  comun), cada uno con código 1 con su mutante; **sin tocar código de producción** (RM6). **1 equivalente** (el 28,
+  `sys.path.insert(0 → 1)`), con demostración ejecutable: necesita la **aceptación escrita del humano**. Fila en el
+  inventario de F-039 (`cb5456bc`; la exige `test_f039_r2`, rojo en la 1.ª init; va tras F-110, lejos de F-142).
+- **O1** (`1e848949`): el motor SQLite de los tests de sv3 lleva DDL transaccional (receta de SQLAlchemy para
+  pysqlite), como PostgreSQL: `test_f141_o1_dry_run_no_deja_respaldo` (RED: `--recuentos` listaba las
+  `f141_respaldo_*` tras el dry-run; GREEN). El script no cambia. **O2**: pasos 1–6 en `design.md` §6.
+
 ## Evidencias
 
-`PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-141\services\albaranes-comun bash harness/init.sh` tras la
-corrección (2026-12-16, HEAD `98acd07a`): **exit 1 solo por la suite raíz**, que paró con `-x` en el test de tiempo
-`test_f059_r9_timeout_mata_el_arbol_y_no_es_rojo` (`assert not _vivo(nieto)`, máquina cargada). Lanzado aparte,
-`tests/test_f059_ejecucion.py`: **98 passed**; y la raíz entera sin ese test: **3750 passed, 46 skipped, 1 deselected**.
+Pasada de campaña: `PYTHONPATH=…\albaranes-comun bash harness/init.sh` tras T16 (2026-12-17): **exit 1 solo
+por la raíz**, que paró con `-x` en el test de tiempo `test_f059_r9_timeout_mata_el_arbol_y_no_es_rojo` (máquina
+cargada). Aparte: `tests/test_f059_ejecucion.py` **98 passed**; la raíz sin él, **3750 passed, 46 skipped, 1 deselected**.
 
 | Evidencia | Valor medido |
 |---|---|
-| Tests ejecutados | raíz 3750 passed + 46 skipped (46 min 37 s, aparte) y f059 98 passed; sv3 1685 passed (3 min 12 s); sv4 2602 passed, 1 warning (12 min 1 s); sv1, sv2, sv5, sv6, sv9 y comun en verde por caché (sin cambios desde su verde del 2026-12-16). 0 fallos de F-141 |
-| Cobertura de líneas cambiadas | `[OK] PUERTA COBERTURA: 92.9% de 676 líneas cambiadas cubiertas (628/676, umbral 90% (del nivel critico)…)` |
-| Tamaño | `[OK] PUERTA TAMAÑO: … (requirements 149/150, design 250/250, impl 218/220, review 140/140)`; 220/220 tras cerrar «Evidencias» |
+| Tests ejecutados | raíz 3750 passed + 46 skipped (35 min 29 s, aparte) y f059 98 passed; sv1 514, sv2 586, sv3 1709, sv4 2611, sv5 155, sv6 706, sv9 1219 y comun 1497 passed (5 skipped): medidos en la pasada anterior del mismo día, en verde por caché en la última. 0 fallos de F-141 |
+| Cobertura de líneas cambiadas | `[OK] PUERTA COBERTURA: 96.3% de 676 líneas cambiadas cubiertas (651/676, umbral 90% (del nivel critico)…)` |
+| Tamaño | `[OK] PUERTA TAMAÑO: … (requirements 149/150, design 250/250, impl 218/220, review 109/140)` |
 | Carril / rutas sensibles | `PUERTA CARRIL: N/A (nivel critico)` · `PUERTA RUTAS SENSIBLES [evals]: N/A` |
 | Capa e2e | `[OK] CAPA E2E: N/A (ningún servicio declara el bloque e2e)` |
-| Mutantes | **No lanzada todavía** (T16): según `implementer.md` va en la pasada de campaña, tras el APPROVED del reviewer: `python -m harness.mutacion --feature F-141` → `progress/mutacion_F-141.md`, con análisis de cada superviviente (nivel `critico`: 0 supervivientes sin justificar) |
+| Mutantes | 299 generados, 123 evaluados (muestreo `critico`), 85 muertos, **38 supervivientes: 37 muertos con tests nuevos y 1 equivalente** (aceptación del humano pendiente); 0 timeouts; 4 workers; 5791,7 s. `progress/mutacion_F-141.md` |
 
-Avisos de init (no bloquean, no son de F-141): features `blocked` (F-136 en esta rama, decisión 1), 1565
-avisos de ruff de deuda previa (los ficheros nuevos de F-141 suman ~33 de estilo: orden de imports, `noqa`
-sobrantes, concatenación implícita; no los toqué para no invalidar esta pasada de init), servicio `infra` sin
-tests y marcas `[ADAPTAR]` de F-034/F-035.
+Avisos de init (no bloquean, ajenos a F-141): features `blocked` (F-136 en esta rama), deuda de ruff (los ficheros
+de F-141 suman ~33 avisos de estilo), `infra` sin tests y marcas `[ADAPTAR]` de F-034/F-035.
