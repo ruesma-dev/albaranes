@@ -79,7 +79,7 @@ def test_f075_r3_con_contrato_con_lineas_como_hoy_sin_leer_importes():
     assert repo.pedidos == []
 
 
-def test_f075_r4_sin_importes_no_publica(caplog):
+def test_f133_r1_sin_importes_publica_y_sin_lineas_no(caplog):
     """F-133 R1 sustituye a F-075 R4: sin importes y con líneas leídas SÍ
     publica, con contrato nulo; el SKIP queda para el merge sin líneas (R2)."""
     repo, trigger = _Repo(importes=[None, None]), _Trigger()

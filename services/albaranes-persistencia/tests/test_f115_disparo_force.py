@@ -56,7 +56,7 @@ def test_f115_r7_force_sin_contrato_con_importes_publica_sin_contrato():
     assert _disparar(_Repo(importes=[12.5]), force=True) == [(DOC, None, True)]
 
 
-def test_f115_r7_sin_force_sin_importes_sigue_el_skip_de_f075():
+def test_f133_r1_sin_force_sin_importes_publica_y_sin_lineas_salta():
     """F-133 R1 sustituye a F-075 R4: sin ``force`` y sin importes ya no hay
     SKIP si hay líneas leídas; solo sin ninguna línea (F-133 R2)."""
     assert _disparar(_Repo(importes=[None]), force=False) == [(DOC, None, False)]

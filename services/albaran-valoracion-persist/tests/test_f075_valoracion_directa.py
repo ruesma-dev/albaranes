@@ -210,7 +210,7 @@ def test_f075_r7_sin_sinteticas_ni_ia():
 # ------------------------------------------------------------------ #
 # R8 · sustituido por F-133 R6 y R14: sin importes SÍ aplica; sin líneas, no
 # ------------------------------------------------------------------ #
-def test_f075_r8_sin_ningun_importe_no_aplica():
+def test_f133_r6_sin_ningun_importe_aplica_y_sin_lineas_no():
     """F-133 R6 sustituye a F-075 R8: sin ningún importe la valoración directa
     aplica igual. F-133 R14: solo un sobre sin líneas se queda fuera."""
     assert ValoracionDirectaBuilder.aplica(_sobre(_linea(1), _linea(2))) is True
@@ -319,7 +319,7 @@ def test_f075_pipeline_no_contract_parcial_queda_valorada():
     assert esta_valorado(cabecera.status, [l.importe_calculado for l in lineas]) is True
 
 
-def test_f075_pipeline_r8_no_contract_sin_importes_persiste_la_cabecera_vacia():
+def test_f133_r6_r14_pipeline_sin_importes_persiste_la_directa_y_sin_lineas_la_cabecera_vacia():
     """F-133 R6 y R14 sustituyen a F-075 R8: sin importes se persiste la
     valoración directa (una fila sin importe por línea); la cabecera vacía
     queda solo para el sobre sin líneas."""
