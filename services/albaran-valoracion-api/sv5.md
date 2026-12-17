@@ -51,6 +51,13 @@ discriminar dentro de la misma categoría.
 
 ---
 
+**F-141 (contrato único).** El contrato del contexto es el **del documento**
+con el código seleccionado (`ruesma_comun.contratos.contrato_del_documento`:
+vínculos de `albaran_documento_contratos` y, hasta la fase 3, copias); si el
+documento no tiene ninguno con ese código (override), el de mayor `id` de ese
+código con el CIF y la obra del documento. Las líneas con `baja_en_sigrid_utc`
+no llegan a la IA.
+
 ## 3. Lugar dentro del ecosistema (6 microservicios)
 
 ```

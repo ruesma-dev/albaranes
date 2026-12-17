@@ -55,6 +55,7 @@ from domain.models.review_models import (
 )
 from domain.ports.contrato_refetch_port import ContratoRefetchClient
 from domain.services.fecha_albaran import fecha_para_ver
+from domain.services.lineas_contrato import LineasContratoNoResueltas
 from domain.ports.orchestrator_port import OrchestratorClient
 from infrastructure.database.proveedor_alias_repository import ProveedorAliasRepository
 from infrastructure.database.review_repository import AlbaranReviewRepository
@@ -2060,6 +2061,14 @@ def build_app(settings: Settings) -> FastAPI:
         if request.url.path.startswith("/api/"):
             return JSONResponse(status_code=409, content={"detail": exc.aviso})
         return _a_la_ficha(exc.document_id, exc.aviso)
+
+    @app.exception_handler(LineasContratoNoResueltas)
+    async def lineas_contrato_handler(
+        _: Request, exc: LineasContratoNoResueltas,
+    ) -> JSONResponse:
+        """(F-141 R19) Alguna línea pedida no es del contrato del albarán:
+        400 con sus ids; nada cambió (ni fila ni «Deshacer»)."""
+        return JSONResponse(status_code=400, content={"detail": exc.aviso})
 
     @app.exception_handler(FechaAlbaranNoValidaError)
     @app.exception_handler(NumeroAlbaranNoValidoError)

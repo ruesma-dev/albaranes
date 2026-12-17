@@ -93,7 +93,9 @@ class _RepoMem:
         lineas = [ln for ln in self.notas.splitlines() if not ln.strip().startswith(prefijo)]
         self.notas = "\n".join(lineas).strip() or None
 
-    def replace_contratos(self, *, document_id, contratos):
+    # (F-141 R3) El servicio guarda con ``upsert_contratos`` (contrato único y
+    # vínculo), ya no con el alias ``replace_contratos``.
+    def upsert_contratos(self, *, document_id, contratos, desde_cache=False):
         for c in contratos:
             self.filas.append((document_id, c.codigo_contrato, c.cif_proveedor, c.codigo_obra))
 
@@ -325,6 +327,12 @@ def repo_sqlite(tmp_path):
         con.execute(text(
             "CREATE TABLE albaran_contratos_merge (id INTEGER PRIMARY KEY, document_id TEXT, "
             "codigo_contrato TEXT, cif_proveedor TEXT, codigo_obra TEXT)"
+        ))
+        # (F-141 R10, R11) «Los contratos del documento» se leen en comun:
+        # vínculos ∪ copias con su document_id. Aquí solo hay copias.
+        con.execute(text(
+            "CREATE TABLE albaran_documento_contratos (document_id TEXT, "
+            "contrato_id INTEGER, vinculado_at_utc TEXT)"
         ))
         con.execute(text(
             "INSERT INTO albaran_documents_merge VALUES "

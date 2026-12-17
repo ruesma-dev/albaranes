@@ -322,15 +322,23 @@ def test_f065_r23_sin_cantidad_o_con_cero_no_se_trae_nada(cantidad):
     assert foto(motor) == antes
 
 
-def test_f065_r23_una_linea_de_otro_contrato_se_ignora():
+def test_f065_r23_una_linea_de_otro_contrato_se_rechaza():
+    # (F-141 R19) Sustituye a «las ajenas se ignoran»: todo o nada, 400 con
+    # los ids (la excepción) y sin crear fila.
+    from domain.services.lineas_contrato import LineasContratoNoResueltas
+
     motor = construir()
     ejecutar(motor, "INSERT INTO albaran_contratos_merge (id, document_id, codigo_contrato, "
              "fetched_at_utc) VALUES (2, 'f065-doc-0000-0000-000000000999', 'OTRO', 't')")
     ejecutar(motor, "INSERT INTO albaran_contrato_lines_merge (id, contrato_id, "
              "codigo_contrato, precio_unitario, fetched_at_utc) VALUES (900, 2, 'OTRO', 1, 't')")
 
-    assert repositorio(motor).add_valuation_lines_from_contrato(
-        document_id=DOC, lineas=[(900, 1.0)]) == []
+    antes = foto(motor)
+    with pytest.raises(LineasContratoNoResueltas) as exc:
+        repositorio(motor).add_valuation_lines_from_contrato(
+            document_id=DOC, lineas=[(900, 1.0)])
+    assert exc.value.ids == [900]
+    assert foto(motor) == antes
 
 
 class _ServicioTraer:

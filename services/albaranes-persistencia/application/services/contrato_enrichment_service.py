@@ -83,8 +83,9 @@ class ContratoEnrichmentService:
          los que no hayan cambiado de versión).
       5. Para cada contrato: si el ``gra_rep_ide`` coincide con el
          previamente guardado, inyecta los paths en el DTO para que
-         ``replace_contratos`` los persista directamente.
-      6. ``replace_contratos`` (borra + inserta todo).
+         ``upsert_contratos`` los persista directamente.
+      6. ``upsert_contratos`` (F-141): un contrato por contrato de Sigrid,
+         actualizado en su sitio y vinculado al documento; nunca borra.
       7. Para los contratos donde el ``gra_rep_ide`` cambió o es nuevo,
          descarga el PDF de Sigrid y lo sube a SharePoint. Tras cada
          upload, actualiza los paths en BBDD vía
@@ -138,9 +139,9 @@ class ContratoEnrichmentService:
 
         Si ``force_refetch=False`` (por defecto): primero intenta hit
         en la caché por ``(codigo_obra, cif_proveedor, fecha_albaran)``
-        usando vigencia. Si lo encuentra, copia el contrato cacheado
-        directamente a ``albaran_contratos_merge`` y termina sin tocar
-        Sigrid.
+        usando vigencia. Si lo encuentra, vincula el documento a ese
+        contrato (lo crea con lo cacheado si aún no existe, F-141 R7) y
+        termina sin tocar Sigrid.
 
         Si ``force_refetch=True`` (botón "refrescar contrato" del
         front), siempre llama a Sigrid e ignora la caché para LECTURA,
@@ -463,23 +464,14 @@ class ContratoEnrichmentService:
                 and prev[1] is not None
             ):
                 # Reutilización: inyectamos paths previos en el DTO.
+                # (F-141 R4) ``dataclasses.replace`` conserva TODO lo demás,
+                # incluido el ``sigrid_ide``: antes se reconstruía el DTO a
+                # mano sin él y el contrato se guardaba como otro.
                 contratos_with_maybe_reused.append(
-                    ContratoEnrichmentResult(
-                        codigo_contrato=contrato.codigo_contrato,
-                        nombre_contrato=contrato.nombre_contrato,
-                        fecha_alta_contrato=contrato.fecha_alta_contrato,
-                        fecha_contrato=contrato.fecha_contrato,
-                        vigencia_desde=contrato.vigencia_desde,
-                        vigencia_hasta=contrato.vigencia_hasta,
-                        importe_total=contrato.importe_total,
-                        cif_proveedor=contrato.cif_proveedor,
-                        nombre_proveedor=contrato.nombre_proveedor,
-                        codigo_obra=contrato.codigo_obra,
-                        nombre_obra=contrato.nombre_obra,
-                        gra_rep_ide=contrato.gra_rep_ide,
+                    dataclasses.replace(
+                        contrato,
                         pdf_sharepoint_relative_path=prev[1],
                         pdf_sharepoint_web_url=prev[2],
-                        lines=contrato.lines,
                     )
                 )
                 reused_count += 1
@@ -530,11 +522,14 @@ class ContratoEnrichmentService:
             len(pending_pdf_indices),
         )
 
-        # Paso 6: replace atómico (con paths ya rellenos para reutilizados).
+        # Paso 6 (F-141): un contrato por contrato de Sigrid, vinculado al
+        # documento; la respuesta es completa (``desde_cache=False``), así que
+        # las líneas que ya no vienen se marcan de baja.
         try:
-            self._repository.replace_contratos(
+            self._repository.upsert_contratos(
                 document_id=merge_document_id,
                 contratos=contratos_with_maybe_reused,
+                desde_cache=False,
             )
         except Exception:
             logger.exception("%s ERROR guardando contratos.", _LOG_PREFIX)
@@ -1206,12 +1201,14 @@ class ContratoEnrichmentService:
         merge_document_id: str,
         cached: ContratoEnrichmentResult,
     ) -> ContratoEnrichmentResult | None:
-        """Hit: copia el contrato cacheado al merge con ``replace_contratos``
-        (reusa los paths del PDF si los tenía). ``None`` si falla."""
+        """Hit (F-141 R7): si el contrato ya existe, solo se vincula al
+        documento (la caché no pisa lo que trajo Sigrid); si no, se crea con
+        lo cacheado, paths del PDF incluidos. ``None`` si falla."""
         try:
-            self._repository.replace_contratos(
+            self._repository.upsert_contratos(
                 document_id=merge_document_id,
                 contratos=[cached],
+                desde_cache=True,
             )
         except Exception:
             logger.exception(

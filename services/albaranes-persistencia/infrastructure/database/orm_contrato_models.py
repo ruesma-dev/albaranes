@@ -7,6 +7,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    PrimaryKeyConstraint,
     String,
     Text,
     UniqueConstraint,
@@ -133,6 +134,10 @@ class AlbaranContratoLineMergeOrm(Base):
     codigo_partida = Column(String(64), nullable=True)
     descripcion_partida = Column(Text, nullable=True)
     fetched_at_utc = Column(String(64), nullable=False)
+    # (F-141, D9) Cuándo dejó de venir en la respuesta COMPLETA de Sigrid de
+    # su contrato. No se borra (las filas casadas la siguen necesitando): se
+    # marca y ni la ficha ni la IA la ofrecen. Vuelve a NULL si reaparece.
+    baja_en_sigrid_utc = Column(String(64), nullable=True)
 
     contrato = relationship(
         "AlbaranContratoMergeOrm",
@@ -148,4 +153,38 @@ class AlbaranContratoLineMergeOrm(Base):
             "ix_albaran_contrato_lines_merge_partida",
             "codigo_partida",
         ),
+    )
+
+
+class AlbaranDocumentoContratoOrm(Base):
+    """(F-141) Vínculo documento ↔ contrato: el albarán REFERENCIA el contrato.
+
+    Desde F-141 un contrato de Sigrid es una sola fila de
+    ``albaran_contratos_merge`` (identidad ``sigrid_ide`` o, sin él, código +
+    CIF + obra) y cada albarán que lo usa tiene aquí su vínculo. Borrar el
+    documento o el contrato borra el vínculo (``CASCADE``); borrar o
+    reprocesar un albarán nunca borra el contrato ni sus líneas (R8).
+
+    La lectura «contratos del documento» vive en
+    ``ruesma_comun.contratos.del_documento`` (une vínculos y, hasta la fase
+    3, las copias con su ``document_id``).
+    """
+
+    __tablename__ = "albaran_documento_contratos"
+
+    document_id = Column(
+        String(64),
+        ForeignKey("albaran_documents_merge.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    contrato_id = Column(
+        Integer,
+        ForeignKey("albaran_contratos_merge.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    vinculado_at_utc = Column(String(64), nullable=False)
+
+    __table_args__ = (
+        PrimaryKeyConstraint("document_id", "contrato_id"),
+        Index("ix_albaran_documento_contratos_contrato", "contrato_id"),
     )

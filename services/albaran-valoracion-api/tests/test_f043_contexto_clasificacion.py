@@ -89,6 +89,7 @@ _DDL = (
     """
     CREATE TABLE albaran_contratos_merge (
         id                            INTEGER PRIMARY KEY,
+        document_id                   TEXT,
         codigo_contrato               TEXT,
         nombre_contrato               TEXT,
         cif_proveedor                 TEXT,
@@ -110,7 +111,17 @@ _DDL = (
         descripcion_linea TEXT,
         unidad_medida     TEXT,
         precio_unitario   REAL,
-        codigo_partida    TEXT
+        codigo_partida    TEXT,
+        baja_en_sigrid_utc TEXT
+    )
+    """,
+    # (F-141 R21, R22) sv5 toma el contrato del documento (vínculos y copias,
+    # en comun) y no lee las líneas de baja.
+    """
+    CREATE TABLE albaran_documento_contratos (
+        document_id       TEXT,
+        contrato_id       INTEGER,
+        vinculado_at_utc  TEXT
     )
     """,
 )

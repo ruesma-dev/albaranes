@@ -602,7 +602,9 @@ _TRAER = """
 
 @con_node
 def test_f098_traer_lineas_contrato_busca_por_el_completo(tmp_path):
-    casos = _ejecutar_dom(tmp_path, ["parseNumEs", "lineasATraer", "wireTraerContrato"], _TRAER, """
+    # (F-141 R15) El filtro del panel va por ``textoBusquedaLinea``.
+    casos = _ejecutar_dom(tmp_path, ["parseNumEs", "lineasATraer", "_normLine", "textoBusquedaLinea",
+                                     "wireTraerContrato"], _TRAER, """
         btn.dispatchEvent(new Event("click"));
         const todas = visibles();
         const r = {};

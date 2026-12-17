@@ -36,6 +36,17 @@ responsabilidades:
 
 ---
 
+**F-141 (contrato único).** La ficha lee los contratos del documento por
+`ruesma_comun.contratos` (vínculos de `albaran_documento_contratos` y, hasta la
+fase 3, las copias con su `document_id`) y ofrece en «Traer líneas contrato»,
+«Origen ✎» y el «+» TODAS las líneas vigentes del contrato del documento con el
+código seleccionado, en el orden de Sigrid y sin fusionar (sin las de
+`baja_en_sigrid_utc`). Etiqueta: partida · descripción · precio/unidad · Uds. ·
+Pdte. · nombre de partida. Una línea pedida que no es de ese contrato da 400
+con sus ids («Recarga la ficha y vuelve a elegirlas») y no cambia nada. Borrar
+un documento solo quita sus vínculos. La fila avisa si el precio de su línea de
+contrato cambió desde la valoración (no la toca).
+
 ## 2. Lugar dentro del ecosistema
 
 ```

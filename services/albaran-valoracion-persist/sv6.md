@@ -35,6 +35,14 @@ unidades y razones de revisión.
 
 ---
 
+**F-141: la escritura única de la migración.** `albaran_line_valuations` es de
+sv6, pero el script MANUAL de sv3 `scripts/unificar_contratos_f141.py` la
+escribe UNA vez: remapea `matched_contrato_line_id` de cada fila casada a la
+línea conservada con el mismo `ctrpro` (al unificar las copias de los contratos
+en `albaran_contratos_merge` / `albaran_contrato_lines_merge` y vincularlas en
+`albaran_documento_contratos`), sin tocar ninguna otra columna, y con
+respaldo para `--restaurar`. sv6 no cambia de código.
+
 ## 2. Lugar dentro del ecosistema (cierre del ciclo)
 
 ```

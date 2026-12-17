@@ -3,12 +3,13 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **142 features**, 94 abiertas y 48 terminadas. Por columna: 3 en Review, 5 en Blocked, 0 en In progress, 9 en Spec aprobada, 2 en To do, 75 en Backlog y 48 en Done.
+Resumen: **143 features**, 95 abiertas y 48 terminadas. Por columna: 4 en Review, 5 en Blocked, 0 en In progress, 9 en Spec aprobada, 2 en To do, 75 en Backlog y 48 en Done.
 
 ## Review
 
 | # | Feature | La tiene | Prioridad | Rigor | Rama |
 |---|---|---|---|---|---|
+| F-141 | Un contrato único por contrato de Sigrid (sin copias por albarán) y «Traer líneas contrato» con todas sus líneas | humano | 0 | critico | `feature/F-141-traer-lineas-contrato` |
 | F-143 | Una línea sin cantidad o sin importe no bloquea aprobar: se avisa (ficha, listado y alta) y sv9 registra el albarán sin ella | humano | 0 | critico | `feature/F-143-lineas-incompletas-no-bloquean` |
 | F-136 | Parche urgente de sv9: la búsqueda de «alta a mano» en Sigrid solo mira el mismo año, y un «Ya estaba en Sigrid» se reprocesa al volver a aprobar | humano | 1 | estandar | `feature/F-136-hotfix-duplicado-mismo-anio` |
 | F-137 | Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa | humano | 1 | critico | `feature/F-137-obra-var-postventa-partida` |
@@ -182,6 +183,12 @@ _Ninguna feature en implementación._
 | F-077 | Ficha: «Guardar y aprobar» guarda antes las filas con cambios, el panel del alta dice «Alta en curso…» hasta que responde sv9, tooltip del ⚠ de partida y motivos de línea visibles (sv4) | sin fecha | sin anotar | 35 | estandar |
 
 ## Detalle
+
+### F-141 · Un contrato único por contrato de Sigrid (sin copias por albarán) y «Traer líneas contrato» con todas sus líneas
+
+estado **en revisión humana** · spec aprobada el 2026-12-15 · prioridad 0 · rigor `critico` · SDD sí · rama `feature/F-141-traer-lineas-contrato`
+
+INCIDENCIA DE PRODUCCIÓN (2026-12-15, documento 4a917048-ab4a-432b-96e2-acb14e7b98e1, Grúas Sánchez nº 12781, obra 0726, contrato CTSB26/0844): «Traer líneas contrato» → «Incorporar» da HTTP 400. CAUSA (medida, solo lectura): sv3 guarda una copia del contrato por albarán (1.005 cabeceras y 31.046 líneas para 109 contratos y 2.897 líneas de Sigrid); la ficha ofrece las líneas del código en cualquier albarán y el alta exige las de este. DECISIÓN DEL HUMANO (2026-12-15): «las lineas del contrato son independientes del albaran»; opción (b), un contrato único como en Sigrid, dentro de la misma spec. ALCANCE: modelo único (una cabecera por ctr.ide o por código+CIF+obra, una línea por ctrpro, tabla de vínculos albaran_documento_contratos, bajas de Sigrid marcadas); sv3 refresca sin duplicar (resuelve también el fallo del PDF reutilizado, antigua D6/F-142); lectura compartida en comun; sv4 ofrece todas las líneas del contrato en el orden de Sigrid y valida «Incorporar», «Origen ✎» y «+»; sv5 lee el contrato del documento; migración MANUAL de las copias (script con dry-run, transaccional, con respaldo y recuentos de control) que reapunta las 678 filas casadas. Tres fases: código con lectura de los dos lados (despliegue sv3, sv5, sv4), migración, limpieza. Decisiones D3–D5 y D7–D13 en design §13. Spec: specs/F-141-traer-lineas-contrato/; resumen: progress/spec_F-141.md.
 
 ### F-143 · Una línea sin cantidad o sin importe no bloquea aprobar: se avisa (ficha, listado y alta) y sv9 registra el albarán sin ella
 

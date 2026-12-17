@@ -7,7 +7,11 @@ from typing import Any
 
 from sqlalchemy import text
 
-from ruesma_comun.contratos import ClasificacionAlbaran
+from ruesma_comun.contratos import (
+    ClasificacionAlbaran,
+    contrato_del_documento,
+    contrato_es_del_albaran,
+)
 
 from domain.ports.valuation_context_repository import (
     RawAlbaranLine,
@@ -183,6 +187,9 @@ _SQL_ALBARAN_LINES = text(
 )
 
 
+# (F-141) Ya no la usa ``load_context``: la conservan los evals de sv5
+# (``evals/procesos/sv5_documentos.py``) y ``tests/test_f084_contratos.py``,
+# que la leen del fuente. sv5 toma el contrato DEL DOCUMENTO (R21).
 _SQL_CONTRATO_HEADER = text(
     """
     SELECT
@@ -203,6 +210,39 @@ _SQL_CONTRATO_HEADER = text(
     """
 )
 
+# (F-141 R21, D12 = a) La cabecera del contrato del documento, por su id
+# (``ruesma_comun.contratos.contrato_del_documento``: vínculos y, hasta la
+# fase 3, las copias con su document_id).
+_SQL_CONTRATO_HEADER_DEL_DOCUMENTO = text(
+    """
+    SELECT
+        id,
+        codigo_contrato,
+        nombre_contrato,
+        cif_proveedor,
+        nombre_proveedor,
+        codigo_obra,
+        nombre_obra,
+        pdf_sharepoint_relative_path,
+        pdf_sharepoint_web_url,
+        md_sharepoint_relative_path
+    FROM albaran_contratos_merge
+    WHERE id = :contrato_id
+    """
+)
+
+# (F-141 R21) Respaldo del override: el documento no tiene contrato con ese
+# código. Los de ese código, del más nuevo al más viejo; se queda el primero
+# que es del proveedor y la obra del documento (``contrato_es_del_albaran``).
+_SQL_CONTRATOS_DEL_CODIGO = text(
+    """
+    SELECT id, cif_proveedor, codigo_obra
+    FROM albaran_contratos_merge
+    WHERE codigo_contrato = :codigo_contrato
+    ORDER BY id DESC
+    """
+)
+
 _SQL_CONTRATO_LINES = text(
     """
     SELECT
@@ -215,6 +255,7 @@ _SQL_CONTRATO_LINES = text(
         cl.codigo_partida    AS codigo_partida
     FROM albaran_contrato_lines_merge cl
     WHERE cl.contrato_id = :contrato_id
+      AND cl.baja_en_sigrid_utc IS NULL  -- (F-141 R22) las de baja, no
     ORDER BY cl.linea NULLS LAST, cl.id
     """
 )
@@ -275,13 +316,20 @@ class SqlAlchemyValuationContextRepository(ValuationContextRepository):
                     clasificacion=clasificacion,
                 )
 
-            # La cabecera del contrato se busca por CODIGO (no por
-            # document_id): es unica por sigrid_ide y su document_id es el
-            # del ultimo albaran enriquecido, asi que los albaranes que
-            # COMPARTEN contrato no la encontraban por document_id.
-            contrato_row = session.execute(
-                _SQL_CONTRATO_HEADER,
-                {"codigo_contrato": codigo_contrato},
+            # (F-141 R21) El contrato DEL DOCUMENTO con ese código; si no
+            # tiene (override), el más nuevo de ese código del proveedor y la
+            # obra del documento. Antes: el más nuevo del código, de quien
+            # fuera (copia de otro albarán u otro proveedor).
+            contrato_id = contrato_del_documento(
+                session, document_id, codigo_contrato,
+            )
+            if contrato_id is None:
+                contrato_id = self._contrato_del_proveedor_y_obra(
+                    session, codigo_contrato, header_row,
+                )
+            contrato_row = None if contrato_id is None else session.execute(
+                _SQL_CONTRATO_HEADER_DEL_DOCUMENTO,
+                {"contrato_id": contrato_id},
             ).mappings().first()
 
             if contrato_row is None:
@@ -315,6 +363,24 @@ class SqlAlchemyValuationContextRepository(ValuationContextRepository):
                 numero_albaran=_opt_str(doc_row.get("numero_albaran")),
                 clasificacion=clasificacion,
             )
+
+    @staticmethod
+    def _contrato_del_proveedor_y_obra(
+        session: Any, codigo_contrato: str, header_row: Any,
+    ) -> int | None:
+        """(F-141 R21) El de mayor ``id`` de ese código que es del CIF y la
+        obra del documento (normalizados, como F-115). ``None`` si no hay."""
+        for fila in session.execute(
+            _SQL_CONTRATOS_DEL_CODIGO, {"codigo_contrato": codigo_contrato},
+        ).mappings():
+            if contrato_es_del_albaran(
+                contrato_cif=fila["cif_proveedor"],
+                contrato_obra=fila["codigo_obra"],
+                albaran_cif=header_row.get("cif_proveedor"),
+                albaran_obra=header_row.get("codigo_obra"),
+            ):
+                return int(fila["id"])
+        return None
 
     @staticmethod
     def _build_clasificacion(
