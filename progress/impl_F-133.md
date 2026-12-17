@@ -15,6 +15,10 @@ Suites con `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-133\services\a
   aquí se conserva el de la rama. **Para el líder**: revisar `current.md` de `dev`. `features.json`: F-133
   `in_progress`, F-136 `blocked`, el resto como en `dev`. comun sin tocar por F-133 (sigue la 0.15.0 de `dev`).
 - **T8 hecha** (`d0237b0a`), caracterización sin código: §1 y §6.
+- **Tras la review APROBADA** (2026-12-17): H1, renombrados los 4 tests reescritos de F-075/F-115 a `test_f133_r6_…`,
+  `test_f133_r6_r14_…` (sv6) y `test_f133_r1_…` (sv3), sin tocar aserciones (`b60fa7e4`; sv6 `29 passed`, sv3 `15
+  passed`). H3, `current.md` parte del de `dev` (vacío) con una entrada al día de F-133 (`3e962e3a`). T11 espera a
+  que terminen las evals de pago (junction `evals\inputs`).
 - **T11 (mutación)**: va en la pasada de campaña, tras el APPROVED (implementer.md). No lanzada.
 - **T13–T15**: MANUAL (§8). **T16**: `init.sh`, §7.
 
