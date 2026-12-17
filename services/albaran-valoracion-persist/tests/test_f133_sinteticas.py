@@ -301,3 +301,11 @@ def test_f133_r33_s12_va_en_ud_aunque_la_blanca_venga_en_m3_o_tn():
         assert ler.derived_contrato_line_record.unidad_medida == "UD"
         (blanca,) = [f for f in filas if f.line_kind == "from_albaran"]
         assert blanca.unidad_albaran == unidad                                  # la blanca no cambia
+
+
+def test_f133_t11_r33_s8_con_cero_minutos_cantidad_cero_y_factor_uno():
+    """(T11, mutación) Una cantidad 0 es cantidad: factor 1, no nulo como la
+    S12 sin volumen."""
+    _, filas = _construir(_blanca(1, notas_tiempo="INICIO DESCARGA 10:00 FIN DESCARGA 10:30"))
+    s8 = _una(filas, "tiempo_exceso")
+    assert (s8.cantidad_albaran, s8.cantidad_convertida, s8.factor_conversion) == (0.0, 0.0, 1.0)

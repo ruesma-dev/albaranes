@@ -324,3 +324,96 @@ def test_f133_s13_a_s15_nunca():
     dtos = _sint(_blanca(1, "HA-25/B/20/XC2 AURAMIX GESTION DE RESIDUOS", cantidad=3.0,
                          m3_no_transportados=3.0))
     assert _descripciones(dtos) == ["INCREMENTO POR AÑO 2026 EN HORMIGÓN"]
+
+
+# ------------------------------------------------------------------ #
+# T11 · mutación: los huecos que dejaron vivos los supervivientes
+# ------------------------------------------------------------------ #
+@pytest.mark.parametrize("texto, esperada", [
+    ("FIBRAS DE POLIPROPILENO", "INCREMENTO POR FIBRA"),   # la clave al principio de la frase
+    ("ANTICONGELANTE 2 KG", "INCREMENTO POR ANTICONGELANTE"),
+    ("HA-25/B/20/XC2. FIBRA METALICA", "INCREMENTO POR FIBRA"),
+])
+def test_f133_t11_s5_s7_la_clave_al_principio_de_la_frase_dispara(texto, esperada):
+    assert _descripciones(_por_rol(_sint(_blanca(1, texto)), "incremento_aditivo")) == [esperada]
+
+
+@pytest.mark.parametrize("notas, minutos", [
+    ("INICIO DESCARGA 10:00 FIN DESCARGA 10:00", 0.0),     # mismo minuto: no es pasar la medianoche
+    ("INICIO DESCARGA 00:00 FIN DESCARGA 01:30", 30.0),    # medianoche es una hora válida
+    ("INICIO DESCARGA 23:00 FIN DESCARGA 00:00", 0.0),
+])
+def test_f133_t11_s8_horas_limite(notas, minutos):
+    (s8,) = _s8(_sint(_blanca(1, notas_tiempo=notas)))
+    assert s8.cantidad_override == minutos
+
+
+def test_f133_t11_s1_motivo_con_y_sin_fecha():
+    (con,) = _por_rol(_sint(_blanca(1)), "incremento_year")
+    (sin,) = _por_rol(_sint(_blanca(1), fecha=None), "incremento_year")
+    assert con.modifier_reason == "Sin contrato: incremento por año 2026."
+    assert sin.modifier_reason == "Sin contrato: incremento por año, sin fecha del albarán."
+
+
+def test_f133_t11_s9_cantidad_leida_cero_faltan_seis():
+    (s9,) = _s9(_sint(_blanca(1, cantidad=0.0, carga_incompleta=True)))
+    assert s9.cantidad_override == 6.0
+    assert s9.modifier_reason == "Sin contrato: carga incompleta (leída 0.0, mínimo 6)."
+
+
+def test_f133_t11_s9_sin_cantidad_el_motivo_lo_dice():
+    (s9,) = _s9(_sint(_blanca(1, cantidad=None, carga_incompleta=True)))
+    assert s9.modifier_reason == "Sin contrato: carga incompleta (leída —, mínimo 6)."
+
+
+def test_f133_t11_s12_dedupe_por_rol_entre_reglas(monkeypatch):
+    """Una segunda regla de residuos con el mismo rol y sin el LER en el texto
+    es la misma sintética: no se emite dos veces (dedupe por rol, no solo por
+    claves)."""
+    from application.services import sinteticas_sin_contrato as modulo
+    from domain.models.valuation_envelope import LineValuationDto
+
+    def otra(*, ctx, base, contrato_lines):
+        return LineValuationDto(merge_line_id=None, line_kind="synthetic_modifier",
+                                parent_merge_line_id=base.merge_line_id, rol_linea="incremento_residuos",
+                                descripcion_linea="OTRO INCREMENTO DE GESTION", match_method="no_match")
+
+    monkeypatch.setattr(modulo, "REGLAS_SINTETICAS_RESIDUOS", [*modulo.REGLAS_SINTETICAS_RESIDUOS, otra])
+    dtos = _sint(_blanca(1, "RCD MIXTO", codigo_ler="170904", volumen_m3=6.0), familia="residuos")
+    assert _descripciones(dtos) == ["INCREMENTO LER 170904"]
+
+
+# Mutantes equivalentes (T11), con su demostración ejecutable.
+def test_f133_t11_equivalente_un_match_de_re_siempre_es_verdadero():
+    """``if match is None`` ⇔ ``if not match`` en ``_minutos``: ``re.Match`` no
+    define ``__bool__`` ni ``__len__``, así que todo match es verdadero."""
+    import re
+
+    match = re.search(r"(\d\d):(\d\d)", "00:00")
+    assert match is not None and bool(match) is True
+    assert not hasattr(type(match), "__bool__") and not hasattr(type(match), "__len__")
+
+
+def test_f133_t11_equivalente_un_contexto_linea_siempre_es_verdadero():
+    """``ctx is not None`` ⇔ ``ctx`` en S8: un ``ContextoLinea`` (pydantic) no
+    define ``__bool__`` ni ``__len__``; vacío también es verdadero."""
+    assert bool(ContextoLinea()) is True
+    assert not hasattr(ContextoLinea, "__bool__") and not hasattr(ContextoLinea, "__len__")
+
+
+def test_f133_t11_equivalente_el_indice_de_la_base_no_cuenta():
+    """``bases=[(0, base)]`` ⇔ ``[(1, base)]``: ``sinteticas_de_codigo`` descarta
+    el índice (``for _, base in bases``)."""
+    from application.services.valuation_builder import sinteticas_de_codigo
+    from domain.models.valuation_envelope import LineValuationDto
+
+    blanca = _blanca(1, "HA-25/F/12/XC2/F/P")
+    base = LineValuationDto(merge_line_id=1, match_method="no_match")
+    clasificacion = _sobre(blanca).context.clasificacion
+
+    def con(indice):
+        return [d.model_dump() for d in sinteticas_de_codigo(
+            bases=[(indice, base)], albaran_by_id={1: blanca}, clasificacion=clasificacion,
+            contrato_lines=[], sinteticas=[])]
+
+    assert con(0) == con(1) and con(0)
