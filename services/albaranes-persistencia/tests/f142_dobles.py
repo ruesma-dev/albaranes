@@ -48,6 +48,9 @@ class RepoMem:
         self.alias_aplicados: list[dict] = []
         self.falla_aplicar_alias = falla_aplicar_alias
         self.eventos: list[str] = []
+        #: (F-141 R7) ``desde_cache`` de cada ``upsert_contratos``: la caché
+        #: solo vincula (True); la respuesta completa de Sigrid marca bajas.
+        self.desde_cache: list[bool] = []
 
     # --- lectura --------------------------------------------------- #
     def get_merge_cif_and_obra(self, *, document_id):
@@ -76,8 +79,11 @@ class RepoMem:
         lineas = [ln for ln in self.notas.splitlines() if not ln.strip().startswith(prefijo)]
         self.notas = "\n".join(lineas).strip() or None
 
-    def replace_contratos(self, *, document_id, contratos):
-        self.eventos.append("replace_contratos")
+    def upsert_contratos(self, *, document_id, contratos, desde_cache=False):
+        # (F-141) Sustituye a ``replace_contratos``: vincula el documento a un
+        # contrato único (lo crea si falta); en memoria basta con apuntarlo.
+        self.eventos.append("upsert_contratos")
+        self.desde_cache.append(desde_cache)
         self.contratos.extend(contratos)
 
     def set_selected_contrato(self, *, document_id, codigo_contrato, origen=None):
