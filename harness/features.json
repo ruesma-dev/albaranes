@@ -1791,7 +1791,7 @@
     {
       "id": "F-141",
       "title": "Un contrato único por contrato de Sigrid (sin copias por albarán) y «Traer líneas contrato» con todas sus líneas",
-      "status": "in_progress",
+      "status": "human_review",
       "spec_aprobada": "2026-12-15",
       "sdd": true,
       "rigor": "critico",

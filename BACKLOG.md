@@ -3,11 +3,13 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **139 features**, 92 abiertas y 47 terminadas. Por columna: 0 en Review, 6 en Blocked, 1 en In progress, 10 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
+Resumen: **139 features**, 92 abiertas y 47 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 10 en Spec aprobada, 0 en To do, 75 en Backlog y 47 en Done.
 
 ## Review
 
-_Nada esperando revisión._
+| # | Feature | La tiene | Prioridad | Rigor | Rama |
+|---|---|---|---|---|---|
+| F-141 | Un contrato único por contrato de Sigrid (sin copias por albarán) y «Traer líneas contrato» con todas sus líneas | humano | 0 | critico | `feature/F-141-traer-lineas-contrato` |
 
 ## Blocked
 
@@ -22,9 +24,7 @@ _Nada esperando revisión._
 
 ## In progress
 
-| # | Feature | La tiene | Prioridad | Rigor | Rama |
-|---|---|---|---|---|---|
-| F-141 | Un contrato único por contrato de Sigrid (sin copias por albarán) y «Traer líneas contrato» con todas sus líneas | implementer | 0 | critico | `feature/F-141-traer-lineas-contrato` |
+_Ninguna feature en implementación._
 
 ## Spec aprobada
 
@@ -181,7 +181,7 @@ _Nada comprometido._
 
 ### F-141 · Un contrato único por contrato de Sigrid (sin copias por albarán) y «Traer líneas contrato» con todas sus líneas
 
-estado **en curso** · spec aprobada el 2026-12-15 · prioridad 0 · rigor `critico` · SDD sí · rama `feature/F-141-traer-lineas-contrato`
+estado **en revisión humana** · spec aprobada el 2026-12-15 · prioridad 0 · rigor `critico` · SDD sí · rama `feature/F-141-traer-lineas-contrato`
 
 INCIDENCIA DE PRODUCCIÓN (2026-12-15, documento 4a917048-ab4a-432b-96e2-acb14e7b98e1, Grúas Sánchez nº 12781, obra 0726, contrato CTSB26/0844): «Traer líneas contrato» → «Incorporar» da HTTP 400. CAUSA (medida, solo lectura): sv3 guarda una copia del contrato por albarán (1.005 cabeceras y 31.046 líneas para 109 contratos y 2.897 líneas de Sigrid); la ficha ofrece las líneas del código en cualquier albarán y el alta exige las de este. DECISIÓN DEL HUMANO (2026-12-15): «las lineas del contrato son independientes del albaran»; opción (b), un contrato único como en Sigrid, dentro de la misma spec. ALCANCE: modelo único (una cabecera por ctr.ide o por código+CIF+obra, una línea por ctrpro, tabla de vínculos albaran_documento_contratos, bajas de Sigrid marcadas); sv3 refresca sin duplicar (resuelve también el fallo del PDF reutilizado, antigua D6/F-142); lectura compartida en comun; sv4 ofrece todas las líneas del contrato en el orden de Sigrid y valida «Incorporar», «Origen ✎» y «+»; sv5 lee el contrato del documento; migración MANUAL de las copias (script con dry-run, transaccional, con respaldo y recuentos de control) que reapunta las 678 filas casadas. Tres fases: código con lectura de los dos lados (despliegue sv3, sv5, sv4), migración, limpieza. Decisiones D3–D5 y D7–D13 en design §13. Spec: specs/F-141-traer-lineas-contrato/; resumen: progress/spec_F-141.md.
 
