@@ -176,7 +176,10 @@ R17, R34 (T19) y R30 (T17) son caracterización: pasan a la primera, sin código
 5 skipped`; activa: `['F-133']`. `PUERTA COBERTURA: 98.1% de 214 líneas cambiadas cubiertas (210/214, … nivel
 critico; diff desde 1517b4600f)`; `PUERTA TAMAÑO: … impl 206/220`; `PUERTA CARRIL: N/A`; `CAPA E2E: N/A`. **Aviso**
 `PUERTA RUTAS SENSIBLES [evals]`: falta `progress/evals_F-133.md` (evals de pago: las lanza el coordinador, §8).
-La pasada del 2026-12-15 (HEAD `3f059e11`) dio exit 1 solo por `test_f059_r9_…` de la raíz (carga); hoy, verde.
+**2026-12-18, tras T11 (HEAD `c9fdb5db`)**: exit 1 solo por `tests/test_f059_ejecucion.py::test_f059_r9_…` de la raíz
+(`FileNotFoundError … nieto.pid`, el mismo fallo de carga de la pasada del 15-12); relanzado aparte: `98 passed`. sv3
+`1821`, sv4 `2771`, sv6 `863` en verde; sv1, sv2, sv5, sv9 y comun por caché; cobertura 98,1 % (210/214). Sin la
+junction `evals\inputs`, `test_f048_r39_captura.py` de sv1 (con `test_f048_r38_…`) ⇒ `20 passed`.
 
 ## 8. MANUAL y externas pendientes (no ejecutadas)
 
