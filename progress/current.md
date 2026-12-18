@@ -12,7 +12,7 @@
   H1 de la review hecho (`b60fa7e4`).
 - Evals de pago hechas: ningún crítico nuevo frente a F-137 (`impl_F-133.md` §8).
 - **T11 hecha** (`progress/mutacion_F-133.md`): 97 evaluados, 73 muertos, 24 supervivientes; 13 muertos con tests
-  nuevos y **11 equivalentes pendientes de la aceptación escrita del humano** (lista en el informe).
+  nuevos y **11 equivalentes, aceptados por escrito por el humano el 2026-12-18** (lista en el informe).
 - Pendiente:
   - **T13 (MANUAL, líder + humano, local con Azurite)**: `infra/docs/levantar-pipeline-local.md`; un albarán sin
     contrato y sin importes, un hormigón y un residuo sin contrato y una partida `02.14` en una obra con `02.14n`
@@ -23,4 +23,4 @@
   - **T15 (MANUAL, humano, producción)**: en la ficha de `70fe966a-…` y `25113baf-…`, «Valorar ahora» sin contrato;
     esperado: una fila por blanca en «Líneas a Sigrid». Resultado, aquí.
   - **T16**: `bash harness/init.sh` en verde al cerrar (el último, 2026-12-17, verde: `impl_F-133.md` §7).
-  - azure-apps: commit `9847547` local, sin push (`git -C ..\azure-apps pull` y después `push`, lo hace el humano).
+  - azure-apps: commit `9847547` ya en `origin/main`.

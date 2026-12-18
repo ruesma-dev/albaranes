@@ -89,7 +89,7 @@ muertos** con tests nuevos (`315e823c`, `4208b3ad`): con cada mutante aplicado a
 | 17, 18, 19, 20, 23 | `valuation_builder.py` 375, 389, 398, 404, 485 | equivalentes |
 | 24 | `review_repository.py` 3127 (sv4) | equivalente |
 
-**Equivalentes pendientes de que los acepte el humano (por escrito):**
+**Equivalentes aceptados por escrito por el humano el 2026-12-18** (respondió «Acepto» a las cuatro preguntas del líder, una por grupo: sv6 sintéticas 102/188/229, sv6 directa 165/224, sv6 builder 375/389/398/404/485 y sv4 3127):
 
 1. `sinteticas_sin_contrato.py:102` `match is None` → `not match`: un `re.Match` siempre es verdadero.
 2. `sinteticas_sin_contrato.py:188` índice `0` → `1` de la base: `sinteticas_de_codigo` lo descarta.
@@ -123,7 +123,7 @@ muertos** con tests nuevos (`315e823c`, `4208b3ad`): con cada mutante aplicado a
 
 > Reproducido a mano: sobrevivía a la suite de HEAD `6868b6e6`.
 > Por qué ningún test lo caza: `re.Match` no define `__bool__` ni `__len__`: todo match es verdadero, así que `match is None` y `not match` dan lo mismo para cualquier valor que devuelva `re.search` (un `Match` o `None`).
-> Decisión: **mutante equivalente** (pendiente de que lo acepte el humano), con demostración ejecutable `test_f133_t11_equivalente_un_match_de_re_siempre_es_verdadero` (services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, `315e823c`); pasa con el mutante aplicado, como debe.
+> Decisión: **mutante equivalente** (aceptado por escrito por el humano el 2026-12-18), con demostración ejecutable `test_f133_t11_equivalente_un_match_de_re_siempre_es_verdadero` (services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, `315e823c`); pasa con el mutante aplicado, como debe.
 
 ### 3. `services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py:123` [veracidad]
 
@@ -171,7 +171,7 @@ muertos** con tests nuevos (`315e823c`, `4208b3ad`): con cada mutante aplicado a
 
 > Reproducido a mano: sobrevivía a la suite de HEAD `6868b6e6`.
 > Por qué ningún test lo caza: `sinteticas_de_codigo` descarta el índice de cada base (`for _, base in bases`): `(0, base)` y `(1, base)` dan la misma salida.
-> Decisión: **mutante equivalente** (pendiente de que lo acepte el humano), con demostración ejecutable `test_f133_t11_equivalente_el_indice_de_la_base_no_cuenta` (compara las dos salidas; services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, `315e823c`); pasa con el mutante aplicado, como debe.
+> Decisión: **mutante equivalente** (aceptado por escrito por el humano el 2026-12-18), con demostración ejecutable `test_f133_t11_equivalente_el_indice_de_la_base_no_cuenta` (compara las dos salidas; services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, `315e823c`); pasa con el mutante aplicado, como debe.
 
 ### 7. `services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py:229` [veracidad]
 
@@ -183,7 +183,7 @@ muertos** con tests nuevos (`315e823c`, `4208b3ad`): con cada mutante aplicado a
 
 > Reproducido a mano: sobrevivía a la suite de HEAD `6868b6e6`.
 > Por qué ningún test lo caza: `ctx` es `None` o un `ContextoLinea` (pydantic), que no define `__bool__` ni `__len__`: vacío también es verdadero. `ctx is not None` y `ctx` coinciden.
-> Decisión: **mutante equivalente** (pendiente de que lo acepte el humano), con demostración ejecutable `test_f133_t11_equivalente_un_contexto_linea_siempre_es_verdadero` (services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, `315e823c`); pasa con el mutante aplicado, como debe.
+> Decisión: **mutante equivalente** (aceptado por escrito por el humano el 2026-12-18), con demostración ejecutable `test_f133_t11_equivalente_un_contexto_linea_siempre_es_verdadero` (services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, `315e823c`); pasa con el mutante aplicado, como debe.
 
 ### 8. `services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py:241` [veracidad]
 
@@ -231,7 +231,7 @@ muertos** con tests nuevos (`315e823c`, `4208b3ad`): con cada mutante aplicado a
 
 > Reproducido a mano: sobrevivía a la suite de HEAD `6868b6e6`.
 > Por qué ningún test lo caza: `calcular_contenedores_residuos` devuelve `None` o un entero ≥ 1 (explícitos exigen ≥ 1, el volumen redondea hacia arriba, la resta exige ≥ 1): `cantidad` nunca es 0.0, así que `is None` y `not` coinciden.
-> Decisión: **mutante equivalente** (pendiente de que lo acepte el humano), con demostración ejecutable `test_f133_t11_equivalente_nunca_hay_cero_contenedores` (recorre los casos límite; services/albaran-valoracion-persist/tests/test_f133_sinteticas.py, `4208b3ad`); pasa con el mutante aplicado, como debe.
+> Decisión: **mutante equivalente** (aceptado por escrito por el humano el 2026-12-18), con demostración ejecutable `test_f133_t11_equivalente_nunca_hay_cero_contenedores` (recorre los casos límite; services/albaran-valoracion-persist/tests/test_f133_sinteticas.py, `4208b3ad`); pasa con el mutante aplicado, como debe.
 
 ### 12. `services/albaran-valoracion-persist/application/services/valoracion_directa.py:187` [booleano]
 
@@ -291,7 +291,7 @@ muertos** con tests nuevos (`315e823c`, `4208b3ad`): con cada mutante aplicado a
 
 > Reproducido a mano: sobrevivía a la suite de HEAD `6868b6e6`.
 > Por qué ningún test lo caza: La derivada es `None` o un `DerivedContratoLineRecord` (dataclass sin `__bool__` ni `__len__`, siempre verdadero): las dos condiciones coinciden.
-> Decisión: **mutante equivalente** (pendiente de que lo acepte el humano), con demostración ejecutable `test_f133_t11_equivalente_una_derivada_siempre_es_verdadera` (services/albaran-valoracion-persist/tests/test_f133_sinteticas.py, `4208b3ad`); pasa con el mutante aplicado, como debe.
+> Decisión: **mutante equivalente** (aceptado por escrito por el humano el 2026-12-18), con demostración ejecutable `test_f133_t11_equivalente_una_derivada_siempre_es_verdadera` (services/albaran-valoracion-persist/tests/test_f133_sinteticas.py, `4208b3ad`); pasa con el mutante aplicado, como debe.
 
 ### 17. `services/albaran-valoracion-persist/application/services/valuation_builder.py:375` [veracidad]
 
@@ -303,7 +303,7 @@ muertos** con tests nuevos (`315e823c`, `4208b3ad`): con cada mutante aplicado a
 
 > Reproducido a mano: sobrevivía a la suite de HEAD `6868b6e6`.
 > Por qué ningún test lo caza: Solo cambia el texto del log, y además `tarifa` es `None` o un `ContratoLineContextDto` (pydantic, siempre verdadero): `tarifa` y `tarifa is not None` coinciden. Código extraído tal cual en T17.
-> Decisión: **mutante equivalente** (pendiente de que lo acepte el humano), con demostración ejecutable `test_f133_t11_equivalente_una_tarifa_siempre_es_verdadera` (services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, `4208b3ad`); pasa con el mutante aplicado, como debe.
+> Decisión: **mutante equivalente** (aceptado por escrito por el humano el 2026-12-18), con demostración ejecutable `test_f133_t11_equivalente_una_tarifa_siempre_es_verdadera` (services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, `4208b3ad`); pasa con el mutante aplicado, como debe.
 
 ### 18. `services/albaran-valoracion-persist/application/services/valuation_builder.py:389` [veracidad]
 
@@ -315,7 +315,7 @@ muertos** con tests nuevos (`315e823c`, `4208b3ad`): con cada mutante aplicado a
 
 > Reproducido a mano: sobrevivía a la suite de HEAD `6868b6e6`.
 > Por qué ningún test lo caza: Igual que la 375: `tarifa` es `None` o un `ContratoLineContextDto` sin `__bool__` ni `__len__`.
-> Decisión: **mutante equivalente** (pendiente de que lo acepte el humano), con misma demostración ejecutable `test_f133_t11_equivalente_una_tarifa_siempre_es_verdadera` (services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, `4208b3ad`); pasa con el mutante aplicado, como debe.
+> Decisión: **mutante equivalente** (aceptado por escrito por el humano el 2026-12-18), con misma demostración ejecutable `test_f133_t11_equivalente_una_tarifa_siempre_es_verdadera` (services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, `4208b3ad`); pasa con el mutante aplicado, como debe.
 
 ### 19. `services/albaran-valoracion-persist/application/services/valuation_builder.py:398` [veracidad]
 
@@ -327,7 +327,7 @@ muertos** con tests nuevos (`315e823c`, `4208b3ad`): con cada mutante aplicado a
 
 > Reproducido a mano: sobrevivía a la suite de HEAD `6868b6e6`.
 > Por qué ningún test lo caza: Igual que la 375 (precio de la tarifa).
-> Decisión: **mutante equivalente** (pendiente de que lo acepte el humano), con misma demostración ejecutable `test_f133_t11_equivalente_una_tarifa_siempre_es_verdadera` (services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, `4208b3ad`); pasa con el mutante aplicado, como debe.
+> Decisión: **mutante equivalente** (aceptado por escrito por el humano el 2026-12-18), con misma demostración ejecutable `test_f133_t11_equivalente_una_tarifa_siempre_es_verdadera` (services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, `4208b3ad`); pasa con el mutante aplicado, como debe.
 
 ### 20. `services/albaran-valoracion-persist/application/services/valuation_builder.py:404` [veracidad]
 
@@ -339,7 +339,7 @@ muertos** con tests nuevos (`315e823c`, `4208b3ad`): con cada mutante aplicado a
 
 > Reproducido a mano: sobrevivía a la suite de HEAD `6868b6e6`.
 > Por qué ningún test lo caza: Igual que la 375 (texto de `razon_corta`).
-> Decisión: **mutante equivalente** (pendiente de que lo acepte el humano), con misma demostración ejecutable `test_f133_t11_equivalente_una_tarifa_siempre_es_verdadera` (services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, `4208b3ad`); pasa con el mutante aplicado, como debe.
+> Decisión: **mutante equivalente** (aceptado por escrito por el humano el 2026-12-18), con misma demostración ejecutable `test_f133_t11_equivalente_una_tarifa_siempre_es_verdadera` (services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, `4208b3ad`); pasa con el mutante aplicado, como debe.
 
 ### 21. `services/albaran-valoracion-persist/application/services/valuation_builder.py:446` [logico]
 
@@ -375,7 +375,7 @@ muertos** con tests nuevos (`315e823c`, `4208b3ad`): con cada mutante aplicado a
 
 > Reproducido a mano: sobrevivía a la suite de HEAD `6868b6e6`.
 > Por qué ningún test lo caza: `desig` es `None` o un `DesignacionHormigon` (dataclass congelado sin `__bool__` ni `__len__`): `desig` y `desig is not None` coinciden.
-> Decisión: **mutante equivalente** (pendiente de que lo acepte el humano), con demostración ejecutable `test_f133_t11_equivalente_una_designacion_siempre_es_verdadera` (services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, este pase); pasa con el mutante aplicado, como debe.
+> Decisión: **mutante equivalente** (aceptado por escrito por el humano el 2026-12-18), con demostración ejecutable `test_f133_t11_equivalente_una_designacion_siempre_es_verdadera` (services/albaran-valoracion-persist/tests/test_f133_sinteticas_sin_contrato.py, este pase); pasa con el mutante aplicado, como debe.
 
 ### 24. `services/albaranes-front/infrastructure/database/review_repository.py:3127` [veracidad]
 
@@ -387,7 +387,7 @@ muertos** con tests nuevos (`315e823c`, `4208b3ad`): con cada mutante aplicado a
 
 > Reproducido a mano: sobrevivía a la suite de HEAD `6868b6e6`.
 > Por qué ningún test lo caza: `partida_de` es `None` o la función que da `ReviewService._partida_para_nueva`; una función es siempre verdadera, así que `partida_de` y `partida_de is not None` coinciden.
-> Decisión: **mutante equivalente** (pendiente de que lo acepte el humano), con demostración ejecutable `test_f133_t11_equivalente_partida_de_siempre_es_verdadera` (services/albaranes-front/tests/test_f133_ficha.py, este pase); pasa con el mutante aplicado, como debe.
+> Decisión: **mutante equivalente** (aceptado por escrito por el humano el 2026-12-18), con demostración ejecutable `test_f133_t11_equivalente_partida_de_siempre_es_verdadera` (services/albaranes-front/tests/test_f133_ficha.py, este pase); pasa con el mutante aplicado, como debe.
 
 ## No muertos: código de salida
 

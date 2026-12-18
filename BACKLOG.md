@@ -3,11 +3,13 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **143 features**, 92 abiertas y 51 terminadas. Por columna: 0 en Review, 6 en Blocked, 1 en In progress, 8 en Spec aprobada, 2 en To do, 75 en Backlog y 51 en Done.
+Resumen: **143 features**, 92 abiertas y 51 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 8 en Spec aprobada, 2 en To do, 75 en Backlog y 51 en Done.
 
 ## Review
 
-_Nada esperando revisión._
+| # | Feature | La tiene | Prioridad | Rigor | Rama |
+|---|---|---|---|---|---|
+| F-133 | Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración | humano | 1 | critico | `feature/F-133-sin-contrato-lineas-a-sigrid` |
 
 ## Blocked
 
@@ -22,9 +24,7 @@ _Nada esperando revisión._
 
 ## In progress
 
-| # | Feature | La tiene | Prioridad | Rigor | Rama |
-|---|---|---|---|---|---|
-| F-133 | Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración | implementer | 1 | critico | `feature/F-133-sin-contrato-lineas-a-sigrid` |
+_Ninguna feature en implementación._
 
 ## Spec aprobada
 
@@ -210,7 +210,7 @@ ESTUDIO, sin código de producción, para poder especificar F-128 con las decisi
 
 ### F-133 · Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración
 
-estado **en curso** · spec aprobada el 2026-12-14 · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-133-sin-contrato-lineas-a-sigrid`
+estado **en revisión humana** · spec aprobada el 2026-12-14 · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-133-sin-contrato-lineas-a-sigrid`
 
 INCIDENCIA DE PRODUCCIÓN (2026-12-09, humano, documento 70fe966a-4305-4258-b26c-5f2d12411cdf en sv4): el albarán no tiene contrato. La ficha no lleva a «Líneas a Sigrid» (granate) las líneas grises que la IA leyó del albarán, y el revisor no tiene forma rápida de pasarlas. El botón «Copiar sin casar → Nueva» no aparece: en document_detail.html va dentro de {% if valuation %}, y sin contrato no hay valoración (o no genera líneas: «Valorar ahora» solo valora sin contrato cuando el albarán trae importes). Hoy el revisor tiene que dar a «Nueva línea» (la crea en blanco) y después a «Copiar sin casar».
 

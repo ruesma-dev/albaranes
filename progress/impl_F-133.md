@@ -19,7 +19,7 @@ Suites con `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-133\services\a
   `test_f133_r6_r14_…` (sv6) y `test_f133_r1_…` (sv3), sin tocar aserciones (`b60fa7e4`; sv6 `29 passed`, sv3 `15
   passed`). H3, `current.md` parte del de `dev` (vacío) con una entrada al día de F-133 (`3e962e3a`). T11 espera a
   que terminen las evals de pago (junction `evals\inputs`).
-- **T11 (mutación)**: hecha (§8, §9); 11 equivalentes pendientes de que los acepte el humano.
+- **T11 (mutación)**: hecha (§8, §9); 11 equivalentes, aceptados por escrito por el humano el 2026-12-18.
 - **T13–T15**: MANUAL (§8). **T16**: `init.sh`, §7.
 
 ## 1. Tareas
@@ -183,10 +183,9 @@ junction `evals\inputs`, `test_f048_r39_captura.py` de sv1 (con `test_f048_r38_�
 
 ## 8. MANUAL y externas pendientes (no ejecutadas)
 
-- **T11 (mutación, hecha 2026-12-18)**: `progress/mutacion_F-133.md`. Falta solo la **aceptación escrita del humano** de
-  los 11 equivalentes (lista en el propio informe).
-- **T12 (azure-apps)**: commit `9847547` local en `C:\Users\pgris\PycharmProjects\azure-apps`, **sin push**. Para el
-  humano: `git -C C:\Users\pgris\PycharmProjects\azure-apps pull` y después `git -C … push`.
+- **T11 (mutación, hecha 2026-12-18)**: `progress/mutacion_F-133.md`. Los 11 equivalentes, **aceptados por escrito por
+  el humano el 2026-12-18** (lista en el propio informe).
+- **T12 (azure-apps)**: commit `9847547`, **ya en `origin/main`** (comprobado por el reviewer el 2026-12-18).
 - **T13 (líder + humano, local con Azurite, `infra/docs/levantar-pipeline-local.md`)**: un albarán sin contrato y sin
   importes ⇒ una fila por blanca sin importe y el botón; aprobar avisa y no bloquea (F-143); al elegir contrato las
   no tocadas se sustituyen; `HA-25/F/12/XC2/F/P` con horas y fecha ⇒ S1, S2, S3, S4, S8 y S10 a 0 y a revisión;
