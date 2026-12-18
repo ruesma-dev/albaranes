@@ -12,6 +12,8 @@ sin I/O (la lista llega por ``PartidasObraPort``):
 - :func:`traducir_partida`: lo que se guarda al editar una fila o dividirla: el
   cod de la lista si la partida casa, si no tal cual (R25). Nunca recorta
   texto (P6: «quitar CD al registrar» se cumple guardando el cod de la lista).
+- :func:`partida_para_nueva` (F-133 R38): la de una fila creada en modo
+  ``nueva``: la traducida o, fuera de lista con UNA equivalente (F-117), esa.
 
 La regla (capítulo, completo, casar) es de comun; aquí no se copia nada.
 """
@@ -21,6 +23,7 @@ from collections.abc import Iterator
 
 from ruesma_comun.sigrid import (
     ListaPartidasObra,
+    equivalentes_partida,
     misma_partida,
     mostrar_partida,
     resolver_partida_obra,
@@ -124,3 +127,18 @@ def traducir_partida(lista: ListaPartidasObra | None, valor: str | None) -> str 
     if resolucion.motivo in (RESOLUCION_EXACTA, RESOLUCION_NORMALIZADA):
         return resolucion.codigo
     return valor
+
+
+def partida_para_nueva(lista: ListaPartidasObra | None, leida: str | None) -> str | None:
+    """(F-133 R38) La partida de una fila que sv4 crea en modo ``nueva``.
+
+    La leída traducida a la lista de la obra (:func:`traducir_partida`); si
+    sigue fuera de lista y tiene UNA equivalente (``equivalentes_partida`` de
+    F-117: ``02.14`` ⇒ ``02.14n``), esa. Con dos o más, o sin lista, la leída:
+    la misma regla que aplica sv6 a la valoración directa (F-076, F-117).
+    """
+    traducida = traducir_partida(lista, leida)
+    if lista is None or traducida is None or not traducida.strip():
+        return traducida
+    equivalentes = equivalentes_partida(lista, traducida, None)
+    return equivalentes[0] if len(equivalentes) == 1 else traducida

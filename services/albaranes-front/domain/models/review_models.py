@@ -168,6 +168,22 @@ MOTIVOS_CLASIFICACION_EN_DUDA = (
 )
 
 
+
+#: (F-133 R27) El mismo épsilon que ``ruesma_comun.valoracion.esta_valorado``.
+EPSILON_IMPORTE = 1e-9
+
+
+def hay_importe_valorado(importes) -> bool:
+    """(F-133 R27) ¿Alguna fila tiene un importe no nulo y distinto de 0?
+
+    Sin ninguna, no hay «valorado»: ni en la ficha ni en la bandeja. Las
+    filas sin importe (R7) y las sintéticas a 0 (R33) no cuentan.
+    """
+    return any(
+        imp is not None and abs(float(imp)) > EPSILON_IMPORTE for imp in importes
+    )
+
+
 class DocumentListFilters(BaseModel):
     search: str | None = None
     # Filtros por columna (jun 2026): cada uno filtra su columna.
@@ -2275,12 +2291,17 @@ class DocumentDetailPayload(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def importe_valorado(self) -> float | None:
-        """(F-075 R23) El total valorado; una valoración sin filas (la
-        cabecera ``no_contract`` vacía) no es un valorado."""
+        """(F-075 R23, F-133 R27) El total valorado; una valoración sin
+        ninguna fila con importe distinto de 0 (la cabecera ``no_contract``
+        vacía, o la directa sin importes con sus sintéticas a 0) no es un
+        valorado."""
         valoracion = self.valuation
-        if valoracion is None or not (
-            valoracion.lines_by_merge_line_id or valoracion.synthetic_lines
-        ):
+        if valoracion is None:
+            return None
+        filas = list(valoracion.lines_by_merge_line_id.values()) + list(
+            valoracion.synthetic_lines
+        )
+        if not hay_importe_valorado(f.importe_calculado for f in filas):
             return None
         return valoracion.total_valorado
 

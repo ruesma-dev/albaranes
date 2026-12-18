@@ -303,7 +303,7 @@ llama a IA y devuelve un envelope marcado para que sv6 lo persista como tal:
   },
   "data": {"lineas": []},
   "context": {
-    "lineas_albaran": [/* RawAlbaranLine sin clasificar */],
+    "lineas_albaran": [/* RawAlbaranLine sin clasificar, con contexto_linea (F-133) */],
     "lineas_contrato": []
   },
   "debug": {}
@@ -824,6 +824,11 @@ microservicios. La mejora #1 (VIEWs gestionadas) es la solución limpia.
 > `precio_neto_albaran` (el leído, sin derivar) y `descuento_albaran`, como el sobre
 > con contrato: sv6 hace con ellos la valoración directa. Nada más cambia (ni el
 > SELECT ni la IA). Regla 25 de `docs/ARCHITECTURE.md`.
+>
+> **F-133 (dic 2026)** · Y `contexto_linea`, deserializado de `contexto_linea_json`
+> con `_parse_contexto_linea_json` (nulo si falta o no es válido), sin IA ni
+> prefiltro: sv6 lo usa en la valoración directa para el rol, la familia por línea,
+> la designación del hormigón y el LER de sus sintéticas. El JSON crudo sigue viajando.
 
 ---
 

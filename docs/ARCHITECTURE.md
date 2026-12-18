@@ -139,8 +139,11 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
 10. **Añadir un `modifier_source` nuevo (sintéticas) toca 5 sitios**: prompt
     YAML de sv5, schema Pydantic de sv5, DTO del envelope de sv6, record de
     sv6 y builder de sv6. Hacerlo a medias rompe la valoración.
-11. **Aditivos de hormigón: jamás** (Ruesma no los usa; ninguna sintética de
-    aditivo). Y en albaranes que ya vienen valorados: **transcribir, no
+11. **Aditivos de planta: nunca** (AURAMIX, STRUCT…: es hormigón estándar;
+    ninguna sintética salvo que el contrato los tarife). **«Sin aditivo» y los
+    aditivos especiales** (anticongelante, acelerante, retardante, hidrófugo)
+    **sí: sintética a revisar** (enmendada por F-133, humano 2026-12-15; antes
+    «aditivos de hormigón: jamás»). Y en albaranes que ya vienen valorados: **transcribir, no
     recomponer** (precios, descuentos e importes se copian tal cual; nunca
     derivar unos de otros).
 12. **Matching estricto**: un atributo sustantivo distinto (tamaño, modelo,
@@ -641,6 +644,12 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
       precio (y, desde F-078, su descripción en la fila); «Nueva», Nueva con
       los valores actuales. La descripción de la fila ya no va «solo si se
       editó» (F-065 CR1/H1): la sustituye la regla 22.
+    - **«Copiar sin casar → Nueva» siempre** (F-133, dic 2026): en la ficha
+      editable el botón sale haya o no valoración y haya o no filas («Borrar
+      todas» y «Almacén a todas las líneas», solo con valoración). Sin
+      valoración, crea la cabecera `manual` y una fila `manual_override` por
+      blanca sin fila; su partida es la leída traducida a la lista de la obra
+      o, fuera de lista con UNA equivalente (F-117), esa (`partida_para_nueva`).
     - **Dividir** (fase 3; absorbe F-016): «Dividir» (o F7; F6 es del
       navegador) reparte una fila en 2–20 partes, cada una con su cantidad y
       su partida (combo de la obra; vacía = almacén); la última se rellena
@@ -924,25 +933,34 @@ anteriores) y `normalizar_adjuntos` lo corrige antes de cualquier IA.
       faltan algunos (esas líneas no suman y nada las completa: ni el
       contrato ni `cantidad × precio`). Una sola definición:
       `ruesma_comun.importes.importe_albaran`, que usan sv3, sv4 y sv6.
-    - **Sin contrato y con importes ⇒ valoración directa.** sv3 publica
-      `q-valoracion` con `codigo_contrato` nulo solo si **no hay contrato
-      seleccionado** (con contrato seleccionado sin líneas, nada, como antes);
-      con el re-fetch de sv4 (`force`) y sin contrato se publica **aunque no
-      haya importes** (F-115 R7, regla 26), para que sv6 sustituya la
-      valoración anterior (`no_contract` si no los trae);
-      el sobre `no_contract` de sv5 lleva `precio_neto_albaran` y
-      `descuento_albaran`; sv6 (`ValoracionDirectaBuilder`) guarda una cabecera
-      `no_contract` con `prompt_key` y motivo `valoracion_directa_albaran` y una
-      línea por línea del albarán: sin IA, sin contrato, sin sintéticas,
-      importe = el leído, factor 1, partida impresa o almacén y una derivada
-      `nueva_no_match` con `codigo_contrato=""`; pasa por `completar_registros`
-      (regla 22) y por la normalización de partidas (regla 23). Completa, es
-      «valorada» (`esta_valorado` no cambia) y la aprueba una persona; sv9 la
-      da de alta sin vincular sin código nuevo. Con alguna línea sin importe
-      (`sin_importe_en_albaran`): desde F-143 cuenta como valorada si otra
-      tiene importe, se aprueba con aviso y sv9 la registra sin esa línea; con
-      todas sin importe, no se aprueba. sv4 deja
-      «Valorar ahora» sin contrato si el albarán trae importes.
+    - **Sin contrato ⇒ valoración directa, traiga o no importes** (F-133,
+      dic 2026; antes solo con importes). sv3 publica `q-valoracion` con
+      `codigo_contrato` nulo si **no hay contrato seleccionado** y el merge
+      tiene alguna línea (sin líneas, solo con `force`, F-115 R7, regla 26;
+      con contrato seleccionado sin líneas, nada, como antes). El sobre
+      `no_contract` de sv5 lleva `precio_neto_albaran`, `descuento_albaran` y
+      `contexto_linea` deserializado (sin IA); sv6 (`ValoracionDirectaBuilder`)
+      guarda una cabecera `no_contract` con `prompt_key` y motivo
+      `valoracion_directa_albaran` y una línea por línea del albarán: sin IA ni
+      contrato, importe = el leído (nulo y a revisión con
+      `sin_importe_en_albaran` si no lo trae; nunca 0 ni `cantidad × precio`),
+      factor 1, partida de la obra (regla 23, con la equivalente única de
+      F-117) o almacén y una derivada `nueva_no_match` con `codigo_contrato=""`;
+      pasa por `completar_registros` (regla 22). **Sintéticas de disparo
+      leído a importe 0** (`sinteticas_sin_contrato`): por cada base de
+      hormigón, incremento por año (con el de `fecha_albaran`), la red de
+      código (consistencia, fibras /P/, fratasado, cemento SR), árido ≠ 20,
+      fibras, «sin aditivo» y aditivos especiales leídos, tiempo de descarga
+      (declarado o fin − inicio − 60 min) y carga incompleta señalada (hasta
+      6 m³); en residuos, el incremento por LER con los contenedores
+      sin contrato. Sin precio, `no_match` y a revisión
+      (`sintetica_sin_contrato`); no cambian el total ni viajan a Sigrid
+      mientras estén a 0; lo que solo tarifa el contrato no se inventa.
+      Revalorar sustituye las automáticas y reaplica lo editado (F-106). sv4
+      deja «Valorar ahora» siempre y, sin ninguna fila con importe ≠ 0, no
+      enseña «valorado» («—», no «0,00 €»). Aprobar con filas sin importe o
+      sin cantidad sigue la regla de F-143: si alguna fila tiene importe, se
+      aprueba con aviso y sv9 la registra sin esas filas; sin ninguna, no.
     - **Con contrato, como siempre** (lo leído ya manda línea a línea): la
       valoración vincula la línea a su `ctrpro`. Si el `total_valorado` se
       aparta del importe del albarán (≥ 0,01 €: sintéticas o líneas sin

@@ -231,6 +231,7 @@ def test_f075_r9_ficha_boton_aprobar_habilitado_o_no(render_detalle):
 
 # ------------------------------------------------------------------ #
 # R10 · revalorar sin contrato si el albarán trae importes
+# (F-133 R22, R24 y R25 lo sustituyen: sin contrato, siempre)
 # ------------------------------------------------------------------ #
 class _Publicador:
     def __init__(self):
@@ -279,17 +280,20 @@ def test_f075_r10_sin_contrato_con_importes_publica_la_revaloracion(monkeypatch)
     assert respuesta.status_code == 200, respuesta.text
     cuerpo = respuesta.json()
     assert cuerpo["accepted"] is True and cuerpo["codigo_contrato"] is None
-    assert "importes del albarán" in cuerpo["message"]
+    # F-133 R22: el mensaje sin contrato ya no habla de importes.
+    assert "sin contrato" in cuerpo["message"] and "Líneas a Sigrid" in cuerpo["message"]
     ((cola, mensaje),) = publicador.publicados
     assert cola == COLA_PERSISTENCIA
     assert mensaje.document_id == "f075-doc" and mensaje.force is True
 
 
 def test_f075_r10_sin_contrato_sin_importes_sigue_el_409(monkeypatch):
+    """F-133 R22 sustituye a F-075 R10: sin contrato y sin importes ya no hay
+    409; se publica la revaloración sin contrato."""
     respuesta, publicador = _post_valuate(monkeypatch, _doc([None]))
-    assert respuesta.status_code == 409
-    assert "Elige un contrato antes de valorar" in respuesta.json()["detail"]
-    assert publicador.publicados == []
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["codigo_contrato"] is None
+    assert len(publicador.publicados) == 1
 
 
 def test_f075_r10_con_contrato_como_hoy(monkeypatch):
@@ -300,37 +304,19 @@ def test_f075_r10_con_contrato_como_hoy(monkeypatch):
 
 
 def test_f075_r10_boton_dice_si_trae_importes(render_detalle):
-    boton = re.search(r'<button[^>]*id="valuate-btn"[^>]*>', render_detalle(_doc([10.0]))).group(0)
-    assert 'data-trae-importes="1"' in boton
-    boton = re.search(r'<button[^>]*id="valuate-btn"[^>]*>', render_detalle(_doc([None]))).group(0)
-    assert 'data-trae-importes="0"' in boton
+    """F-133 R24 sustituye a F-075 R10: el botón ya no lleva
+    ``data-trae-importes``; «Valorar ahora» no depende de los importes."""
+    for netos in ([10.0], [None]):
+        boton = re.search(r'<button[^>]*id="valuate-btn"[^>]*>', render_detalle(_doc(netos))).group(0)
+        assert "data-trae-importes" not in boton
 
 
-def _js(tmp_path, programa):
-    import json
-    import shutil
-    import subprocess
+def test_f075_r10_js_sin_contrato_solo_si_trae_importes():
+    """F-133 R24 sustituye a F-075 R10: ``motivoNoValorar`` ya no existe;
+    «Valorar ahora» no exige contrato ni importes."""
+    from test_f051_almacen_front import _app_js
 
-    from test_f051_almacen_front import _app_js, _funcion_js
-
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("node no está instalado")
-    guion = tmp_path / "f075.js"
-    guion.write_text(_funcion_js(_app_js(), "motivoNoValorar") + "\n" + programa, encoding="utf-8")
-    salida = subprocess.run([node, str(guion)], capture_output=True, text=True, encoding="utf-8", check=False)
-    assert salida.returncode == 0, salida.stderr
-    return json.loads(salida.stdout)
-
-
-def test_f075_r10_js_sin_contrato_solo_si_trae_importes(tmp_path):
-    casos = _js(tmp_path, """
-        console.log(JSON.stringify([
-            motivoNoValorar("CT/1", false), motivoNoValorar("", true),
-            motivoNoValorar("", false), motivoNoValorar(null, false)]));
-    """)
-    assert casos[0] is None and casos[1] is None
-    assert casos[2] == casos[3] == "Selecciona un contrato antes de valorar."
+    assert "motivoNoValorar" not in _app_js()
 
 
 def test_f075_r10_js_revalorar_pide_confirmacion_con_filas_manuales():
@@ -342,7 +328,8 @@ def test_f075_r10_js_revalorar_pide_confirmacion_con_filas_manuales():
     assert manejador.index("confirmarRevalorar()") < manejador.index("triggerValuate()")
     disparo = js[js.index("async function triggerValuate()"):]
     disparo = disparo[:disparo.index("valuateBtn.disabled = true")]
-    assert "motivoNoValorar(codigo, valuateBtn.dataset.traeImportes === \"1\")" in disparo
+    # F-133 R24: sin la regla de F-075 R10 (contrato o importes).
+    assert "motivoNoValorar" not in disparo and "traeImportes" not in disparo
 
 
 # ------------------------------------------------------------------ #
@@ -444,32 +431,34 @@ def _js_funciones(tmp_path, funciones, programa):
     return json.loads(salida.stdout)
 
 
-def test_f075_r10_js_valorar_activo_con_contrato_o_con_importes(tmp_path):
-    casos = _js_funciones(tmp_path, ["puedeValorar"], """
-        console.log(JSON.stringify([puedeValorar("CT/1", false), puedeValorar("", true),
-                                    puedeValorar("", false), puedeValorar(null, false)]));
-    """)
-    assert casos == [True, True, False, False]
+def test_f075_r10_js_valorar_activo_con_contrato_o_con_importes():
+    """F-133 R24 sustituye a F-075 R10: ``puedeValorar`` ya no existe;
+    «Valorar ahora» está activo con o sin contrato e importes."""
+    from test_f051_almacen_front import _app_js
+
+    assert "puedeValorar" not in _app_js()
 
 
 def test_f075_r10_js_mensaje_de_sin_contrato(tmp_path):
-    con, sin = _js_funciones(tmp_path, ["avisoSinContrato"], """
-        console.log(JSON.stringify([avisoSinContrato(true), avisoSinContrato(false)]));
+    """F-133 R25 sustituye a F-075 R10: un solo aviso, sin parámetro."""
+    (aviso,) = _js_funciones(tmp_path, ["avisoSinContrato"], """
+        console.log(JSON.stringify([avisoSinContrato()]));
     """)
-    assert "importes del albarán" in con and "Valorar ahora" in con and "no se valora" not in con
-    assert sin == "Contrato eliminado. Este albarán queda sin contrato (no se valora)."
+    assert aviso == ("Contrato eliminado. Sin contrato no se valora: pulsa «Valorar ahora» para pasar "
+                     "las líneas del albarán a «Líneas a Sigrid».")
 
 
 def test_f075_r10_js_estado_inicial_y_sin_contrato_usan_la_regla():
+    """F-133 R24: ni el estado inicial ni «Sin contrato» desactivan el botón."""
     from test_f051_almacen_front import _app_js
 
     js = _app_js()
     inicial = js[js.index("// ---- Estado inicial ----"):]
     inicial = inicial[:inicial.index("async function persistSelection()")]
-    assert 'valuateBtn.disabled = !puedeValorar(current, valuateBtn.dataset.traeImportes === "1")' in inicial
+    assert "valuateBtn.disabled" not in inicial
     assert "valuateBtn.disabled = !current" not in js
-    sin = js[js.index("if (sinContrato) {\n                const traeImportes"):]
+    sin = js[js.index("if (sinContrato) {\n"):]
     sin = sin[:sin.index("return;")]
-    assert 'valuateBtn.disabled = !puedeValorar("", traeImportes)' in sin
-    assert "avisoSinContrato(traeImportes)" in sin
+    assert "valuateBtn.disabled = false" in sin
+    assert "avisoSinContrato()" in sin
     assert "valuateBtn.disabled = true" not in sin

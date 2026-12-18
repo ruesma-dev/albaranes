@@ -5,7 +5,8 @@ Al cambiar el proveedor (o la obra) la selección queda NULL; si el albarán no
 trae importes, F-075 R4 haría SKIP y la valoración del contrato anterior
 sobreviviría. Con ``force=True`` y sin selección se publica ``q-valoracion``
 con ``codigo_contrato=None`` aunque no haya importes, para que sv6 la
-sustituya (D7). Con ``force=False`` (pipeline automático), F-075 sin cambios.
+sustituya (D7). Con ``force=False`` (pipeline automático), F-133 R1: publica si
+hay líneas leídas, traigan o no importes.
 Mismos dobles que ``test_f075_disparo.py``.
 """
 from __future__ import annotations
@@ -55,8 +56,11 @@ def test_f115_r7_force_sin_contrato_con_importes_publica_sin_contrato():
     assert _disparar(_Repo(importes=[12.5]), force=True) == [(DOC, None, True)]
 
 
-def test_f115_r7_sin_force_sin_importes_sigue_el_skip_de_f075():
-    assert _disparar(_Repo(importes=[None]), force=False) == []
+def test_f133_r1_sin_force_sin_importes_publica_y_sin_lineas_salta():
+    """F-133 R1 sustituye a F-075 R4: sin ``force`` y sin importes ya no hay
+    SKIP si hay líneas leídas; solo sin ninguna línea (F-133 R2)."""
+    assert _disparar(_Repo(importes=[None]), force=False) == [(DOC, None, False)]
+    assert _disparar(_Repo(importes=[]), force=False) == []
 
 
 def test_f115_r7_force_con_contrato_sin_lineas_sigue_el_skip_m1():

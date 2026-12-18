@@ -1460,24 +1460,11 @@
             : "Revalorar conserva " + n + " líneas puestas a mano. ¿Continuar?";
     }
 
-    // F-075 R10: sin contrato solo se valora si el albarán trae importes
-    // (valoración directa). Devuelve el aviso, o null si se puede valorar.
-    function motivoNoValorar(codigo, traeImportes) {
-        if (codigo || traeImportes) { return null; }
-        return "Selecciona un contrato antes de valorar.";
-    }
-
-    // F-075 R10: «Valorar ahora» se activa con contrato o, sin él, si el
-    // albarán trae importes (valoración directa).
-    function puedeValorar(codigo, traeImportes) {
-        return Boolean(codigo) || Boolean(traeImportes);
-    }
-
-    // F-075 R10: qué se dice al quitar el contrato.
-    function avisoSinContrato(traeImportes) {
-        return traeImportes
-            ? "Contrato eliminado. Sin contrato se valora con los importes del albar\u00e1n: pulsa \u00abValorar ahora\u00bb."
-            : "Contrato eliminado. Este albar\u00e1n queda sin contrato (no se valora).";
+    // F-133 R25: qué se dice al quitar el contrato. «Valorar ahora» está
+    // siempre activo (R24): sin contrato, sv6 pasa las líneas del albarán a
+    // «Líneas a Sigrid» sin valorarlas.
+    function avisoSinContrato() {
+        return "Contrato eliminado. Sin contrato no se valora: pulsa \u00abValorar ahora\u00bb para pasar las l\u00edneas del albar\u00e1n a \u00abL\u00edneas a Sigrid\u00bb.";
     }
 
     function confirmarRevalorar() {
@@ -3340,12 +3327,8 @@
         // el contrato, este botón hace dos pasos:
         //   1) Guarda la selección actual (PUT, SIN redirigir).
         //   2) Dispara la valoración (POST /valuate → sv7 → sv6 → sv5).
-        const codigo = collectSelectedContratoCodigo();
-        const motivo = motivoNoValorar(codigo, valuateBtn.dataset.traeImportes === "1");
-        if (motivo) {
-            paintValuateStatus("error", motivo);
-            return;
-        }
+        // F-133 R24: con o sin contrato (sin él, valoración directa en sv6);
+        // ya no se mira aquí el contrato elegido.
 
         valuateBtn.disabled = true;
         const _valuateTxt = valuateBtn.textContent;
@@ -3652,7 +3635,6 @@
         const current = (hidden.value || "").trim();
         showCard(current);
         syncHeaderBtn(current || null);
-        if (valuateBtn) valuateBtn.disabled = !puedeValorar(current, valuateBtn.dataset.traeImportes === "1");
         input.value = current ? (labelByCodigo[current] || current) : "";
         if (!current) input.placeholder = "Sin contrato \u2014 escribe para buscar en Sigrid\u2026";
 
@@ -3698,12 +3680,12 @@
             if (sinContrato) input.placeholder = "Sin contrato \u2014 escribe para buscar en Sigrid\u2026";
 
             if (sinContrato) {
-                const traeImportes = Boolean(valuateBtn && valuateBtn.dataset.traeImportes === "1");
-                if (valuateBtn) valuateBtn.disabled = !puedeValorar("", traeImportes);
+                // F-133 R24: «Valorar ahora» sigue activo sin contrato.
+                if (valuateBtn) valuateBtn.disabled = false;
                 status("loading", "Guardando \u00abSin contrato\u00bb\u2026");
                 try {
                     await persistSelection();
-                    status("ok", avisoSinContrato(traeImportes));
+                    status("ok", avisoSinContrato());
                 } catch (exc) {
                     status("error", "Error al guardar: " + (exc && exc.message || exc));
                 }

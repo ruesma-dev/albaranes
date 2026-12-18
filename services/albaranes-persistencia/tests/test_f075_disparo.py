@@ -1,6 +1,10 @@
 # tests/test_f075_disparo.py
 """F-075 R3, R4 · sv3 dispara la valoración sin contrato si el albarán trae importes.
 
+F-133 R1 sustituye a R3 y R4: sin contrato basta con que haya líneas leídas,
+traigan o no importes (``test_f133_disparo.py``). Los tests de aquí que fijaban
+R4 se reescriben citando R1.
+
 - R3: sin contrato seleccionado (código nulo) y con algún importe leído
   (``precio_neto``) ⇒ ``trigger_async(codigo_contrato=None)``.
 - R4: sin importes ⇒ SKIP, como hoy. M1 (humano, 2026-10-18): con contrato
@@ -58,9 +62,14 @@ def _pipeline(repo, trigger):
 
 def test_f075_r3_sin_contrato_con_importes_publica_con_contrato_nulo():
     repo, trigger = _Repo(importes=[10.0, None]), _Trigger()
+    _pipeline(repo, trigger)._trigger_valuation_safely(merge_document_id=DOC)
+    assert trigger.llamadas == [(DOC, None, False)]
+    assert repo.pedidos == [DOC]
+    # F-133 R1: con ``force`` publica sin leer las líneas.
+    repo, trigger = _Repo(importes=[10.0, None]), _Trigger()
     _pipeline(repo, trigger)._trigger_valuation_safely(merge_document_id=DOC, force=True)
     assert trigger.llamadas == [(DOC, None, True)]
-    assert repo.pedidos == [DOC]
+    assert repo.pedidos == []
 
 
 def test_f075_r3_con_contrato_con_lineas_como_hoy_sin_leer_importes():
@@ -70,8 +79,13 @@ def test_f075_r3_con_contrato_con_lineas_como_hoy_sin_leer_importes():
     assert repo.pedidos == []
 
 
-def test_f075_r4_sin_importes_no_publica(caplog):
+def test_f133_r1_sin_importes_publica_y_sin_lineas_no(caplog):
+    """F-133 R1 sustituye a F-075 R4: sin importes y con líneas leídas SÍ
+    publica, con contrato nulo; el SKIP queda para el merge sin líneas (R2)."""
     repo, trigger = _Repo(importes=[None, None]), _Trigger()
+    _pipeline(repo, trigger)._trigger_valuation_safely(merge_document_id=DOC)
+    assert trigger.llamadas == [(DOC, None, False)]
+    repo, trigger = _Repo(importes=[]), _Trigger()
     with caplog.at_level(logging.INFO):
         _pipeline(repo, trigger)._trigger_valuation_safely(merge_document_id=DOC)
     assert trigger.llamadas == []

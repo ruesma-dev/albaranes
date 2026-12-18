@@ -9,7 +9,10 @@ from typing import Any, Dict, Optional
 
 from ruesma_comun.contratos import ClasificacionAlbaran
 
-from application.services.unit_category_prefilter import UnitCategoryPrefilter
+from application.services.unit_category_prefilter import (
+    UnitCategoryPrefilter,
+    _parse_contexto_linea_json,
+)
 from application.services.valuation_extraction_service import (
     ProviderValuationResult,
     ValuationExtractionService,
@@ -56,10 +59,14 @@ def _albaran_line_to_dict(line: AlbaranLineForValuation) -> Dict[str, Any]:
 def _raw_albaran_line_to_dict(line: RawAlbaranLine) -> Dict[str, Any]:
     """Serializa una RawAlbaranLine (antes del prefilter) a dict.
 
-    Usado solo en el envelope de status='no_contract', donde no hemos
-    pasado aún por el prefilter y no tenemos ``contexto_linea``
-    deserializado — ponemos el JSON crudo como está (puede ser None).
+    Usado solo en el envelope de status='no_contract', donde no se pasa
+    por el prefilter. Lleva el JSON crudo como está (puede ser None) y,
+    desde F-133 R35 (H1), también ``contexto_linea`` deserializado con
+    ``_parse_contexto_linea_json`` (nulo si falta o no es válido), sin IA:
+    sv6 lo usa para el rol, la familia por línea, la designación y el LER
+    de la valoración directa y de sus sintéticas.
     """
+    contexto = _parse_contexto_linea_json(line.contexto_linea_json)
     return {
         "merge_line_id": line.merge_line_id,
         "line_index": line.line_index,
@@ -71,6 +78,9 @@ def _raw_albaran_line_to_dict(line: RawAlbaranLine) -> Dict[str, Any]:
         "importe_albaran": line.importe_albaran,
         "codigo_partida_albaran": line.codigo_partida_albaran,
         "contexto_linea_json": line.contexto_linea_json,
+        "contexto_linea": (
+            contexto.model_dump(exclude_none=True) if contexto is not None else None
+        ),
         # (F-075 R5 bis) El importe LEÍDO, sin derivar, y el descuento: sv6
         # hace con ellos la valoración directa sin contrato (P3: una línea
         # sin ``precio_neto`` no suma, aunque ``importe_albaran`` se derive).

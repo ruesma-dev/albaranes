@@ -879,8 +879,9 @@ servicios escriben las mismas tablas, las fronteras se difuminan.
 > también suman la tarjeta «Importe pendiente» y las vistas Obras y Proveedores (SQL
 > portable, sin `LATERAL` ni `DISTINCT ON`). La ficha enseña el importe del albarán,
 > el pie (SELECT defensivo: sin las columnas de sv3, «no leído»), el valorado y la
-> diferencia. «Valorar ahora» funciona sin contrato si el albarán trae importes.
-> Regla 25 de `docs/ARCHITECTURE.md`.
+> diferencia. «Valorar ahora» funciona sin contrato, traiga o no importes el albarán
+> (F-133; antes solo con importes), y sin ninguna fila con importe ≠ 0 no hay
+> «valorado» («—»). Regla 25 de `docs/ARCHITECTURE.md`.
 
 ---
 

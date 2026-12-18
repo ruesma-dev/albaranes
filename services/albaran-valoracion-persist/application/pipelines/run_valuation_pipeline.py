@@ -70,10 +70,11 @@ class RunValuationPipeline:
          capítulo de gestión de residuos de la obra
          (``AsignadorPartidaResiduos``), o van a revisión, nunca a
          almacén. La obra se lee una sola vez para 2 bis y 2 ter.
-      3. Si status == no_contract: (F-075) si alguna línea trae importe
-         leído, persistir la valoración directa (``ValoracionDirectaBuilder``,
-         sin IA ni contrato); si no, cabecera vacía con
-         status='no_contract'. Y terminar.
+      3. Si status == no_contract: (F-075, F-133) si el sobre trae alguna
+         línea, persistir la valoración directa (``ValoracionDirectaBuilder``,
+         sin IA ni contrato), traiga o no importes; las líneas sin importe
+         van con importe nulo y a revisión. Sin ninguna línea, cabecera
+         vacía con status='no_contract'. Y terminar.
       4. Pasarle el envelope al ValuationBuilder.
       4 bis. (F-076) Anotar la normalización en los registros.
       5. Persistir en las 3 tablas (replace atómico).
@@ -96,7 +97,7 @@ class RunValuationPipeline:
         self._conciliacion_client = conciliacion_client
         # (F-076) None = sin normalizar (como antes de F-076).
         self._normalizador = normalizador
-        # (F-075) Sin contrato y con importes leídos: manda el albarán.
+        # (F-075, F-133) Sin contrato: manda el albarán, con o sin importes.
         self._valoracion_directa = valoracion_directa or ValoracionDirectaBuilder()
         # (F-111) None = como antes de F-111 en la parte B (R29).
         self._asignador_residuos = asignador_residuos
@@ -257,11 +258,12 @@ class RunValuationPipeline:
         residuos = self._asignar_partida_residuos(request.document_id, envelope, memo_obra)
         envelope = residuos.envelope
 
-        # (F-075 R5) Sin contrato y con importes leídos: valoración directa.
+        # (F-075 R5, F-133 R6) Sin contrato y con alguna línea, traiga o no
+        # importes: valoración directa (se salta IA4 y el contrato).
         if self._valoracion_directa.aplica(envelope):
             return self._persistir_directa(request.document_id, envelope, normalizacion, residuos)
 
-        # Caso "no contrato seleccionado".
+        # (F-133 R14) Sin contrato y sin ninguna línea: cabecera vacía.
         if envelope.status == "no_contract":
             logger.info(
                 "[run-valuation] document_id=%s sin contrato; "
@@ -380,19 +382,24 @@ class RunValuationPipeline:
         normalizacion: NormalizacionSobre,
         residuos: AsignacionResiduos | None = None,
     ) -> RunValuationResult:
-        """(F-075 R5–R7) Persiste la valoración directa: sin IA, sin contrato y
-        sin sintéticas. Pasa por ``completar_registros`` (F-078) y por
-        ``NormalizadorPartidas.anotar`` (F-076) como la rama normal."""
+        """(F-075 R5–R7, F-133 R6, R32) Persiste la valoración directa: sin IA
+        y sin contrato, traiga o no importes el albarán, con sus sintéticas de
+        disparo leído a importe 0. Pasa por ``completar_registros`` (F-078) y por
+        ``NormalizadorPartidas.anotar`` (F-076) como la rama normal; tras la
+        asignación de residuos (F-111), las sintéticas siguen a su blanca."""
         cabecera, directas = self._valoracion_directa.construir(envelope, document_id)
         directas = completar_registros(directas, envelope)
         NormalizadorPartidas.anotar(cabecera, directas, normalizacion)
         if residuos is not None:
             AsignadorPartidaResiduos.anotar(cabecera, directas, residuos)
+        ValoracionDirectaBuilder.alinear_sinteticas(directas)
         cabecera.raw_ia_envelope_json = envelope.model_dump_json()
+        sin_importe = sum(1 for linea in directas if linea.importe_calculado is None)
+        sinteticas = sum(1 for linea in directas if linea.line_kind == "synthetic_modifier")
         logger.info(
-            "[run-valuation] document_id=%s sin contrato y con importes "
-            "leídos; valoración directa con %s líneas, total=%.2f.",
-            document_id, len(directas), cabecera.total_valorado,
+            "[run-valuation] document_id=%s sin contrato; valoración directa "
+            "con %s líneas, %s sin importe, %s sintéticas, total=%.2f.",
+            document_id, len(directas), sin_importe, sinteticas, cabecera.total_valorado,
         )
         persisted = self._repository.replace_valuation(header=cabecera, lines=directas)
         return RunValuationResult(

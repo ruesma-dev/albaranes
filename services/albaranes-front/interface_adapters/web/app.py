@@ -1504,21 +1504,11 @@ def build_app(settings: Settings) -> FastAPI:
         codigo_contrato: str | None = getattr(
             preview, "selected_contrato_codigo", None,
         )
-        # (F-075 R10) Sin contrato, si el albarán trae importes se revalora
-        # igual: sv3 reenriquece y, sin contrato, publica q-valoracion con
-        # contrato nulo (valoración directa en sv6).
-        sin_contrato_con_importes = not codigo_contrato and bool(
-            getattr(preview, "importe_leido", None)
-            and preview.importe_leido.trae_importes
-        )
-        if not codigo_contrato and not sin_contrato_con_importes:
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    "El documento no tiene contrato seleccionado. "
-                    "Elige un contrato antes de valorar."
-                ),
-            )
+        # (F-133 R22, sustituye a F-075 R10) Sin contrato se revalora
+        # igual, traiga o no importes: sv3 reenriquece y publica
+        # q-valoracion con contrato nulo; sv6 pasa las líneas del albarán a
+        # «Líneas a Sigrid» sin valorarlas (valoración directa).
+        sin_contrato = not codigo_contrato
 
         # 2b) (jul 2026) Guardia: sin líneas leídas del albarán no hay
         #     nada que valorar. Antes se encolaba igualmente, sv5
@@ -1589,10 +1579,11 @@ def build_app(settings: Settings) -> FastAPI:
                 "No se encontró nada que valorar: "
                 f"{detail or 'sin detalle'}."
             )
-        elif sin_contrato_con_importes:
+        elif sin_contrato:
             message = (
-                "Valoración encolada sin contrato: se valora con los importes "
-                "del albarán. Refresca la página en unos segundos."
+                "Valoración encolada sin contrato: las líneas del albarán "
+                "pasan a «Líneas a Sigrid» sin valorarlas. Refresca la "
+                "página en unos segundos."
             )
         else:
             message = (

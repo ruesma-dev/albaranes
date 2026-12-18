@@ -73,7 +73,10 @@ def test_f075_r5_no_aplica_con_contrato():
 
 def test_f075_r5_usa_el_precio_neto_puro_no_el_importe_derivado():
     # sv5 deriva importe_albaran = cantidad × precio; eso NO es un importe leído (P3).
-    assert ValoracionDirectaBuilder.aplica(_sobre(_linea(1, precio=5.0, importe=10.0))) is False
+    # Desde F-133 R6 la directa aplica igual, pero la fila queda sin importe.
+    assert ValoracionDirectaBuilder.aplica(_sobre(_linea(1, precio=5.0, importe=10.0))) is True
+    (_, (fila,)) = _construir(_linea(1, precio=5.0, importe=10.0))
+    assert fila.importe_calculado is None and fila.importe_source == "none"
 
 
 def test_f075_r5_cabecera_de_la_valoracion_directa():
@@ -195,6 +198,9 @@ def test_f075_r6_cada_linea_lleva_su_propia_lista_de_motivos():
 # R7 · sin IA ni sintéticas
 # ------------------------------------------------------------------ #
 def test_f075_r7_sin_sinteticas_ni_ia():
+    # F-133 R32 sustituye a F-075 R7 en lo de las sintéticas: sin contrato se
+    # crean las de disparo leído. Este sobre no tiene familia (ni hormigón ni
+    # residuos), así que sigue sin ninguna; las de F-133, en test_f133_sinteticas.
     cabecera, lineas = _construir(_linea(1, neto=1.0), _linea(2, neto=2.0), _linea(3, neto=3.0))
     assert [l.line_kind for l in lineas] == ["from_albaran"] * 3
     assert all(l.parent_merge_line_id is None and l.ia_reasoning is None for l in lineas)
@@ -202,10 +208,12 @@ def test_f075_r7_sin_sinteticas_ni_ia():
 
 
 # ------------------------------------------------------------------ #
-# R8 · sin importes no aplica
+# R8 · sustituido por F-133 R6 y R14: sin importes SÍ aplica; sin líneas, no
 # ------------------------------------------------------------------ #
-def test_f075_r8_sin_ningun_importe_no_aplica():
-    assert ValoracionDirectaBuilder.aplica(_sobre(_linea(1), _linea(2))) is False
+def test_f133_r6_sin_ningun_importe_aplica_y_sin_lineas_no():
+    """F-133 R6 sustituye a F-075 R8: sin ningún importe la valoración directa
+    aplica igual. F-133 R14: solo un sobre sin líneas se queda fuera."""
+    assert ValoracionDirectaBuilder.aplica(_sobre(_linea(1), _linea(2))) is True
     assert ValoracionDirectaBuilder.aplica(_sobre()) is False
 
 
@@ -311,14 +319,24 @@ def test_f075_pipeline_no_contract_parcial_queda_valorada():
     assert esta_valorado(cabecera.status, [l.importe_calculado for l in lineas]) is True
 
 
-def test_f075_pipeline_r8_no_contract_sin_importes_persiste_la_cabecera_vacia():
+def test_f133_r6_r14_pipeline_sin_importes_persiste_la_directa_y_sin_lineas_la_cabecera_vacia():
+    """F-133 R6 y R14 sustituyen a F-075 R8: sin importes se persiste la
+    valoración directa (una fila sin importe por línea); la cabecera vacía
+    queda solo para el sobre sin líneas."""
     envelope = _sobre(_linea(1, precio=3.0, importe=6.0))
     repo = _Repositorio()
     _pipeline(envelope, repo).run(RunValuationRequest(document_id=DOC))
     ((cabecera, lineas),) = repo.guardados
+    assert len(lineas) == 1 and lineas[0].importe_calculado is None
+    assert cabecera.prompt_key == "valoracion_directa_albaran"
+    assert cabecera.total_valorado == 0.0
+    assert "no_contract_selected" not in cabecera.review_reasons
+
+    repo = _Repositorio()
+    _pipeline(_sobre(), repo).run(RunValuationRequest(document_id=DOC))
+    ((cabecera, lineas),) = repo.guardados
     assert lineas == []
     assert cabecera.prompt_key is None
-    assert cabecera.total_valorado == 0.0
     assert cabecera.review_reasons == ["no_contract_selected"]
 
 

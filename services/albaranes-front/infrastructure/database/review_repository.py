@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import re
+from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlencode
@@ -65,7 +66,9 @@ from ruesma_comun.valoracion import esta_valorado
 # `cantidades_tras_editar`). Se importa con el nombre privado con el que
 # la llama el resto de este módulo.
 from domain.models.review_models import (
+    EPSILON_IMPORTE,
     AlbaranAprobadoError,
+    hay_importe_valorado,
     ValoracionCambiadaError,
     texto_edicion,
     a_sigrid_de_fila,
@@ -260,11 +263,15 @@ def sql_importe_albaran_documento(alias: str) -> str:
 
 
 def sql_valorado_documento(alias: str) -> str:
-    """(F-075) ``total_valorado`` de la última valoración con filas (o NULL)."""
+    """(F-075, F-133 R27) ``total_valorado`` de la última valoración con
+    alguna fila con importe no nulo y distinto de 0 (o NULL): las filas sin
+    importe y las sintéticas a 0 no hacen un valorado."""
     return (
         "(SELECT av.total_valorado FROM albaran_valuations av "
         f"WHERE av.document_id = {alias}.id AND EXISTS ("
-        "SELECT 1 FROM albaran_line_valuations alv WHERE alv.valuation_id = av.id) "
+        "SELECT 1 FROM albaran_line_valuations alv WHERE alv.valuation_id = av.id "
+        "AND alv.importe_calculado IS NOT NULL "
+        f"AND ABS(alv.importe_calculado) > {EPSILON_IMPORTE}) "
         "ORDER BY av.id DESC LIMIT 1)"
     )
 
@@ -902,9 +909,12 @@ class AlbaranReviewRepository:
         items = [
             self._to_list_item(
                 row,
-                # (F-075) Sin filas no hay valorado (cabecera no_contract vacía).
+                # (F-075, F-133 R27) Sin ninguna fila con importe distinto
+                # de 0 no hay valorado (cabecera vacía, directa sin importes).
                 total_valorado=(
-                    totals_by_doc.get(row.id) if row.id in importes_by_doc else None
+                    totals_by_doc.get(row.id)
+                    if hay_importe_valorado(importes_by_doc.get(row.id, []))
+                    else None
                 ),
                 contrato_codigo=getattr(row, "selected_contrato_codigo", None),
                 contrato_nombre=names_by_code.get(
@@ -3034,6 +3044,7 @@ class AlbaranReviewRepository:
         matched_contrato_line_id: int | None = None,
         precio_unitario: float | None = None,
         descripcion: str | None = None,
+        partida_de: Callable[[str | None], str | None] | None = None,
     ) -> bool:
         """Trae una conciliacion a una linea de albaran SIN valoracion.
 
@@ -3043,6 +3054,11 @@ class AlbaranReviewRepository:
         mode='nueva': crea una linea DERIVADA copiando la BLANCA del albaran
           (concepto/precio/partida declarados) -> salmon "Nueva", igual que
           el modo "nueva" del badge de edicion.
+
+        (F-133 R38) En 'nueva', ``partida_de`` da la partida de la fila y de
+          su derivada a partir de la leída (la de la lista de la obra o su
+          equivalente única); ``codigo_partida_albaran`` guarda la leída.
+          Sin ``partida_de``, la leída tal cual.
 
         Crea la cabecera de valoracion si el documento aun no la tiene. NO
         revalora: la correccion se pierde si luego se pulsa "Valorar ahora".
@@ -3106,7 +3122,11 @@ class AlbaranReviewRepository:
                     else ml["precio"]
                 )
                 desc = descripcion or ml["concepto"]
-                partida = ml["codigo_imputacion"]
+                partida_albaran = ml["codigo_imputacion"]
+                partida = (
+                    partida_de(partida_albaran) if partida_de is not None
+                    else partida_albaran
+                )
                 # (F-078 R13) En Nueva, la unidad de la blanca (fila y derivada).
                 unidad_contrato = ml["unidad_medida"]
                 source = "manual_derived"
@@ -3160,6 +3180,7 @@ class AlbaranReviewRepository:
                 )
                 desc = ml["concepto"]
                 partida = ml["codigo_imputacion"] or cl["codigo_partida"]
+                partida_albaran = partida
                 unidad_contrato = cl["unidad_medida"]
                 source = "manual_contract"
                 mid_val = matched_contrato_line_id
@@ -3200,7 +3221,7 @@ class AlbaranReviewRepository:
                         "VALUES ("
                         "  :v, :m, :mid, :did, :pu, :pu, :src, 'manual', "
                         "  NULL, :uc, 'manual', TRUE, :can, :can, 1.0, :imp, "
-                        "  'calculated', :part, :part, 'manual', :desc, "
+                        "  'calculated', :part_alb, :part, 'manual', :desc, "
                         "  'from_albaran', 100.0, 'manual', FALSE, :dto, :now) "
                         "RETURNING id"
                     ),
@@ -3215,6 +3236,7 @@ class AlbaranReviewRepository:
                         "can": cantidad,
                         "imp": importe,
                         "part": partida,
+                        "part_alb": partida_albaran,
                         "desc": desc,
                         "dto": _sanear_descuento(ml["descuento"]),
                         "now": now,
