@@ -1,0 +1,893 @@
+{
+ "version": 1,
+ "criterio": "codigo_1",
+ "fiable": true,
+ "feature": "F-133",
+ "sha": "6868b6e626f13fd6cdc1843830b6155eb79540b3",
+ "nivel": "critico",
+ "regla": {
+  "por_linea": true,
+  "fraccion": 0.6,
+  "suelo": 100,
+  "techo": 300,
+  "origen": "nivel"
+ },
+ "semilla": 20261030,
+ "generados": 201,
+ "candidatos": 97,
+ "evaluados": [
+  {
+   "fichero": "services/albaran-valoracion-api/application/pipelines/value_albaran_pipeline.py",
+   "linea": 82,
+   "col": 63,
+   "operador": "comparacion",
+   "original": "contexto.model_dump(exclude_none=True) if contexto is not None else None",
+   "mutado": "contexto.model_dump(exclude_none=True) if contexto is None else None",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/pipelines/run_valuation_pipeline.py",
+   "linea": 397,
+   "col": 26,
+   "operador": "entero",
+   "original": "sin_importe = sum(1 for linea in directas if linea.importe_calculado is None)",
+   "mutado": "sin_importe = sum(2 for linea in directas if linea.importe_calculado is None)",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/pipelines/run_valuation_pipeline.py",
+   "linea": 398,
+   "col": 68,
+   "operador": "comparacion",
+   "original": "sinteticas = sum(1 for linea in directas if linea.line_kind == \"synthetic_modifier\")",
+   "mutado": "sinteticas = sum(1 for linea in directas if linea.line_kind != \"synthetic_modifier\")",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 62,
+   "col": 20,
+   "operador": "entero",
+   "original": "ARIDO_ESTANDAR_MM = 20",
+   "mutado": "ARIDO_ESTANDAR_MM = 21",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 69,
+   "col": 26,
+   "operador": "entero",
+   "original": "FRANQUICIA_DESCARGA_MIN = 60",
+   "mutado": "FRANQUICIA_DESCARGA_MIN = 61",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 77,
+   "col": 92,
+   "operador": "aritmetico",
+   "original": "_RE_INICIO_DESCARGA = re.compile(r\"INICIO[\\s_]*(?:DE[\\s_]*)?(?:LA[\\s_]*)?DESCARGA\\D{0,15}?\" + _HORA)",
+   "mutado": "_RE_INICIO_DESCARGA = re.compile(r\"INICIO[\\s_]*(?:DE[\\s_]*)?(?:LA[\\s_]*)?DESCARGA\\D{0,15}?\" - _HORA)",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 78,
+   "col": 86,
+   "operador": "aritmetico",
+   "original": "_RE_FIN_DESCARGA = re.compile(r\"FIN[\\s_]*(?:DE[\\s_]*)?(?:LA[\\s_]*)?DESCARGA\\D{0,15}?\" + _HORA)",
+   "mutado": "_RE_FIN_DESCARGA = re.compile(r\"FIN[\\s_]*(?:DE[\\s_]*)?(?:LA[\\s_]*)?DESCARGA\\D{0,15}?\" - _HORA)",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 86,
+   "col": 56,
+   "operador": "logico",
+   "original": "getattr(ctx, \"descripcion_extendida\", None) or \"\",",
+   "mutado": "getattr(ctx, \"descripcion_extendida\", None) and \"\",",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 87,
+   "col": 31,
+   "operador": "logico",
+   "original": "blanca.descripcion or \"\",",
+   "mutado": "blanca.descripcion and \"\",",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 96,
+   "col": 18,
+   "operador": "entero",
+   "original": "if pos >= 0 and not _RE_NEGACION.search(frase[:pos]):",
+   "mutado": "if pos >= 1 and not _RE_NEGACION.search(frase[:pos]):",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 97,
+   "col": 19,
+   "operador": "booleano",
+   "original": "return True",
+   "mutado": "return False",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 98,
+   "col": 11,
+   "operador": "booleano",
+   "original": "return False",
+   "mutado": "return True",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 102,
+   "col": 7,
+   "operador": "veracidad",
+   "original": "if match is None:",
+   "mutado": "if not match:",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 104,
+   "col": 37,
+   "operador": "entero",
+   "original": "horas, minutos = int(match.group(1)), int(match.group(2))",
+   "mutado": "horas, minutos = int(match.group(2)), int(match.group(2))",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 105,
+   "col": 7,
+   "operador": "negacion",
+   "original": "if horas > 23 or minutos > 59:",
+   "mutado": "if not (horas > 23 or minutos > 59):",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 107,
+   "col": 17,
+   "operador": "aritmetico",
+   "original": "return horas * 60 + minutos",
+   "mutado": "return horas // 60 + minutos",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 118,
+   "col": 17,
+   "operador": "comparacion",
+   "original": "if declarado is not None:",
+   "mutado": "if declarado is None:",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 123,
+   "col": 7,
+   "operador": "veracidad",
+   "original": "if inicio is None or fin is None:",
+   "mutado": "if not inicio or fin is None:",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 125,
+   "col": 11,
+   "operador": "comparacion",
+   "original": "if fin < inicio:",
+   "mutado": "if fin <= inicio:",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 126,
+   "col": 20,
+   "operador": "entero",
+   "original": "fin += 24 * 60",
+   "mutado": "fin += 24 * 61",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 127,
+   "col": 37,
+   "operador": "aritmetico",
+   "original": "return float(max(0, fin - inicio - FRANQUICIA_DESCARGA_MIN))",
+   "mutado": "return float(max(0, fin - inicio + FRANQUICIA_DESCARGA_MIN))",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 152,
+   "col": 61,
+   "operador": "comparacion",
+   "original": "return getattr(blanca.contexto_linea, \"rol_linea\", None) in (None, \"base\")",
+   "mutado": "return getattr(blanca.contexto_linea, \"rol_linea\", None) not in (None, \"base\")",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 160,
+   "col": 61,
+   "operador": "comparacion",
+   "original": "if getattr(blanca.contexto_linea, \"rol_linea\", None) == \"extra_tiempo\"",
+   "mutado": "if getattr(blanca.contexto_linea, \"rol_linea\", None) != \"extra_tiempo\"",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 161,
+   "col": 8,
+   "operador": "logico",
+   "original": "and blanca.contexto_linea.ref_linea_base is not None",
+   "mutado": "or blanca.contexto_linea.ref_linea_base is not None",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 172,
+   "col": 11,
+   "operador": "not",
+   "original": "if not _mod_ya_emitido(emitidas, mid, roles=roles, claves=claves):",
+   "mutado": "if _mod_ya_emitido(emitidas, mid, roles=roles, claves=claves):",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 180,
+   "col": 72,
+   "operador": "comparacion",
+   "original": "descripcion=(f\"INCREMENTO POR AÑO {anio} EN HORMIGÓN\" if anio is not None",
+   "mutado": "descripcion=(f\"INCREMENTO POR AÑO {anio} EN HORMIGÓN\" if anio is None",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 182,
+   "col": 54,
+   "operador": "comparacion",
+   "original": "motivo=(f\"incremento por año {anio}\" if anio is not None",
+   "mutado": "motivo=(f\"incremento por año {anio}\" if anio is None",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 188,
+   "col": 16,
+   "operador": "entero",
+   "original": "bases=[(0, base)], albaran_by_id={mid: blanca},",
+   "mutado": "bases=[(1, base)], albaran_by_id={mid: blanca},",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 198,
+   "col": 51,
+   "operador": "ternario",
+   "original": "desig = parsear_designacion_hormigon(texto) if texto else None",
+   "mutado": "desig = parsear_designacion_hormigon(texto) if not texto else None",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 199,
+   "col": 25,
+   "operador": "logico",
+   "original": "if desig is not None and desig.arido_mm is not None and desig.arido_mm != ARIDO_ESTANDAR_MM:",
+   "mutado": "if desig is not None or desig.arido_mm is not None and desig.arido_mm != ARIDO_ESTANDAR_MM:",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 207,
+   "col": 7,
+   "operador": "negacion",
+   "original": "if _menciona(texto_norm, \"FIBRA\"):",
+   "mutado": "if not _menciona(texto_norm, \"FIBRA\"):",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 214,
+   "col": 21,
+   "operador": "comparacion",
+   "original": "if \"SIN ADITIVO\" in texto_norm:",
+   "mutado": "if \"SIN ADITIVO\" not in texto_norm:",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 222,
+   "col": 11,
+   "operador": "negacion",
+   "original": "if _menciona(texto_norm, aditivo):",
+   "mutado": "if not _menciona(texto_norm, aditivo):",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 229,
+   "col": 7,
+   "operador": "veracidad",
+   "original": "if ctx is not None and blanca.line_index not in con_extra_tiempo:",
+   "mutado": "if ctx and blanca.line_index not in con_extra_tiempo:",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 231,
+   "col": 11,
+   "operador": "veracidad",
+   "original": "if minutos is not None:",
+   "mutado": "if minutos:",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 239,
+   "col": 54,
+   "operador": "logico",
+   "original": "if getattr(ctx, \"carga_incompleta\", None) is True or \"CARGA INCOMPLETA\" in texto_norm:",
+   "mutado": "if getattr(ctx, \"carga_incompleta\", None) is True and \"CARGA INCOMPLETA\" in texto_norm:",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 241,
+   "col": 25,
+   "operador": "veracidad",
+   "original": "faltan = None if leida is None else max(0.0, CARGA_MINIMA_M3 - float(leida))",
+   "mutado": "faltan = None if not leida else max(0.0, CARGA_MINIMA_M3 - float(leida))",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 245,
+   "col": 57,
+   "operador": "veracidad",
+   "original": "motivo=(f\"carga incompleta (leída {leida if leida is not None else '—'}, \"",
+   "mutado": "motivo=(f\"carga incompleta (leída {leida if leida else '—'}, \"",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 257,
+   "col": 23,
+   "operador": "logico",
+   "original": "if dto is None or _mod_ya_emitido(",
+   "mutado": "if dto is None and _mod_ya_emitido(",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 259,
+   "col": 38,
+   "operador": "ternario",
+   "original": "roles=(dto.rol_linea,) if dto.rol_linea else (), claves=claves_dedupe(dto),",
+   "mutado": "roles=(dto.rol_linea,) if not dto.rol_linea else (), claves=claves_dedupe(dto),",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 280,
+   "col": 11,
+   "operador": "not",
+   "original": "if not _es_base(blanca):",
+   "mutado": "if _es_base(blanca):",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 284,
+   "col": 19,
+   "operador": "comparacion",
+   "original": "if familia == \"hormigon\":",
+   "mutado": "if familia != \"hormigon\":",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 285,
+   "col": 19,
+   "operador": "aritmetico",
+   "original": "nuevas += _hormigon(blanca, base, envelope=envelope, emitidas=emitidas,",
+   "mutado": "nuevas -= _hormigon(blanca, base, envelope=envelope, emitidas=emitidas,",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 287,
+   "col": 21,
+   "operador": "comparacion",
+   "original": "elif familia == \"residuos\":",
+   "mutado": "elif familia != \"residuos\":",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/sinteticas_sin_contrato.py",
+   "linea": 288,
+   "col": 19,
+   "operador": "aritmetico",
+   "original": "nuevas += _residuos(blanca, base, emitidas=emitidas)",
+   "mutado": "nuevas -= _residuos(blanca, base, emitidas=emitidas)",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valoracion_directa.py",
+   "linea": 94,
+   "col": 48,
+   "operador": "logico",
+   "original": "return envelope.status == \"no_contract\" and bool(envelope.context.lineas_albaran)",
+   "mutado": "return envelope.status == \"no_contract\" or bool(envelope.context.lineas_albaran)",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valoracion_directa.py",
+   "linea": 106,
+   "col": 15,
+   "operador": "aritmetico",
+   "original": "lineas += [",
+   "mutado": "lineas -= [",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valoracion_directa.py",
+   "linea": 153,
+   "col": 31,
+   "operador": "comparacion",
+   "original": "if dto.modifier_source == \"tiempo_exceso\":",
+   "mutado": "if dto.modifier_source != \"tiempo_exceso\":",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valoracion_directa.py",
+   "linea": 155,
+   "col": 33,
+   "operador": "comparacion",
+   "original": "elif dto.modifier_source == \"carga_incompleta\":",
+   "mutado": "elif dto.modifier_source != \"carga_incompleta\":",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valoracion_directa.py",
+   "linea": 157,
+   "col": 33,
+   "operador": "comparacion",
+   "original": "elif dto.modifier_source == FUENTE_GESTION_RESIDUOS:",
+   "mutado": "elif dto.modifier_source != FUENTE_GESTION_RESIDUOS:",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valoracion_directa.py",
+   "linea": 163,
+   "col": 49,
+   "operador": "comparacion",
+   "original": "if contenedores.num_contenedores is not None else None",
+   "mutado": "if contenedores.num_contenedores is None else None",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valoracion_directa.py",
+   "linea": 165,
+   "col": 15,
+   "operador": "veracidad",
+   "original": "if cantidad is None:",
+   "mutado": "if not cantidad:",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valoracion_directa.py",
+   "linea": 187,
+   "col": 34,
+   "operador": "booleano",
+   "original": "unidad_category_match=True,",
+   "mutado": "unidad_category_match=False,",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valoracion_directa.py",
+   "linea": 190,
+   "col": 37,
+   "operador": "veracidad",
+   "original": "factor_conversion=1.0 if cantidad is not None else None,",
+   "mutado": "factor_conversion=1.0 if cantidad else None,",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valoracion_directa.py",
+   "linea": 199,
+   "col": 28,
+   "operador": "booleano",
+   "original": "review_required=True,",
+   "mutado": "review_required=False,",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valoracion_directa.py",
+   "linea": 201,
+   "col": 41,
+   "operador": "logico",
+   "original": "ia_reasoning=dto.razon_corta or None,",
+   "mutado": "ia_reasoning=dto.razon_corta and None,",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valoracion_directa.py",
+   "linea": 217,
+   "col": 69,
+   "operador": "comparacion",
+   "original": "blancas = {l.merge_line_id: l for l in lineas if l.line_kind == \"from_albaran\"}",
+   "mutado": "blancas = {l.merge_line_id: l for l in lineas if l.line_kind != \"from_albaran\"}",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valoracion_directa.py",
+   "linea": 220,
+   "col": 55,
+   "operador": "logico",
+   "original": "if linea.line_kind != \"synthetic_modifier\" or blanca is None:",
+   "mutado": "if linea.line_kind != \"synthetic_modifier\" and blanca is None:",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valoracion_directa.py",
+   "linea": 224,
+   "col": 15,
+   "operador": "veracidad",
+   "original": "if linea.derived_contrato_line_record is not None:",
+   "mutado": "if linea.derived_contrato_line_record:",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 375,
+   "col": 17,
+   "operador": "veracidad",
+   "original": "\"sí\" if tarifa is not None else \"no\",",
+   "mutado": "\"sí\" if tarifa else \"no\",",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 389,
+   "col": 26,
+   "operador": "veracidad",
+   "original": "\"semantic\" if tarifa is not None else \"no_match\"",
+   "mutado": "\"semantic\" if tarifa else \"no_match\"",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 392,
+   "col": 46,
+   "operador": "comparacion",
+   "original": "tarifa.contrato_line_id if tarifa is not None else None",
+   "mutado": "tarifa.contrato_line_id if tarifa is None else None",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 395,
+   "col": 27,
+   "operador": "comparacion",
+   "original": "90.0 if tarifa is not None else 0.0",
+   "mutado": "90.0 if tarifa is None else 0.0",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 398,
+   "col": 38,
+   "operador": "veracidad",
+   "original": "tarifa.precio_unitario if tarifa is not None else None",
+   "mutado": "tarifa.precio_unitario if tarifa else None",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 403,
+   "col": 12,
+   "operador": "aritmetico",
+   "original": "+ (",
+   "mutado": "- (",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 404,
+   "col": 22,
+   "operador": "veracidad",
+   "original": "\"\" if tarifa is not None",
+   "mutado": "\"\" if tarifa",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 438,
+   "col": 30,
+   "operador": "comparacion",
+   "original": "if base.merge_line_id is None:",
+   "mutado": "if base.merge_line_id is not None:",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 441,
+   "col": 40,
+   "operador": "comparacion",
+   "original": "ctx = alb.contexto_linea if alb is not None else None",
+   "mutado": "ctx = alb.contexto_linea if alb is None else None",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 442,
+   "col": 43,
+   "operador": "comparacion",
+   "original": "if _familia_de(ctx, clasificacion) != \"hormigon\":",
+   "mutado": "if _familia_de(ctx, clasificacion) == \"hormigon\":",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 446,
+   "col": 60,
+   "operador": "logico",
+   "original": "getattr(ctx, \"descripcion_extendida\", None) or \"\",",
+   "mutado": "getattr(ctx, \"descripcion_extendida\", None) and \"\",",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 447,
+   "col": 47,
+   "operador": "comparacion",
+   "original": "(alb.descripcion or \"\") if alb is not None else \"\",",
+   "mutado": "(alb.descripcion or \"\") if alb is None else \"\",",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 450,
+   "col": 11,
+   "operador": "not",
+   "original": "if not texto:",
+   "mutado": "if texto:",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 456,
+   "col": 18,
+   "operador": "comparacion",
+   "original": "desig is not None",
+   "mutado": "desig is None",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 457,
+   "col": 35,
+   "operador": "comparacion",
+   "original": "and desig.consistencia in CONSISTENCIAS_CON_INCREMENTO",
+   "mutado": "and desig.consistencia not in CONSISTENCIAS_CON_INCREMENTO",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 458,
+   "col": 12,
+   "operador": "logico",
+   "original": "and not _mod_ya_emitido(",
+   "mutado": "or not _mod_ya_emitido(",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 469,
+   "col": 16,
+   "operador": "logico",
+   "original": "or _tarifa_por_claves(contrato_lines, todas=(nombre,))",
+   "mutado": "and _tarifa_por_claves(contrato_lines, todas=(nombre,))",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 485,
+   "col": 12,
+   "operador": "veracidad",
+   "original": "desig is not None",
+   "mutado": "desig",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 486,
+   "col": 12,
+   "operador": "logico",
+   "original": "and desig.fratasado",
+   "mutado": "or desig.fratasado",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 487,
+   "col": 16,
+   "operador": "not",
+   "original": "and not _mod_ya_emitido(",
+   "mutado": "and _mod_ya_emitido(",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 512,
+   "col": 18,
+   "operador": "comparacion",
+   "original": "desig is not None",
+   "mutado": "desig is None",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 513,
+   "col": 12,
+   "operador": "logico",
+   "original": "and desig.fibras_polipropileno",
+   "mutado": "or desig.fibras_polipropileno",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 514,
+   "col": 16,
+   "operador": "not",
+   "original": "and not _mod_ya_emitido(",
+   "mutado": "and _mod_ya_emitido(",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaran-valoracion-persist/application/services/valuation_builder.py",
+   "linea": 535,
+   "col": 32,
+   "operador": "logico",
+   "original": "if cemento_es_sr(texto) and not _mod_ya_emitido(",
+   "mutado": "if cemento_es_sr(texto) or not _mod_ya_emitido(",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaranes-front/application/services/review_service.py",
+   "linea": 793,
+   "col": 62,
+   "operador": "comparacion",
+   "original": "self._partida_para_nueva(document_id) if mode == \"nueva\" else None",
+   "mutado": "self._partida_para_nueva(document_id) if mode != \"nueva\" else None",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaranes-front/application/services/review_service.py",
+   "linea": 1192,
+   "col": 29,
+   "operador": "logico",
+   "original": "if leida is None or not leida.strip():",
+   "mutado": "if leida is None and not leida.strip():",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaranes-front/domain/models/review_models.py",
+   "linea": 183,
+   "col": 24,
+   "operador": "logico",
+   "original": "imp is not None and abs(float(imp)) > EPSILON_IMPORTE for imp in importes",
+   "mutado": "imp is not None or abs(float(imp)) > EPSILON_IMPORTE for imp in importes",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaranes-front/domain/models/review_models.py",
+   "linea": 2299,
+   "col": 22,
+   "operador": "comparacion",
+   "original": "if valoracion is None:",
+   "mutado": "if valoracion is not None:",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaranes-front/domain/models/review_models.py",
+   "linea": 2301,
+   "col": 65,
+   "operador": "aritmetico",
+   "original": "filas = list(valoracion.lines_by_merge_line_id.values()) + list(",
+   "mutado": "filas = list(valoracion.lines_by_merge_line_id.values()) - list(",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaranes-front/domain/models/review_models.py",
+   "linea": 2304,
+   "col": 11,
+   "operador": "not",
+   "original": "if not hay_importe_valorado(f.importe_calculado for f in filas):",
+   "mutado": "if hay_importe_valorado(f.importe_calculado for f in filas):",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaranes-front/domain/services/partidas_ficha.py",
+   "linea": 141,
+   "col": 34,
+   "operador": "comparacion",
+   "original": "if lista is None or traducida is None or not traducida.strip():",
+   "mutado": "if lista is None or traducida is not None or not traducida.strip():",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaranes-front/domain/services/partidas_ficha.py",
+   "linea": 144,
+   "col": 48,
+   "operador": "comparacion",
+   "original": "return equivalentes[0] if len(equivalentes) == 1 else traducida",
+   "mutado": "return equivalentes[0] if len(equivalentes) != 1 else traducida",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaranes-front/infrastructure/database/review_repository.py",
+   "linea": 916,
+   "col": 23,
+   "operador": "ternario",
+   "original": "if hay_importe_valorado(importes_by_doc.get(row.id, []))",
+   "mutado": "if not hay_importe_valorado(importes_by_doc.get(row.id, []))",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaranes-front/infrastructure/database/review_repository.py",
+   "linea": 3127,
+   "col": 51,
+   "operador": "veracidad",
+   "original": "partida_de(partida_albaran) if partida_de is not None",
+   "mutado": "partida_de(partida_albaran) if partida_de",
+   "veredicto": "superviviente"
+  },
+  {
+   "fichero": "services/albaranes-front/interface_adapters/web/app.py",
+   "linea": 1511,
+   "col": 23,
+   "operador": "not",
+   "original": "sin_contrato = not codigo_contrato",
+   "mutado": "sin_contrato = codigo_contrato",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaranes-front/interface_adapters/web/app.py",
+   "linea": 1582,
+   "col": 13,
+   "operador": "negacion",
+   "original": "elif sin_contrato:",
+   "mutado": "elif not sin_contrato:",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaranes-persistencia/application/pipelines/persist_albaran_pipeline.py",
+   "linea": 660,
+   "col": 73,
+   "operador": "entero",
+   "original": "force or self._lineas_leidas_safely(merge_document_id) > 0",
+   "mutado": "force or self._lineas_leidas_safely(merge_document_id) > 1",
+   "veredicto": "muerto"
+  },
+  {
+   "fichero": "services/albaranes-persistencia/application/pipelines/persist_albaran_pipeline.py",
+   "linea": 706,
+   "col": 19,
+   "operador": "entero",
+   "original": "return 0",
+   "mutado": "return 1",
+   "veredicto": "muerto"
+  }
+ ]
+}
