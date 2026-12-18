@@ -1,139 +1,129 @@
 <!-- progress/review_F-133.md -->
-Revisión completa (pasada 1, principal) · `git diff dev...HEAD`, HEAD `8afdac3d` (merge-base `1517b460`)
+Revisión de evidencias desde 8afdac3d (pasada 2) · delta `git diff 8afdac3d..e2ddba5e`, HEAD `e2ddba5e`
+
+**Pasada principal** (completa, `dev...8afdac3d`, informe en `1961ca73`): APROBADO, con H1–H3 bajos y H4–H7
+informativos, y la mutación pendiente. El detalle está en `git show 1961ca73:progress/review_F-133.md`.
 
 ## Veredicto: APROBADO
 
-Con una salvedad escrita sobre C1 (sv1 en rojo por el worktree, no por F-133: ver abajo) y hallazgos H1–H3 bajos que
-no bloquean. La mutación (T11, RM1–RM7) queda **pendiente: pasada de evidencias**.
+**Nivel de rigor:** `critico` (declarado). Exige fase RED, cobertura ≥ 90 % del nivel, mutación bloqueante con
+cero supervivientes sin justificación aceptada por el humano, RM1–RM7 y las MANUAL listadas con su comando.
 
-**Nivel de rigor:** `critico` (declarado en `features.json`, D8 = a). Exige fase RED, cobertura ≥ 90 % del nivel,
-mutación bloqueante con cero supervivientes en la muestra y RM1–RM7, y las MANUAL con su comando.
+**Una condición antes del `done`:** la aceptación del humano de los 11 equivalentes tiene que constar **por
+escrito en `progress/`**. Hoy `mutacion_F-133.md` los da como «pendientes de que los acepte el humano». El
+coordinador me trasladó un «acepto» a las cuatro preguntas, pero no puedo dar por buena una aceptación que no
+está en el repositorio. La anota el líder con su fecha. No hace falta otra pasada de review.
 
-## C1 · `bash harness/init.sh` (worktree, 2026-12-17, tal cual) ⇒ exit 1, una sola comprobación
+## Delta revisado (`8afdac3d..e2ddba5e`)
+
+| Commit | Qué | Juicio |
+|---|---|---|
+| `b60fa7e4` H1 | 4 tests renombrados | OK, solo nombres; ninguna aserción cambia |
+| `3e962e3a`, `6868b6e6`, `22bb997e` | `current.md` (H3) e informe con las evals | OK (abajo) |
+| `315e823c`, `4208b3ad`, `b43e8633` | Tests que matan los supervivientes y demostraciones de los equivalentes | OK (abajo) |
+| `b8ff146b`, `c9fdb5db`, `e2ddba5e` | Campaña, inventario, informe y `current.md` | OK |
+
+**El delta no toca código de producción.** `git diff 8afdac3d..HEAD` solo cambia tests y `progress/`, así que lo
+aprobado en la principal sigue intacto.
+
+## C1 · `bash harness/init.sh` (worktree, 2026-12-18, tal cual) ⇒ **exit 0, en verde**
 
 | Suite | Resultado |
 |---|---|
-| raíz | `3751 passed, 46 skipped` (1:31:38), con cobertura |
-| sv1 | **KO**: `test_f048_r39_captura.py::test_f048_r38_la_ruta_por_defecto_la_confirma_git` (ver abajo) |
-| sv2 · sv3 · sv4 | 631 · 1821 · `2770 passed` (18:14) |
-| sv5 · sv6 · sv9 | 161 · 841 · 1241, en verde |
-| comun | init la aprobó **por caché**; relanzada sin caché por mí: `1590 passed, 5 skipped` |
+| raíz | `3751 passed, 46 skipped` (1:06:23), con cobertura; `test_f059_r9_*` en verde |
+| sv1 · sv2 · sv3 | `514 passed` · 631 · 1821 |
+| sv4 · sv5 · sv6 · sv9 | `2771 passed` · 161 · `863 passed` · 1241 |
+| comun | por caché (sin cambios desde mi relanzamiento sin caché de la principal: `1590 passed`) |
 
-**El rojo de sv1 no es de F-133, y lo he demostrado:**
-- F-133 no toca sv1, `evals/` ni `.gitignore` (`git diff dev...HEAD` vacío ahí).
-- Causa: en el worktree, `evals/inputs` es una **junction** a `..\albaranes\evals\inputs`. `ruta_ignorada_por_git` hace
-  `Path.resolve()`, que la sigue, y `git check-ignore` recibe una ruta de otro árbol:
-  `fatal: Invalid path 'C:/Users/pgris/PycharmProjects/albaranes/evals/inputs/correos'` (rc 128 ⇒ `False`).
-  Reproducido fuera de pytest con el módulo del worktree. Es determinista, no de carga.
-- En el checkout principal (dev) el mismo fichero da `20 passed`. Suite de sv1 en el worktree sin ese test:
-  `513 passed, 1 deselected`.
-- Aviso de `init.sh`: las suites importan `ruesma_comun` del checkout principal. Sin efecto: comun es igual entre
-  `1517b460` y `23dacd7a` y el checkout principal no tiene cambios en comun.
+**Puertas:**
+- `PUERTA COBERTURA`: 98,1 % (210/214).
+- `PUERTA TAMAÑO`: OK. `PUERTA CARRIL` y `CAPA E2E`: N/A.
+- `RUTAS SENSIBLES [evals]`: aviso; ver C4 ter.
 
-Puertas: `PUERTA COBERTURA` 98,1 % (210/214, umbral 90 % del nivel); `PUERTA TAMAÑO` OK; `PUERTA CARRIL` N/A
-(crítico); `CAPA E2E` N/A (ningún servicio la declara y todos los requisitos son `(capa: unit)`); `PUERTA RUTAS
-SENSIBLES [evals]` **aviso esperado** (sin `progress/evals_F-133.md`: las lanza el líder con permiso del humano;
-exigencia `aviso`, ver C4 ter).
+**sv1 · `test_f048_r38`.** Ya no existe la junction `evals\inputs` del worktree. `test_f048_r39_captura.py` da
+`20 passed` aislado y sv1 entera `514 passed` dentro de `init.sh`. El `evals\inputs` del checkout principal sigue
+intacto (3 entradas): retirar la junction no lo vació.
 
-## Checkpoints
+**`test_f059_r9_timeout_mata_el_arbol_y_no_es_rojo` (raíz) es intermitente por carga.** Hoy pasa en `init.sh` y
+aislado 3 de 3 veces (unos 6 s cada una). El motivo de que falle a veces:
+- El test da `timeout_s=3` a un `con_nieto.py`. En esos 3 s ese script tiene que arrancar un intérprete,
+  lanzar el nieto y escribir `nieto.pid`.
+- Con la máquina cargada (4 workers de mutación más las suites), arrancar el intérprete del venv en Windows
+  supera esos 3 s. `taskkill` mata el árbol antes de que exista el fichero, y `read_text()` lanza
+  `FileNotFoundError`, que es justo lo que vio el implementer.
+- Es una carrera del test de `harness/e2e` (F-059) con el reloj, no un fallo del código: F-133 no lo toca.
+- Propuesta de automejora, fuera de F-133: que el test espere a `nieto.pid` antes de contar el timeout, o que
+  suba `timeout_s` a ~10 s.
 
-- [x] C1. Salvedad: sv1 rojo de entorno, demostrado arriba. comun verde sin caché. Existen los ficheros base.
-- [x] C2. Una activa (F-133); rama `feature/F-133-sin-contrato-lineas-a-sigrid`; prioridad 1 comprometida por el
-  humano (2026-12-14). `current.md`: ver H3.
-- [x] C3. Hexagonal: `partida_para_nueva` y `hay_importe_valorado` en dominio puro de sv4; `sinteticas_sin_contrato`
-  puro en application de sv6, sin ciclo (importa de `valuation_builder`, nadie lo importa). Primera línea con ruta en
-  los 9 ficheros nuevos; sin `print`, TODO ni secretos; sin dependencias nuevas. Trampas: (1) solo tablas merge;
-  (2) sin schema; (3) sintéticas en agregados decidido de forma explícita (R27: a 0 no hacen «valorado»; no cambian
-  `total_valorado`; S12 en `UD`, S8 en `min`, sin mezclar unidades con la blanca).
-- [x] C3 bis / C3 ter: N/A, sin documentos de fuera ni afirmaciones nuevas atribuidas (las de la spec llevan fecha).
-- [x] C3 quater. `azure-apps` `9847547`: solo `albaranes.md` §12, commit aparte, SHA en `impl_F-133.md` §1 y §8; el
-  contenido casa con la «Frontera» (design §11). Hoy está en `origin/main` (el push no lo hizo ningún agente según
-  el informe; lo habrá hecho el humano). No hice pull ni push.
-- [x] C4. 38 requisitos trazados (tabla), todos en verde. Unit tests sin red; SQLite en memoria solo en los de
-  caracterización (patrón de F-106). Dobles: el `_Repo` de sv3 y `_PartidasR38` de sv4 imitan métodos que existen
-  (`importes_leidos`; `lista`/`consultar` del puerto). MANUAL: ver H3.
-- [x] C4 bis (pasada principal):
-  - [x] Fase RED con salida real para los centrales (R1, R6, R18, R22, R24, R27, R32/R33/R36/R37, R35, R38).
-    Los de caracterización (R7–R17, R21, R28–R31, R34) están declarados así en `tasks.md`.
-  - [x] Cobertura: 98,1 %.
-  - [x] «Evidencias» con los cuatro números y la fila «Capa e2e» (N/A, justificada).
-  - Mutación, RM1–RM7 y supervivientes: **pendiente: pasada de evidencias** (T11).
-- [x] C4 ter. Aviso de evals (3 redes deterministas de sv6), exigencia `aviso`. Motivo: es de pago y la lanza el
-  líder con permiso del humano. Las reglas nuevas son deterministas y sin IA, con 60 tests regla a regla.
-- [x] C5. T0–T10, T12 y T17–T22 `[x]`, con su commit `F-133 Tn:`. T11 va en la pasada de campaña. T13–T15 son
-  MANUAL. Worktree limpio. `features.json` = `in_progress` (pasa a `in_review` con el líder). T16, ver H6.
+## C4 bis · mutación (los puntos pendientes de la principal)
 
-## Lo revisado con atención especial
+- [x] **Existe y es válida.** `progress/mutacion_F-133.md` y su `.json`: `fiable: true`, sin la cabecera «⚠ CAMPAÑA
+  NO VÁLIDA» y con 0 «sin veredicto (base rota)».
+  - Campaña completa: 201 generados, 97 candidatos (≤ tope 100 del nivel, uno por línea) y 97 evaluados.
+  - Resultado: 73 muertos, 24 supervivientes, 0 timeouts.
+  - Corrió la línea base en cada servicio y worker.
+- [x] **Totales recalculados.** Cuadran con el JSON: 97 entradas, 73 `muerto` y 24 `superviviente`. «Tiempo
+  total» 9541 s > 60 s, así que **no reejecuté la campaña entera**: recálculo, más RM1–RM7 y las reproducciones de
+  abajo.
+- [x] **RM1.** Midió `6868b6e6`. Entre ese commit y HEAD no cambia ningún fichero del alcance (solo tests y
+  `progress/`), así que lo medido es lo que se aprueba.
+- [x] **RM2.** Media por mutante 98,4 s × 97 = 9545 s ≈ total 9541 s. La juzgada con suite entera es 217,8 s y
+  las líneas base van de 103 s (sv6) a 1321 s (sv4), con 4 workers y `-x`. No hay saltos de orden de magnitud.
+- [x] **RM3.** Leí los 73 muertos uno a uno y ninguno es equivalente.
+  - Los que podían parecerlo cambian algo que se ve: el `sum(2 …)` del log de `run_valuation_pipeline.py:397` lo
+    caza `test_f133_pipeline_log_cuenta_las_sinteticas`.
+  - Los `+`→`-` sobre cadenas de regex revientan al importar.
+  - `if minutos:` cambia S8 con 0 minutos.
+- [x] **Los 13 huecos reales están muertos con tests nuevos** (`315e823c`, `4208b3ad`). Lo comprobé con RM4: en una
+  copia de sv6 en el scratchpad apliqué el n.º 1 (`pos >= 0` → `pos >= 1`) y
+  `test_f133_t11_s5_s7_la_clave_al_principio_de_la_frase_dispara` cae (`2 failed`). Los tests nuevos comprueban lo
+  que dicen: medianoche, mismo minuto, 0 m³ con motivo, motivo de S1, dedupe por rol con una segunda regla
+  inyectada y descripción extendida en la red de código.
+- [x] **RM5, los 11 equivalentes, revisados uno a uno de forma adversaria** (y uno reproducido):
+  - `re.Match`, `ContextoLinea` y `ContratoLineContextDto` (pydantic), y `DerivedContratoLineRecord` y
+    `DesignacionHormigon` (dataclasses): ninguno define `__bool__` ni `__len__`. Lo afirman las demostraciones
+    ejecutables y lo confirmé en el código. Los únicos valores posibles son el objeto o `None`.
+  - `bases=[(0, base)]`→`(1, base)`: `sinteticas_de_codigo` hace `for _, base in bases`, así que el índice no cuenta.
+  - `partida_de`: solo llega `None` o el cierre de `_partida_para_nueva`.
+  - **El n.º 11 (contenedores 0) es el único con razonamiento no trivial, y lo reproduje.**
+    - En `calcular_contenedores_residuos` los explícitos exigen ≥ 1 y la resta también.
+    - Con volumen > 0, `_elegir_tamano` devuelve 1 si cabe y, si no, `ceil(m3 / paquete)` ≥ 2. Nunca sale 0.
+    - En la copia, con `if not cantidad:` aplicado, la suite entera de sv6 da `863 passed`.
+  - Ninguno oculta un hueco: todos son pruebas de verdad sobre objetos que no pueden ser falsos.
+- [x] **RM6.** N/A: no se quitó código defensivo, porque el delta no toca producción.
+- [x] **RM7.** El orden que protege R11 / R33 es que `alinear_sinteticas` vaya **después** de
+  `AsignadorPartidaResiduos.anotar`. En la copia puse `alinear` delante y la suite de sv6 se pone en rojo con un
+  test de F-133 (`test_f133_pipeline_r11_s12_sigue_a_su_blanca_nunca_almacen`, `1 failed`). La feature ve ese orden
+  por sí misma.
+- [x] **Supervivientes:** 0 sin analizar; 13 muertos con test y 11 equivalentes con demostración. Su aceptación
+  escrita por el humano es la condición de arriba.
+- [x] **Inventario.** La fila de F-133 en `progress/inventario_mutacion_F-039.md` coincide con el informe (SHA,
+  workers, 97/73/24, 9541,0 s).
 
-- **sv6, directa y sintéticas.** `aplica` = `no_contract` con líneas. Línea sin importe: importe nulo, `none`,
-  motivo y nunca 0. Sintéticas: importe 0, precio nulo, `no_match`, derivada `nueva_no_match` y `sintetica_sin_contrato`.
-  `alinear_sinteticas` corre tras `AsignadorPartidaResiduos.anotar`, así la S12 nunca queda en almacén (F-111).
-  Contenedores sin contrato, o cantidad nula con `residuos_sintetica_sin_cantidad`. La extracción de
-  `sinteticas_de_codigo` la comparé línea a línea con el método borrado y es idéntica; `_dto_red_codigo` ya no se
-  llama como método en ningún sitio.
-  Sonda propia en el scratchpad con `HA-25/F/12/XC2/F/P`, horas cruzando medianoche y carga incompleta: salen S1,
-  consistencia, fratasado, fibras, árido 12, acelerante (con «SIN HIDROFUGO» negado), 40 min y 2 m³; total intacto.
-  Las filas sin importe o sin cantidad siguen la regla de F-143: avisa, no bloquea y no viajan (R28/R29, tests en
-  sv4 y la `va_a_sigrid` de sv9).
-- **sv3.** `force or _lineas_leidas_safely(...) > 0` tras `codigo or`: con contrato sin líneas no lee (R3); con
-  `force`, tampoco. Ante error, `0` y log (R4). `importe_albaran(...).lineas` cuenta también los `None`.
-- **sv4.** `#bulk-copy-btn` fuera de `{% if valuation %}` y dentro de `{% if editable %}`; el «+» de las blancas
-  ya se pinta sin valoración, así que el JS de siempre sirve. Sin rastro de `data-trae-importes`,
-  `motivoNoValorar` ni `puedeValorar`. `valuate` sin el 409. R27 en el modelo, en `sql_valorado_documento` y en el
-  listado. R38 en modo `nueva`: la leída va a `codigo_partida_albaran` y la de la lista a la final y a la derivada.
-- **sv5.** `contexto_linea` con `_parse_contexto_linea_json` y `model_dump(exclude_none=True)`, igual que el sobre
-  con contrato; el JSON crudo sigue viajando.
-- **Lo tocado a mano no se pisa.** R15: sin `force` y con valoración, incluida la cabecera `manual`, no se escribe.
-  R16, R17 y R34 están caracterizados contra `_reaplicar` real con SQLite: la manual sustituye a su automática, la
-  editada sobrevive a revalorar con contrato y la sintética editada se reaplica sobre su pareja.
+Mis copias de sv6 viven solo en el scratchpad. El worktree queda limpio (`git status` vacío antes del commit de
+este informe).
 
-## Cobertura requisito → test (todos en verde)
+## C4 ter · evals de pago (aviso)
 
-| Req | Test(s) |
-|---|---|
-| R1–R5 | sv3 `test_f133_disparo.py::test_f133_r1_*` … `r5_*` (12) + f075/f115 reescritos |
-| R6–R9, R13, R14 | sv6 `test_f133_directa_sin_importes.py::test_f133_r6_*`, `r7_*`, `r8_*`, `r9_*`, `r13_*`, `r14_*` |
-| R10, R11, R12, R15, R30, R31 | idem `test_f133_pipeline_r10_*` … `r31_*`; `test_f133_sinteticas.py::test_f133_pipeline_r10_partida_de_la_obra_0214_a_0214n`, `r11_*`, `r31_*` |
-| R16, R17, R34 | sv6 `test_f133_reaplicar.py::test_f133_r16_*`, `r17_*` (3), `r34_*` (2) |
-| R18, R19, R26, R24 | sv4 `test_f133_ficha.py::test_f133_r18_*` (5), `r19_*`, `r26_*`, `r24_*`; `test_f133_js.py::test_f133_r24_*` (3) |
-| R20, R25 | sv4 `test_f133_js.py::test_f133_r20_*` (2), `r25_*` (2) |
-| R21, R22, R23 | `test_f133_ficha.py::test_f133_r21_*`, `r22_*` (3), `r23_*` (2) |
-| R27 | `test_f133_ficha.py::test_f133_r27_*` (7: modelo, ficha, SQL, bandeja, Obras/Proveedores) |
-| R28, R29 | `test_f133_ficha.py::test_f133_r28_*` (4), `r29_*` (2) |
-| R32, R33, R36 | sv6 `test_f133_sinteticas.py::test_f133_r32_r33_*`, `r33_*` (5), `r36_*` (4); `test_f133_sinteticas_sin_contrato.py` (S1–S12, S13–S15 nunca) |
-| R35 | sv5 `test_f133_sobre_no_contract.py::test_f133_r35_*` (6) |
-| R37 | `test_f133_sinteticas_sin_contrato.py::test_f133_s1_*` (4, sección «S1 · R37») |
-| R38 | `test_f133_ficha.py::test_f133_r38_*` (4: pura, con lista, sin lista, sin partida) |
+`progress/evals_F-133.md` existe en disco: lo excluye `.gitignore:46`, como a todos los informes de evals. Se
+midió sobre `6868b6e6`, después del último commit que tocó rutas sensibles (`23dacd7a`), así que está fresco.
 
-## Hallazgos (no bloquean)
+Da **ROJO**, igual que `dev`. Según `impl_F-133.md` §8, IA2, IA3, IA4 y el extremo a extremo salen idénticos caso a
+caso al banco de F-137, y no hay ningún crítico nuevo. La exigencia es `aviso`, así que no bloquea; el motivo
+queda escrito aquí. Se aceptó igual con F-137.
 
-- **H1 (bajo).** Tests reescritos cuyo nombre dice lo contrario de lo que comprueban: sv6
-  `test_f075_r8_sin_ningun_importe_no_aplica` (afirma `is True`) y `test_f075_pipeline_r8_..._cabecera_vacia`; sv3
-  `test_f075_r4_sin_importes_no_publica` y `test_f115_r7_sin_force_sin_importes_sigue_el_skip_de_f075`. Renombrarlos
-  citando F-133, como en F-143 (H2).
-- **H2 (bajo).** `review_repository.py:3125`: `partida_de` corre dentro de la transacción, con el merge ya
-  bloqueado y la cabecera insertada; abre otra sesión y, en frío, llama a sigrid-api. Lo prescribe el design §4 y el
-  puerto nunca lanza, pero el bloqueo dura lo que la llamada. Mejora futura: resolver la lista antes de la sesión.
-- **H3 (bajo, para el líder).** `progress/current.md`: su primera entrada de F-133 dice «Pendiente T8» y «la S12
-  hereda la unidad de su blanca» (contradice la decisión del 2026-12-16, `UD`, y el código); las MANUAL T13–T15
-  tienen su comando en `impl_F-133.md` §8 y `tasks.md`, no en `current.md` (C4); y la rama reintroduce las 641
-  líneas que `dev` vació en `bac36903`. Arreglarlo al cerrar.
-- **H4 (info).** `normalizar_texto` convierte «Nº» en «NO». En la misma frase, eso anula S5 y S7: «ALBARÁN Nº 12 CON
-  FIBRA» no da S5. Está dentro del riesgo aceptado (design §10, a 0); que entre en las evals.
-- **H5 (info).** Los mensajes de la red de código siguen diciendo «IA3 no lo emitió» y «el contrato no lo tarifa»
-  también sin contrato (R30 la reutiliza sin cambiarla). Es cosmético.
-- **H6 (info).** T16 sigue `[ ]` aunque el §7 del informe trae `init.sh` en verde. Se marca al cerrar.
-- **H7 (info).** R34 con contrato y una sintética editada no tiene test propio; lo cubre la regla genérica de F-106
-  (`test_f106_reaplicar.py`).
+## C2 · C4 · C5
 
-## Automejora (propuesta, no aplicada)
+- [x] **`current.md` (H3 resuelto).** Parte del de `dev` con una sola entrada al día: S12 en `UD`, T11 hecha y
+  las MANUAL T13–T15 con su comando exacto.
+  - Queda una frase desactualizada: dice que `azure-apps` `9847547` está «local, sin push», y ya está en
+    `origin/main` (lo mismo en `impl_F-133.md` §8). Es para el líder, no bloquea.
+- [x] **C4.** Los tests nuevos son unitarios y sin red. Las MANUAL están listadas con su comando.
+- [x] **C5.** T11 está hecha, aunque en `tasks.md` siga `[ ]`: se marca al cerrar, igual que T16, que hoy está en
+  verde. T13–T15 son MANUAL y están pendientes. `features.json` sigue en `in_progress` y lo pasa el líder.
 
-`test_f048_r38_la_ruta_por_defecto_la_confirma_git` (sv1) falla en todo worktree con junction en `evals/inputs`,
-que es la forma habitual de montar los worktrees aquí. Propuesta para un chore: que `ruta_ignorada_por_git` no
-resuelva junctions (`absolute()` en vez de `resolve()`), o que el test se salte si `evals/inputs` es un enlace. Así
-`init.sh` en un worktree no sale rojo por el entorno. Fuera de F-133.
+## Pendiente para cerrar (líder y humano)
 
-## Siguiente
-
-Pasada de campaña (T11) con `python -m harness.mutacion --feature F-133` y después pasada de evidencias. Las evals
-de pago y T13–T15 son del líder y del humano.
+1. Escribir en `progress/` la aceptación del humano de los 11 equivalentes, con fecha (condición del veredicto).
+2. Marcar T11 y T16 en `tasks.md` y corregir lo de «sin push» de `azure-apps`.
+3. T13 (local, Azurite), T14 (despliegue sv5 ⇒ sv6 ⇒ sv3 ⇒ sv4) y T15 (producción), del humano.
