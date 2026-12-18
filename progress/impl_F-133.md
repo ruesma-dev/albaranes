@@ -19,7 +19,7 @@ Suites con `PYTHONPATH=C:\Users\pgris\PycharmProjects\albaranes-F-133\services\a
   `test_f133_r6_r14_…` (sv6) y `test_f133_r1_…` (sv3), sin tocar aserciones (`b60fa7e4`; sv6 `29 passed`, sv3 `15
   passed`). H3, `current.md` parte del de `dev` (vacío) con una entrada al día de F-133 (`3e962e3a`). T11 espera a
   que terminen las evals de pago (junction `evals\inputs`).
-- **T11 (mutación)**: va en la pasada de campaña, tras el APPROVED (implementer.md). No lanzada.
+- **T11 (mutación)**: hecha (§8, §9); 11 equivalentes pendientes de que los acepte el humano.
 - **T13–T15**: MANUAL (§8). **T16**: `init.sh`, §7.
 
 ## 1. Tareas
@@ -180,7 +180,8 @@ La pasada del 2026-12-15 (HEAD `3f059e11`) dio exit 1 solo por `test_f059_r9_…
 
 ## 8. MANUAL y externas pendientes (no ejecutadas)
 
-- **T11 (mutación)**: `python -m harness.mutacion --feature F-133` en la pasada de campaña, tras el APPROVED.
+- **T11 (mutación, hecha 2026-12-18)**: `progress/mutacion_F-133.md`. Falta solo la **aceptación escrita del humano** de
+  los 11 equivalentes (lista en el propio informe).
 - **T12 (azure-apps)**: commit `9847547` local en `C:\Users\pgris\PycharmProjects\azure-apps`, **sin push**. Para el
   humano: `git -C C:\Users\pgris\PycharmProjects\azure-apps pull` y después `git -C … push`.
 - **T13 (líder + humano, local con Azurite, `infra/docs/levantar-pipeline-local.md`)**: un albarán sin contrato y sin
@@ -203,6 +204,6 @@ La pasada del 2026-12-15 (HEAD `3f059e11`) dio exit 1 solo por `test_f059_r9_…
 | Tests nuevos de F-133 | sv6 110 (directa 25, reaplicar 7, sinteticas 18, sin_contrato 60), sv3 17, sv4 38 (ficha 31 + JS 7), sv5 6 |
 | Suites completas (2026-12-17) | raíz 3751, sv4 2770, sv5 161, sv6 841, sv9 1241, comun 1590: todo en verde |
 | Cobertura de líneas cambiadas | 98,1 % (210/214), `PUERTA COBERTURA` |
-| Mutación | pendiente (T11, pasada de campaña) |
+| Mutación | 97 evaluados (completa, 201 generados), 73 muertos, 24 supervivientes: 13 muertos con tests nuevos y 11 equivalentes por aceptar (`progress/mutacion_F-133.md`) |
 | Tiempo de la suite | raíz 1:01:59, sv4 15:51, sv5 0:55, sv6 0:48 |
 | Capa e2e | N/A: todos los requisitos son `(capa: unit)` |

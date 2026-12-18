@@ -10,11 +10,10 @@
 - Hecho: T0–T10, T12, T17–T22 y **T8** (R28/R29 con la regla de F-143, ya en `dev`; merge de `dev` en `23dacd7a`).
   La S12 (incremento por LER) va en **`UD`** con los contenedores como cantidad (humano 2026-12-16, `6bd1c508`).
   H1 de la review hecho (`b60fa7e4`).
-- **Evals de pago en curso** (las lanzó el coordinador; mientras duran existe la junction `evals\inputs`, que tumba
-  `test_f048_r38` de sv1 en `init.sh`: no tocarla). Resultado ⇒ `progress/evals_F-133.md`.
+- Evals de pago hechas: ningún crítico nuevo frente a F-137 (`impl_F-133.md` §8).
+- **T11 hecha** (`progress/mutacion_F-133.md`): 97 evaluados, 73 muertos, 24 supervivientes; 13 muertos con tests
+  nuevos y **11 equivalentes pendientes de la aceptación escrita del humano** (lista en el informe).
 - Pendiente:
-  - **T11 (mutación)**, tras las evals: `python -m harness.mutacion --feature F-133` ⇒ `progress/mutacion_F-133.md`;
-    con su análisis, completar «Evidencias» de `impl_F-133.md`.
   - **T13 (MANUAL, líder + humano, local con Azurite)**: `infra/docs/levantar-pipeline-local.md`; un albarán sin
     contrato y sin importes, un hormigón y un residuo sin contrato y una partida `02.14` en una obra con `02.14n`
     (verificación en `tasks.md` T13).
