@@ -4,7 +4,7 @@
 > El `current.md` de `dev` quedó vacío en el merge de F-141 (`bac36903`). Esta rama parte de ese vacío y deja
 > solo la entrada viva; lo anterior está en el historial de git (`git show bac36903^1:progress/current.md`).
 
-**F-133 · `in_progress` (2026-12-17), review principal APROBADA** (`progress/review_F-133.md`). Rama
+**F-133 · `done` (2026-12-18, OK del humano al resumen final; `init.sh` en dev en verde tras el merge `3efb433d`)**. Review principal y de evidencias APROBADAS (`progress/review_F-133.md`). Rama
 `feature/F-133-sin-contrato-lineas-a-sigrid`, worktree `../albaranes-F-133`, informe `progress/impl_F-133.md`.
 
 - Hecho: T0–T10, T12, T17–T22 y **T8** (R28/R29 con la regla de F-143, ya en `dev`; merge de `dev` en `23dacd7a`).
