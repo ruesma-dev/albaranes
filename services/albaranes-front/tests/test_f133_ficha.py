@@ -599,3 +599,15 @@ def test_f133_r38_nueva_sin_lista_la_leida():
 def test_f133_r38_nueva_sin_partida_leida_sigue_sin_partida():
     filas, _ = _nueva_por_servicio(_lista_r38(), {701: None})
     assert filas[701] == (None, None, None)
+
+
+def test_f133_t11_equivalente_partida_de_siempre_es_verdadera():
+    """(T11) ``partida_de is not None`` ⇔ ``partida_de`` en
+    ``add_conciliacion_for_merge_line``: lo que llega es ``None`` o la función de
+    ``ReviewService._partida_para_nueva``, y una función siempre es verdadera."""
+    import inspect
+
+    from application.services.review_service import ReviewService
+
+    partida_de = ReviewService._partida_para_nueva(object.__new__(ReviewService), "doc")
+    assert inspect.isfunction(partida_de) and bool(partida_de) is True
