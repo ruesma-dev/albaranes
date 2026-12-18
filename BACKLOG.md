@@ -3,13 +3,11 @@
 
 **Fichero generado por `harness/backlog.py` a partir de `harness/features.json`. No lo edites a mano**: edita el JSON y vuelve a generarlo (lo hace solo `bash harness/init.sh`).
 
-Resumen: **143 features**, 92 abiertas y 51 terminadas. Por columna: 1 en Review, 6 en Blocked, 0 en In progress, 8 en Spec aprobada, 2 en To do, 75 en Backlog y 51 en Done.
+Resumen: **143 features**, 91 abiertas y 52 terminadas. Por columna: 0 en Review, 6 en Blocked, 0 en In progress, 8 en Spec aprobada, 2 en To do, 75 en Backlog y 52 en Done.
 
 ## Review
 
-| # | Feature | La tiene | Prioridad | Rigor | Rama |
-|---|---|---|---|---|---|
-| F-133 | Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración | humano | 1 | critico | `feature/F-133-sin-contrato-lineas-a-sigrid` |
+_Nada esperando revisión._
 
 ## Blocked
 
@@ -154,6 +152,7 @@ _Ninguna feature en implementación._
 | F-114 | Elegir proveedor: check «Solo de la obra» (por defecto) o todos los proveedores de Sigrid | sin fecha | sin anotar | 1 | estandar |
 | F-115 | Al cambiar el proveedor: se reinicia la búsqueda de contrato y la valoración, sin regenerar las líneas | sin fecha | sin anotar | 1 | estandar |
 | F-116 | Guardado automático de la ficha al salir de cada campo, sin bloquear la línea | sin fecha | sin anotar | 1 | estandar |
+| F-133 | Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración | sin fecha | sin anotar | 1 | critico |
 | F-137 | Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa | sin fecha | sin anotar | 1 | critico |
 | F-011 | Evals de IA con ground truth y puerta en el arnés | sin fecha | sin anotar | 2 | estandar |
 | F-027 | Error de ×1000 en el importe: la red KG→TN de UnitConverter es código muerto | sin fecha | sin anotar | 2 | critico |
@@ -207,16 +206,6 @@ ORIGEN (avisos del humano, 2026-11-26): (1) un albarán sin contrato, con un pie
 estado **pendiente** · prioridad 1 · rigor `estandar` · SDD no · rama `feature/F-129-estudio-iva-alta-sigrid`
 
 ESTUDIO, sin código de producción, para poder especificar F-128 con las decisiones D1–D4 del humano (2026-11-26). (1) MEDIR, de solo lectura: cuántas altas de la app desde que se activó el alta real tienen un IVA distinto al del pie del albarán y cuántas líneas vinculadas llevan medición desglosada u otros datos heredados de otra línea; lista para corregirlas a mano en Sigrid; cuántas previsiones o proformas al 0 % son hoy la última línea de su producto y proveedor (riesgo vivo). (2) INVENTARIO de lo que sigrid-api copia de la plantilla (L8/L8b) en vinculadas y sin vincular y no sobrescribe: qué columnas de dcapro son ajenas a la línea nueva (medición desglosada, textos, pack, item, anexo, series…) y deben ir limpias. (3) CATÁLOGO de IVA: los ivaide de dbo.iva por empresa con su tasa (vía sigrid-api `sql/read`, solo lectura; según sigrid-api, 2026-11-26: conceptos `con.tip = 23` unidos a `dbo.iva` por `ide`, tasa en `iva.iva` como fracción, `cod` único solo por empresa, filtrar las de baja tras comprobar `fecbaj`), cuáles son 21, 10, 4 y 0/exento, y el de inversión del sujeto pasivo. (4) RECONOCER residuos y agua por línea (D3): con qué dato (familia del albarán, IA por línea, producto de Sigrid) y con qué acierto sobre albaranes reales. (5) PROPUESTA a sigrid-api (otro proyecto, se coordina con su sesión): campo de IVA por línea en la petición de alta y limpieza de los campos ajenos en las vinculadas, con su impacto en los demás clientes del endpoint (consultar azure-apps). ENTREGABLE: progress/explore_F-129.md con las medidas, el inventario, el catálogo y la propuesta a sigrid-api; con ello se redacta la spec de F-128.
-
-### F-133 · Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración
-
-estado **en revisión humana** · spec aprobada el 2026-12-14 · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-133-sin-contrato-lineas-a-sigrid`
-
-INCIDENCIA DE PRODUCCIÓN (2026-12-09, humano, documento 70fe966a-4305-4258-b26c-5f2d12411cdf en sv4): el albarán no tiene contrato. La ficha no lleva a «Líneas a Sigrid» (granate) las líneas grises que la IA leyó del albarán, y el revisor no tiene forma rápida de pasarlas. El botón «Copiar sin casar → Nueva» no aparece: en document_detail.html va dentro de {% if valuation %}, y sin contrato no hay valoración (o no genera líneas: «Valorar ahora» solo valora sin contrato cuando el albarán trae importes). Hoy el revisor tiene que dar a «Nueva línea» (la crea en blanco) y después a «Copiar sin casar».
-
-PETICIÓN DEL HUMANO: (1) sin contrato, las líneas leídas del albarán pasan SIEMPRE a líneas granate, sin acción del revisor; (2) «Copiar sin casar → Nueva» aparece aunque no haya valoración ni ninguna línea granate todavía. A decidir en la spec: dónde nace la copia automática (sv6 al valorar sin contrato, sv3 al persistir o sv4 al abrir la ficha) y qué pasa con precio e importe cuando el albarán no los trae (F-118: importe 0, no null), partida (sin partida = almacén, F-051) e IVA por línea (F-128). Diagnóstico primero, en solo lectura: por qué este documento no tiene valoración o líneas (estado del merge y de la valoración en la BBDD). Servicios: sv4 y, según el diagnóstico, sv6. RELACIONADAS: F-051, F-065, F-106, F-118, F-121, F-125, F-128.
-
-SEGUNDO CASO (2026-12-14, humano, documento 25113baf-81e5-40a2-be2a-18ab25f1fad7, obra 0728, CIF B45200904): sin contrato en el ERP para CIF + obra y el albarán (foto) sin importes; la IA leyó bien su única línea, pero hay 0 líneas granate y no sale «Copiar sin casar → Nueva». MATIZ DEL HUMANO: «si no hay contrato no valorará, pero que se salte ese paso y haga lo demás» (partida, almacén, IVA y demás reglas que no dependen del contrato). Comprometida por el humano el 2026-12-14 (pending ⇒ todo).
 
 ### F-134 · Preproceso de imágenes: deja de borrar la impresión pálida (números y fechas de Feymaco) y el enderezado vuelve a funcionar con OpenCV 5
 
@@ -1262,6 +1251,16 @@ ORIGEN: el humano, 2026-10-30, al aprobar la PARADA 1 de F-114 (era su D6). PROB
 estado **terminada** · sin fecha de cierre · prioridad 1 · rigor `estandar` · SDD sí · rama `feature/F-116-guardado-automatico-ficha`
 
 ORIGEN: el humano, 2026-11-01, al cerrar F-108: «al escribir la fecha sea de la forma que sea, deberia guardarse solo sin darle a guardar, igual con numero de albaran»; después lo amplía: «en general, quiero que todos los campos se guarden automaticamente», y precisa: «no quites guardar. ese boton ademas bloquea la linea. lo que quiero simplemente es que al salir de cada celda guarde lo escrito, pero no que bloquee. son 2 comportamientos independientes. los botones de guardar y guardar todos siguen igual». ALCANCE (solo sv4): (1) cabecera editable (fecha, número de albarán, forma de pago, notas de revisión y cualquier otro campo de texto de la cabecera que hoy solo se guarde con «Guardar»): al salir del campo, si el valor es válido y ha cambiado, se guarda solo, sin recargar la página, con una marca discreta de guardado; endpoint propio si hace falta (no tiene por qué ser el mismo que el de las líneas). Fecha no válida: no se guarda, rojo y aviso (F-108). (2) líneas: al salir de CADA celda editada se guarda lo escrito (con el recálculo de F-106), SIN bloquear la línea: el bloqueo es otro comportamiento, independiente, que sigue haciéndose solo con los botones. Partida fuera de la lista: no se guarda, rojo (como hoy). (3) Sin cambios: botones «Guardar» de cada fila, «Guardar todas» y «Guardar» general siguen igual (y siguen bloqueando lo que bloquean hoy); proveedor, obra y contrato ya se guardan solos. «Guardar y aprobar» espera a los guardados en curso. A RESOLVER EN LA SPEC: qué es exactamente «bloquear» hoy (`?bloquear=1` de `conciliacion/campos`, marca «✋» y `edicion_manual_json` de F-106) y si un guardado sin bloqueo conserva o no la edición al revalorar; qué campos de cabecera existen y cuáles ya se guardan solos; carreras entre guardado automático, botones y aprobar; «Deshacer» con el guardado automático. FUERA: dos pestañas editando el mismo albarán; el listado.
+
+### F-133 · Albarán sin contrato: las líneas leídas pasan siempre a «Líneas a Sigrid» (granate) y «Copiar sin casar → Nueva» aparece también sin valoración
+
+estado **terminada** · sin fecha de cierre · spec aprobada el 2026-12-14 · prioridad 1 · rigor `critico` · SDD sí · rama `feature/F-133-sin-contrato-lineas-a-sigrid`
+
+INCIDENCIA DE PRODUCCIÓN (2026-12-09, humano, documento 70fe966a-4305-4258-b26c-5f2d12411cdf en sv4): el albarán no tiene contrato. La ficha no lleva a «Líneas a Sigrid» (granate) las líneas grises que la IA leyó del albarán, y el revisor no tiene forma rápida de pasarlas. El botón «Copiar sin casar → Nueva» no aparece: en document_detail.html va dentro de {% if valuation %}, y sin contrato no hay valoración (o no genera líneas: «Valorar ahora» solo valora sin contrato cuando el albarán trae importes). Hoy el revisor tiene que dar a «Nueva línea» (la crea en blanco) y después a «Copiar sin casar».
+
+PETICIÓN DEL HUMANO: (1) sin contrato, las líneas leídas del albarán pasan SIEMPRE a líneas granate, sin acción del revisor; (2) «Copiar sin casar → Nueva» aparece aunque no haya valoración ni ninguna línea granate todavía. A decidir en la spec: dónde nace la copia automática (sv6 al valorar sin contrato, sv3 al persistir o sv4 al abrir la ficha) y qué pasa con precio e importe cuando el albarán no los trae (F-118: importe 0, no null), partida (sin partida = almacén, F-051) e IVA por línea (F-128). Diagnóstico primero, en solo lectura: por qué este documento no tiene valoración o líneas (estado del merge y de la valoración en la BBDD). Servicios: sv4 y, según el diagnóstico, sv6. RELACIONADAS: F-051, F-065, F-106, F-118, F-121, F-125, F-128.
+
+SEGUNDO CASO (2026-12-14, humano, documento 25113baf-81e5-40a2-be2a-18ab25f1fad7, obra 0728, CIF B45200904): sin contrato en el ERP para CIF + obra y el albarán (foto) sin importes; la IA leyó bien su única línea, pero hay 0 líneas granate y no sale «Copiar sin casar → Nueva». MATIZ DEL HUMANO: «si no hay contrato no valorará, pero que se salte ese paso y haga lo demás» (partida, almacén, IVA y demás reglas que no dependen del contrato). Comprometida por el humano el 2026-12-14 (pending ⇒ todo).
 
 ### F-137 · Obras VAR y de postventa: «VAR 30» en la obra del albarán es obra VAR y todas las líneas a la partida 30 (CD.30); igual en postventa
 
